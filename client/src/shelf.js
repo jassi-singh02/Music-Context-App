@@ -84,3 +84,24 @@ export function countryName(code) {
 export function formatRating(rating) {
   return rating === null || rating === undefined ? null : Number(rating).toFixed(1).replace(/\.0$/, '')
 }
+
+export function formatTimestamp(iso) {
+  return iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''
+}
+
+// The Collection's lists. `slug` is the URL segment, `view` the API name.
+export const COLLECTION_VIEWS = [
+  { slug: 'favorites', view: 'favorites', key: 'favorites', title: 'Favorites' },
+  { slug: 'to-listen', view: 'to_listen', key: 'toListen', title: 'To Listen' },
+  { slug: 'deep-dive', view: 'deep_dive', key: 'deepDive', title: 'Deep Dive' },
+  { slug: 'done', view: 'done', key: 'done', title: 'Done' },
+]
+
+// "1991 · Album · 12 tracks" for a search or match candidate.
+export function candidateMeta(c) {
+  const parts = []
+  if (c.year) parts.push(c.year)
+  if (c.recordType) parts.push(c.recordType.toLowerCase() === 'album' ? 'Album' : c.recordType)
+  if (c.trackCount) parts.push(`${c.trackCount} tracks`)
+  return parts.join(' · ')
+}

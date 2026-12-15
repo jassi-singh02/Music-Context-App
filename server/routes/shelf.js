@@ -37,6 +37,11 @@ function shelfRouter({ db, shelf }) {
     const result = await db.transaction(async client => {
       const albumId = await upsertAlbum(client, albumData);
       const added = await shelf.addToShelf(client, albumId, { status, favorite, deepDive, sourceType });
+      // Unverified automatic save: keep the candidates so it can be fixed on the album page.
+      if (added.created && albumData.matchCandidates?.length) {
+        const verified = (await client.query('SELECT verified FROM albums WHERE id = $1', [albumId])).rows[0].verified;
+        if (!verified) await shelf.setMatchCandidates(client, added.id, albumData.matchCandidates);
+      }
       return { albumId, ...added };
     });
 
@@ -51,6 +56,38 @@ function shelfRouter({ db, shelf }) {
 
   router.get('/recent', handle(async (req, res) => {
     res.json(await shelf.recentEntries());
+  }));
+
+  router.get('/collection', handle(async (req, res) => {
+    res.json(await shelf.collection());
+  }));
+
+  const VIEWS = ['favorites', 'to_listen', 'deep_dive', 'done'];
+  router.get('/list', handle(async (req, res) => {
+    const view = req.query.view;
+    if (!VIEWS.includes(view)) throw new ValidationError(`view must be one of: ${VIEWS.join(', ')}`);
+    const offset = Number(req.query.offset ?? 0);
+    if (!Number.isInteger(offset) || offset < 0 || offset > 100000) throw new ValidationError('Invalid offset');
+    res.json(await shelf.listView(view, { limit: 100, offset }));
+  }));
+
+  router.put('/favorites/order', handle(async (req, res) => {
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || ids.length > 5000) throw new ValidationError('ids must be a list');
+    const ok = await shelf.reorderFavorites(ids.map(parseId));
+    if (!ok) return res.status(409).json({ error: 'Favorites changed since this page loaded. Reload and try again.' });
+    res.status(204).end();
+  }));
+
+  // Which Last.fm chart albums are already on the shelf.
+  router.post('/lookup', handle(async (req, res) => {
+    const albums = req.body?.albums;
+    if (!Array.isArray(albums) || albums.length > 50) throw new ValidationError('albums must be a list of up to 50');
+    const clean = albums.map(a => ({
+      artist: typeof a?.artist === 'string' ? a.artist.slice(0, 200) : '',
+      title: typeof a?.title === 'string' ? a.title.slice(0, 200) : '',
+    }));
+    res.json(await shelf.lookupByName(clean));
   }));
 
   router.get('/:id', handle(async (req, res) => {
@@ -78,6 +115,25 @@ function shelfRouter({ db, shelf }) {
     const entry = await shelf.restoreEntry(parseId(req.params.id));
     if (!entry) return res.status(404).json({ error: 'Not on the shelf' });
     res.json(entry);
+  }));
+
+  // Fix an unverified album: point the entry at a picked candidate.
+  router.post('/:id/match', handle(async (req, res) => {
+    const id = parseId(req.params.id);
+    const pick = req.body?.pick;
+    if (!pick || !['deezer', 'musicbrainz'].includes(pick.source)) throw new ValidationError('Pick a Deezer or MusicBrainz candidate');
+    const albumData = await prepareAlbum(pick);
+    const result = await db.transaction(async client => {
+      const albumId = await upsertAlbum(client, albumData);
+      const outcome = await shelf.rematch(client, id, albumId);
+      return { albumId, outcome };
+    });
+    if (!result.outcome) return res.status(404).json({ error: 'Not on the shelf' });
+    if (result.outcome.conflictEntryId) {
+      return res.status(409).json({ error: 'That album is already on your shelf.', entryId: result.outcome.conflictEntryId });
+    }
+    enrichInBackground(db, result.albumId);
+    res.json({ entry: await shelf.getEntry(id), log: await shelf.listLog(id) });
   }));
 
   router.post('/:id/log', handle(async (req, res) => {

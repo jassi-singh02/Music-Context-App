@@ -2,8 +2,7 @@ import { useState } from 'react'
 import AlbumsList from './albumslist'
 import { apiFetch } from './api'
 
-// Today's view: Last.fm top albums with context, plus the listening report.
-// Becomes the Listening tab of the Shelf in Phase 1.
+// The Listening tab: Last.fm top albums with shelf actions and context, plus the listening report.
 function HomePage() {
   const [period, setPeriod] = useState('7day')
   const [report, setReport] = useState(null)
