@@ -218,14 +218,19 @@ function enrichInBackground(db, albumId) {
 // artist's country. Slow (1 req/s limit), so it never blocks a response.
 async function enrichAlbum(db, albumId) {
   const row = (await db.query(
-    'SELECT id, artist, title, musicbrainz_id, country, verified FROM albums WHERE id = $1',
+    `SELECT id, artist, title, musicbrainz_id, country, verified,
+            CASE WHEN jsonb_typeof(tracklist) = 'array' THEN jsonb_array_length(tracklist) ELSE 0 END AS track_count
+     FROM albums WHERE id = $1`,
     [albumId],
   )).rows[0];
   if (!row || !row.verified || (row.musicbrainz_id && row.country)) return;
 
   const rg = row.musicbrainz_id
     ? await musicbrainz.getReleaseGroup(row.musicbrainz_id)
-    : await musicbrainz.findReleaseGroup(row.artist, stripEdition(row.title), { titleKey: t => toKey(stripEdition(t)) });
+    : await musicbrainz.findReleaseGroup(row.artist, stripEdition(row.title), {
+      titleKey: t => toKey(stripEdition(t)),
+      allowEp: row.track_count < 7, // a full-length album shouldn't link to a same-titled EP
+    });
   if (!rg) return;
 
   const country = row.country || await musicbrainz.getArtistCountry(rg.artistId);

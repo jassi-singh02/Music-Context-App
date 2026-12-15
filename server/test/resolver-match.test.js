@@ -47,3 +47,21 @@ test('findConfident ignores "(...)" variants for albums that are not self-titled
   ];
   assert.equal(findConfident(results, 'Joy Division', 'Unknown Pleasures').id, '31');
 });
+
+const { pickReleaseGroup } = require('../lib/musicbrainz');
+const rg = (type, title, score = 100) => ({ 'primary-type': type, title, score });
+
+test('pickReleaseGroup prefers an Album over an EP of the same title', () => {
+  const picked = pickReleaseGroup([rg('EP', 'Another Green World'), rg('Album', 'Another Green World')], 'Another Green World');
+  assert.equal(picked['primary-type'], 'Album');
+});
+
+test('pickReleaseGroup refuses an EP for a full-length album', () => {
+  assert.equal(pickReleaseGroup([rg('EP', 'Another Green World')], 'Another Green World', { allowEp: false }), null);
+  assert.equal(pickReleaseGroup([rg('EP', 'Another Green World')], 'Another Green World').title, 'Another Green World');
+});
+
+test('pickReleaseGroup needs a high score and the same title', () => {
+  assert.equal(pickReleaseGroup([rg('Album', 'Another Green World', 80)], 'Another Green World'), null);
+  assert.equal(pickReleaseGroup([rg('Album', 'Another World')], 'Another Green World'), null);
+});
