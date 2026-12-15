@@ -11,6 +11,12 @@ function parseId(value) {
 }
 
 // Maps known error types to responses; everything else is a 500.
+function parseOffset(value) {
+  const offset = Number(value ?? 0);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 100000) throw new ValidationError('Invalid offset');
+  return offset;
+}
+
 function handle(fn) {
   return async (req, res) => {
     try {
@@ -62,13 +68,15 @@ function shelfRouter({ db, shelf }) {
     res.json(await shelf.collection());
   }));
 
+  router.get('/archive', handle(async (req, res) => {
+    res.json(await shelf.archivedEntries({ limit: 100, offset: parseOffset(req.query.offset) }));
+  }));
+
   const VIEWS = ['favorites', 'to_listen', 'deep_dive', 'done'];
   router.get('/list', handle(async (req, res) => {
     const view = req.query.view;
     if (!VIEWS.includes(view)) throw new ValidationError(`view must be one of: ${VIEWS.join(', ')}`);
-    const offset = Number(req.query.offset ?? 0);
-    if (!Number.isInteger(offset) || offset < 0 || offset > 100000) throw new ValidationError('Invalid offset');
-    res.json(await shelf.listView(view, { limit: 100, offset }));
+    res.json(await shelf.listView(view, { limit: 100, offset: parseOffset(req.query.offset) }));
   }));
 
   router.put('/favorites/order', handle(async (req, res) => {
@@ -111,6 +119,13 @@ function shelfRouter({ db, shelf }) {
     res.json(entry);
   }));
 
+  // Permanent: only for archived albums (archive first, from the album page).
+  router.delete('/:id', handle(async (req, res) => {
+    const deleted = await shelf.deleteArchived(parseId(req.params.id));
+    if (!deleted) return res.status(404).json({ error: 'Not in the archive' });
+    res.status(204).end();
+  }));
+
   router.post('/:id/restore', handle(async (req, res) => {
     const entry = await shelf.restoreEntry(parseId(req.params.id));
     if (!entry) return res.status(404).json({ error: 'Not on the shelf' });
@@ -147,6 +162,10 @@ function shelfRouter({ db, shelf }) {
 
 function logRouter({ shelf }) {
   const router = express.Router();
+
+  router.get('/', handle(async (req, res) => {
+    res.json(await shelf.diary({ limit: 100, offset: parseOffset(req.query.offset) }));
+  }));
 
   router.patch('/:id', handle(async (req, res) => {
     const logEntry = await shelf.updateLogEntry(parseId(req.params.id), parseLogEntry(req.body, { partial: true }));

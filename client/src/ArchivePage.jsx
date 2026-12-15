@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import Cover from './Cover'
+import { apiFetch } from './api'
+import { formatTimestamp } from './shelf'
+
+function ArchivedRow({ entry, onGone }) {
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
+
+  function act(request) {
+    setBusy(true)
+    setError('')
+    request
+      .then(() => onGone(entry.id))
+      .catch(err => { setError(err.message); setBusy(false) })
+  }
+
+  return (
+    <li className="result">
+      <div className="result-row">
+        <Cover src={entry.album.coverUrl} />
+        <div className="result-info">
+          <p className="result-title"><Link to={`/album/${entry.id}`}>{entry.album.title}</Link></p>
+          <p className="result-artist">{entry.album.artist}</p>
+          <p className="result-meta">Archived {formatTimestamp(entry.archivedAt)}</p>
+        </div>
+        <div className="archive-actions">
+          {confirming ? (
+            <>
+              <span className="archive-confirm">Delete it and its log for good?</span>
+              <button
+                type="button"
+                className="button button--danger"
+                disabled={busy}
+                onClick={() => act(apiFetch(`/shelf/${entry.id}`, { method: 'DELETE' }))}
+              >
+                Delete forever
+              </button>
+              <button type="button" className="link-button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={() => act(apiFetch(`/shelf/${entry.id}/restore`, { method: 'POST' }))}
+              >
+                Restore
+              </button>
+              <button type="button" className="link-button link-button--danger" disabled={busy} onClick={() => setConfirming(true)}>
+                Delete…
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && <p className="status status--error" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+// Archived albums: restore one as it was, or delete it permanently.
+function ArchivePage() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    apiFetch('/shelf/archive').then(setData).catch(err => setError(err.message))
+  }, [])
+
+  function remove(id) {
+    setData(d => ({ entries: d.entries.filter(e => e.id !== id), total: d.total - 1 }))
+  }
+
+  return (
+    <section className="collection" aria-labelledby="archive-title">
+      <div className="section-head">
+        <div className="section-head-text">
+          <h2 className="section-title" id="archive-title">
+            Archive {data?.total > 0 && <span className="section-count">{data.total}</span>}
+          </h2>
+        </div>
+      </div>
+      <p className="archive-lead">
+        Archived albums are hidden everywhere, with their ratings, notes and log kept. Restoring brings one back as it was.
+      </p>
+      {error && <p className="status status--error" role="alert">{error}</p>}
+      {!data && !error && <p className="status" aria-live="polite">Loading…</p>}
+      {data?.total === 0 && <p className="status shelf-empty">Nothing archived. Archive an album from its page.</p>}
+      {data?.entries.length > 0 && (
+        <ul className="result-list">
+          {data.entries.map(entry => <ArchivedRow key={entry.id} entry={entry} onGone={remove} />)}
+        </ul>
+      )}
+      {data && data.entries.length < data.total && (
+        <p className="see-all">Showing the {data.entries.length} most recent.</p>
+      )}
+    </section>
+  )
+}
+
+export default ArchivePage

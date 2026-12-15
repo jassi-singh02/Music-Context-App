@@ -43,7 +43,11 @@ function CandidateRow({ candidate, onSaved }) {
             {entry?.archived && <span className="badge">archived</span>}
           </p>
         </div>
-        <ActionRow entry={entry} busy={busy} onAction={handleAction} label={candidate.title} />
+        {entry?.archived ? (
+          <Link to={`/album/${entry.id}`} className="result-archived">Archived. Restore from its page</Link>
+        ) : (
+          <ActionRow entry={entry} busy={busy} onAction={handleAction} label={candidate.title} />
+        )}
       </div>
       {error && <p className="status status--error" role="alert">{error}</p>}
       {pickingSource && entry && (
