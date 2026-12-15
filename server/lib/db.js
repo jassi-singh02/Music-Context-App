@@ -1,4 +1,8 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// Keep DATE columns as 'YYYY-MM-DD' strings; parsing them into JS Dates shifts
+// them by the server's time zone.
+types.setTypeParser(1082, value => value);
 
 // One pool per process. Null when DATABASE_URL isn't set yet.
 function createDb(databaseUrl) {
@@ -22,6 +26,21 @@ function createDb(databaseUrl) {
   return {
     configured: true,
     query: (text, params) => pool.query(text, params),
+    // Runs fn(client) inside BEGIN/COMMIT; rolls back if it throws.
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await fn(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
     async check() {
       try {
         await pool.query('SELECT 1');

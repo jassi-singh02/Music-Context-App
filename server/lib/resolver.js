@@ -1,0 +1,179 @@
+// Turns a pick (a Deezer or MusicBrainz candidate, or a typed artist + title)
+// into an album row. Code supplies the facts; nothing here comes from a model.
+const deezer = require('./deezer');
+const musicbrainz = require('./musicbrainz');
+const { stripEdition, toKey } = require('./normalize');
+const { ValidationError } = require('./shelf-rules');
+
+const DEEZER_ID = /^\d{1,15}$/;
+const MAX_FIELD = 200;
+
+function cleanField(value, field) {
+  if (typeof value !== 'string' || !value.trim()) throw new ValidationError(`${field} is required`);
+  const trimmed = value.trim();
+  if (trimmed.length > MAX_FIELD) throw new ValidationError(`${field} must be ${MAX_FIELD} characters or fewer`);
+  return trimmed;
+}
+
+// Fetches canonical metadata for a pick. Runs before any DB transaction.
+async function prepareAlbum(pick) {
+  if (!pick || typeof pick !== 'object') throw new ValidationError('A pick is required');
+
+  if (pick.source === 'deezer') {
+    if (!DEEZER_ID.test(String(pick.id))) throw new ValidationError('Invalid Deezer id');
+    const album = await deezer.getAlbum(pick.id);
+    const title = album.isClassical ? album.title : stripEdition(album.title);
+    // A stripped edition suffix means Deezer's date is the remaster's, not the
+    // original's. No year beats a wrong one; MusicBrainz fills it in later.
+    const isEdition = title !== album.title;
+    return {
+      artist: album.artist,
+      title,
+      year: isEdition ? null : album.year,
+      coverUrl: album.coverUrl,
+      deezerId: album.deezerId,
+      musicbrainzId: null,
+      upc: album.upc,
+      performers: album.performers,
+      tracklist: album.tracklist,
+      isClassical: album.isClassical,
+      verified: true,
+    };
+  }
+
+  if (pick.source === 'musicbrainz') {
+    if (!musicbrainz.MBID.test(String(pick.id))) throw new ValidationError('Invalid MusicBrainz id');
+    const rg = await musicbrainz.getReleaseGroup(pick.id);
+    return {
+      artist: rg.artist,
+      title: rg.title,
+      year: rg.year,
+      coverUrl: rg.coverUrl,
+      deezerId: null,
+      musicbrainzId: rg.id,
+      upc: null,
+      performers: null,
+      tracklist: null,
+      isClassical: false,
+      verified: true,
+    };
+  }
+
+  if (pick.source === 'manual') {
+    return {
+      artist: cleanField(pick.artist, 'Artist'),
+      title: cleanField(pick.title, 'Title'),
+      year: null,
+      coverUrl: null,
+      deezerId: null,
+      musicbrainzId: null,
+      upc: null,
+      performers: null,
+      tracklist: null,
+      isClassical: false,
+      verified: false,
+    };
+  }
+
+  throw new ValidationError('Unknown pick source');
+}
+
+// Finds the existing row for this album (same Deezer id, same release group, or
+// same normalized artist + title for non-classical), or inserts one. Returns the album id.
+async function upsertAlbum(client, data) {
+  const artistKey = toKey(data.artist);
+  const titleKey = toKey(stripEdition(data.title));
+
+  let existing = null;
+  if (data.deezerId) {
+    existing = (await client.query('SELECT id FROM albums WHERE deezer_id = $1', [data.deezerId])).rows[0];
+  }
+  if (!existing && data.musicbrainzId) {
+    existing = (await client.query('SELECT id FROM albums WHERE musicbrainz_id = $1', [data.musicbrainzId])).rows[0];
+  }
+  // Classical recordings share titles across performers, so they never merge by name.
+  if (!existing && !data.isClassical) {
+    existing = (await client.query(
+      `SELECT id FROM albums WHERE artist_key = $1 AND title_key = $2 AND performers IS NULL
+       ORDER BY verified DESC, id LIMIT 1`,
+      [artistKey, titleKey],
+    )).rows[0];
+  }
+
+  if (existing) {
+    // Fill gaps only; never overwrite facts already stored.
+    await client.query(
+      `UPDATE albums SET
+         deezer_id      = COALESCE(deezer_id, $2),
+         musicbrainz_id = COALESCE(musicbrainz_id, $3),
+         year           = COALESCE(year, $4),
+         cover_url      = COALESCE(cover_url, $5),
+         upc            = COALESCE(upc, $6),
+         tracklist      = COALESCE(tracklist, $7),
+         verified       = verified OR $8,
+         updated_at     = now()
+       WHERE id = $1
+         AND ($2::bigint IS NULL OR NOT EXISTS (SELECT 1 FROM albums o WHERE o.deezer_id = $2 AND o.id <> $1))
+         AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM albums o WHERE o.musicbrainz_id = $3 AND o.id <> $1))`,
+      [existing.id, data.deezerId, data.musicbrainzId, data.year, data.coverUrl, data.upc,
+        data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified],
+    );
+    return existing.id;
+  }
+
+  const inserted = await client.query(
+    `INSERT INTO albums (artist, title, artist_key, title_key, year, cover_url, deezer_id, musicbrainz_id,
+                         upc, performers, tracklist, verified)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING id`,
+    [data.artist, data.title, artistKey, titleKey, data.year, data.coverUrl, data.deezerId, data.musicbrainzId,
+      data.upc, data.performers, data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified],
+  );
+  return inserted.rows[0].id;
+}
+
+// Albums that need enrichment are retried at most this often (failures are
+// usually MusicBrainz throttling).
+const ENRICH_RETRY_MS = 10 * 60 * 1000;
+const lastEnrichAttempt = new Map();
+
+function needsEnrichment(album) {
+  return album.verified && (!album.musicbrainzId || !album.country);
+}
+
+// Fire-and-forget enrichment with per-album throttling.
+function enrichInBackground(db, albumId) {
+  const last = lastEnrichAttempt.get(albumId);
+  if (last && Date.now() - last < ENRICH_RETRY_MS) return;
+  lastEnrichAttempt.set(albumId, Date.now());
+  enrichAlbum(db, albumId).catch(error => console.error(`Enrich album ${albumId}:`, error.message));
+}
+
+// Background step after a save: link the MusicBrainz release group and the
+// artist's country. Slow (1 req/s limit), so it never blocks a response.
+async function enrichAlbum(db, albumId) {
+  const row = (await db.query(
+    'SELECT id, artist, title, musicbrainz_id, country, verified FROM albums WHERE id = $1',
+    [albumId],
+  )).rows[0];
+  if (!row || !row.verified || (row.musicbrainz_id && row.country)) return;
+
+  const rg = row.musicbrainz_id
+    ? await musicbrainz.getReleaseGroup(row.musicbrainz_id)
+    : await musicbrainz.findReleaseGroup(row.artist, stripEdition(row.title), { titleKey: t => toKey(stripEdition(t)) });
+  if (!rg) return;
+
+  const country = row.country || await musicbrainz.getArtistCountry(rg.artistId);
+  await db.query(
+    `UPDATE albums SET
+       musicbrainz_id = COALESCE(musicbrainz_id, CASE WHEN EXISTS (SELECT 1 FROM albums o WHERE o.musicbrainz_id = $2 AND o.id <> $1) THEN NULL ELSE $2::uuid END),
+       country        = COALESCE(country, $3),
+       -- Deezer's date is the edition's (a 2009 remaster); the release group's first date is the original.
+       year           = CASE WHEN year IS NULL THEN $4::smallint ELSE LEAST(year, $4::smallint) END,
+       updated_at     = now()
+     WHERE id = $1`,
+    [albumId, rg.id, country, rg.year],
+  );
+}
+
+module.exports = { prepareAlbum, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };

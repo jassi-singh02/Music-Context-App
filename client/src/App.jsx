@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
+import AddPage from './AddPage'
+import AlbumPage from './AlbumPage'
 import LoginPage from './LoginPage'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
 
@@ -48,6 +50,8 @@ function App() {
     content = (
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/add" element={<AddPage />} />
+        <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -57,8 +61,15 @@ function App() {
   return (
     <div className="app">
       <header className="masthead">
-        <h1 className="masthead-title">Music Console</h1>
-        <p className="masthead-tagline">For each album, click to see AI generated context</p>
+        <div className="masthead-top">
+          <h1 className="masthead-title">Music Console</h1>
+          {auth.status === 'in' && (
+            <nav className="site-nav" aria-label="Main">
+              <NavLink to="/" end className="site-nav-link">Listening</NavLink>
+              <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
+            </nav>
+          )}
+        </div>
         {auth.status === 'in' && (
           <p className="masthead-user">
             Listening data for <strong>{auth.lastfmUsername}</strong>

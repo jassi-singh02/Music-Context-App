@@ -7,21 +7,14 @@ const MAX_FIELD_LENGTH = 200;
 // Moves to the database in Phase 2.
 const CACHE_MAX_ENTRIES = 500;
 
+// Phase 1: context only. Recommendations return in Phase 2, once the resolver
+// checks every one; until then no unchecked rec appears on screen.
 const CONTEXT_SCHEMA = {
   type: 'object',
   properties: {
     context: { type: 'string' },
-    recommendation: {
-      type: 'object',
-      properties: {
-        suggestion: { type: 'string' },
-        reason: { type: 'string' },
-      },
-      required: ['suggestion', 'reason'],
-      additionalProperties: false,
-    },
   },
-  required: ['context', 'recommendation'],
+  required: ['context'],
   additionalProperties: false,
 };
 
@@ -60,9 +53,7 @@ function contextRouter({ claude }) {
       `Give context for "${album}" by ${artist}. In the "context" field: 2–4 sentences of plain prose ` +
       `(no markdown, no bold, no italics, no lists) covering the genre and how this album sits within it, ` +
       `any notable background or significance, and one specific musically interesting detail. Be concrete; ` +
-      `avoid generic praise like "influential" unless you say exactly why. In the "recommendation" field: ` +
-      `one album (not "${album}" itself) that a fan of this album would likely enjoy, with a one-sentence ` +
-      `reason tying it specifically to this album. The "suggestion" is formatted "Album by Artist".`;
+      `avoid generic praise like "influential" unless you say exactly why.`;
 
     try {
       const parsed = await claude.askJson({ prompt, schema: CONTEXT_SCHEMA });
