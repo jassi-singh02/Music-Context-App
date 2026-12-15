@@ -4,17 +4,9 @@ import ActionRow from './ActionRow'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import { apiFetch } from './api'
-import { runAction, sourceLabel } from './shelf'
+import { candidateMeta, runAction, sourceLabel } from './shelf'
 
 const DEBOUNCE_MS = 350
-
-function candidateMeta(c) {
-  const parts = []
-  if (c.year) parts.push(c.year)
-  if (c.recordType) parts.push(c.recordType.toLowerCase() === 'album' ? 'Album' : c.recordType)
-  if (c.trackCount) parts.push(`${c.trackCount} tracks`)
-  return parts.join(' · ')
-}
 
 // One search result: the action row saves it; a source picker follows a new save.
 function CandidateRow({ candidate, onSaved }) {

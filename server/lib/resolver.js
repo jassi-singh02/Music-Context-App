@@ -59,6 +59,10 @@ async function prepareAlbum(pick) {
     };
   }
 
+  if (pick.source === 'lastfm') {
+    return prepareFromName(cleanField(pick.artist, 'Artist'), cleanField(pick.title, 'Title'));
+  }
+
   if (pick.source === 'manual') {
     return {
       artist: cleanField(pick.artist, 'Artist'),
@@ -76,6 +80,34 @@ async function prepareAlbum(pick) {
   }
 
   throw new ValidationError('Unknown pick source');
+}
+
+// Automatic path (Last.fm charts, later recs and chart imports): search Deezer
+// and accept a result only when artist and title both match after
+// normalization. Otherwise the album is saved unverified, with the top
+// results attached as candidates to pick from on the album page.
+async function prepareFromName(artist, title) {
+  const artistKey = toKey(artist);
+  const titleKey = toKey(stripEdition(title));
+  let results = [];
+  try {
+    results = await deezer.searchAlbums(`artist:"${artist.replace(/"/g, '')}" album:"${stripEdition(title).replace(/"/g, '')}"`, 8);
+    if (results.length === 0) results = await deezer.searchAlbums(`${artist} ${stripEdition(title)}`, 8);
+    // Artist spelled differently (e.g. transliterated): the title alone still finds candidates.
+    if (results.length === 0) results = await deezer.searchAlbums(stripEdition(title), 8);
+  } catch (error) {
+    console.error('Automatic match search failed:', error.message);
+  }
+
+  const confident = results.find(c => toKey(c.artist) === artistKey && toKey(stripEdition(c.title)) === titleKey);
+  if (confident) {
+    return prepareAlbum({ source: 'deezer', id: confident.id });
+  }
+  return {
+    artist, title, year: null, coverUrl: null, deezerId: null, musicbrainzId: null, upc: null,
+    performers: null, tracklist: null, isClassical: false, verified: false,
+    matchCandidates: results.slice(0, 5),
+  };
 }
 
 // Finds the existing row for this album (same Deezer id, same release group, or

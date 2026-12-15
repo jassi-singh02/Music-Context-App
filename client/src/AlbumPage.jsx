@@ -4,6 +4,7 @@ import ActionRow from './ActionRow'
 import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
+import MatchPanel from './MatchPanel'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatRating, runAction, sourceLabel } from './shelf'
 
@@ -161,7 +162,7 @@ function AlbumPage() {
 
   return (
     <article className="album-page">
-      <p className="breadcrumb"><Link to="/add">← Add album</Link></p>
+      <p className="breadcrumb"><Link to="/">← Collection</Link></p>
 
       {archived && (
         <div className="archived-banner" role="status">
@@ -193,6 +194,8 @@ function AlbumPage() {
       </header>
 
       {!archived && <ActionRow entry={entry} busy={busy} onAction={handleAction} label={album.title} />}
+
+      {!album.verified && !archived && <MatchPanel key={entry.id} entry={entry} onMatched={setData} />}
 
       <section className="album-section" aria-labelledby="source-title">
         <h3 className="album-section-title" id="source-title">Source</h3>

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import ListeningActions from './ListeningActions'
 import { apiFetch } from './api'
 
 const PERIOD_OPTIONS = [
@@ -27,6 +29,7 @@ function withoutKey(set, key) {
 
 function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError, onGenerateReport }) {
   const [albums, setAlbums] = useState([])
+  const [shelf, setShelf] = useState({}) // albumKey -> shelf entry (or lookup state)
   const [context, setContext] = useState({})
   const [contextErrors, setContextErrors] = useState({})
   const [openAlbums, setOpenAlbums] = useState(new Set())
@@ -43,6 +46,20 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
       .then(data => {
         setAlbums(data)
         setIsLoading(false)
+        // Which chart albums are already on the shelf. Missing state just means
+        // every row shows as unsaved, so a failure here stays quiet.
+        if (data.length === 0) return
+        apiFetch('/shelf/lookup', {
+          method: 'POST',
+          signal: controller.signal,
+          body: { albums: data.map(a => ({ artist: a.artist.name, title: a.name })) },
+        })
+          .then(states => {
+            const next = {}
+            data.forEach((a, i) => { if (states[i]) next[`${a.artist.name}::${a.name}`] = states[i] })
+            setShelf(next)
+          })
+          .catch(() => {})
       })
       .catch(err => {
         // A newer request superseded this one; let it drive the state.
@@ -145,7 +162,9 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                   <div className="album-cover album-cover--empty" aria-hidden="true" />
                 )}
                 <div className="album-info">
-                  <h3 className="album-name">{album.name}</h3>
+                  <h3 className="album-name">
+                    {shelf[albumKey] ? <Link to={`/album/${shelf[albumKey].id}`}>{album.name}</Link> : album.name}
+                  </h3>
                   <p className="album-artist">{album.artist.name}</p>
                   <p className="album-playcount">{Number(album.playcount).toLocaleString()} plays</p>
                 </div>
@@ -160,6 +179,13 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                   <span className="context-toggle-chevron" aria-hidden="true" />
                 </button>
               </div>
+
+              <ListeningActions
+                artist={album.artist.name}
+                title={album.name}
+                entry={shelf[albumKey] ?? null}
+                onEntry={entry => setShelf(prev => ({ ...prev, [albumKey]: entry }))}
+              />
 
               {isOpen && (
                 <div className="album-notes" id={panelId}>

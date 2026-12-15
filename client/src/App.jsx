@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
+import CollectionPage from './CollectionPage'
+import ShelfListPage from './ShelfListPage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
 import LoginPage from './LoginPage'
@@ -49,7 +51,9 @@ function App() {
   } else {
     content = (
       <Routes>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<CollectionPage />} />
+        <Route path="/collection/:slug" element={<ShelfListPage />} />
+        <Route path="/listening" element={<HomePage />} />
         <Route path="/add" element={<AddPage />} />
         <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
@@ -65,7 +69,8 @@ function App() {
           <h1 className="masthead-title">Music Console</h1>
           {auth.status === 'in' && (
             <nav className="site-nav" aria-label="Main">
-              <NavLink to="/" end className="site-nav-link">Listening</NavLink>
+              <NavLink to="/" end className="site-nav-link">Collection</NavLink>
+              <NavLink to="/listening" className="site-nav-link">Listening</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
             </nav>
           )}

@@ -166,10 +166,19 @@ Notes from building it:
 - Search/add page with candidate picking, "Add anyway," the post-save source picker.
 - Album page: action row, log timeline (add, edit, delete), archive, Spotify search link. Context is today's context with the rec line removed.
 
-**1b: the Collection**
+**1b: the Collection** (built Dec 14, on branch `slice-1b`)
 
 - Collection tab: favorites grid with drag-and-drop, To Listen, Deep Dive, Done.
 - The action row on every card, including the Listening tab (default Done, source `lastfm`).
+
+Notes from building it:
+
+- The Collection is now `/` and Listening moved to `/listening`. Each list shows its first 30 (favorites 20), with "See all" pages at `/collection/<list>` loading 100 at a time.
+- Favorites reorder with the ⠿ handle: drag with a mouse, or focus the handle and press Space, an arrow key, then Space. The server takes the full order at once and rejects a stale one (another tab changed favorites), so the grid reloads. Reordering only works when every favorite is on screen; past 20, use See all. The handle is hidden on touch screens until Phase 4.
+- An album flagged Deep dive shows in both its status list and Deep Dive. A favorite queued for a re-listen shows in both Favorites and To Listen.
+- Marking a To Listen album Done, in any list or on the Listening tab, opens the log form in place before the album moves lists.
+- Listening-tab saves match the Last.fm name against Deezer: artist + album first, then a looser search, then the title alone (catches transliterated artist names: Last.fm "Bravo" vs Deezer "Браво"). An exact name match saves verified. Otherwise the album saves unverified, and its page offers the top 5 candidates plus a search. Picking one repoints the entry and keeps its log, rating and source. If the picked album is already a separate entry, the page links to it rather than merging.
+- Chart rows already on the shelf link to their album page, matched by normalized artist + title.
 
 **1c: finish**
 

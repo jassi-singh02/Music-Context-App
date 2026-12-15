@@ -1,6 +1,6 @@
 // Database access for the shelf: entries, their albums, and log entries.
 const { applyEntryPatch, newEntryState } = require('./shelf-rules');
-const { spotifySearchUrl } = require('./normalize');
+const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
 
 const ENTRY_SELECT = `
   SELECT s.*, a.artist, a.title, a.year, a.cover_url, a.country, a.verified, a.deezer_id,
@@ -21,6 +21,7 @@ function toEntry(row, { withTracklist = false } = {}) {
     favorite: row.favorite,
     favoritePosition: row.favorite_position,
     deepDive: row.deep_dive,
+    matchCandidates: row.match_candidates || null,
     sourceType: row.source_type,
     sourceDetail: row.source_detail,
     captureNote: row.capture_note,
@@ -200,7 +201,101 @@ function createShelfStore(db) {
     return rowCount > 0;
   }
 
+  // The Collection tab's lists. Done = heard and not a favorite.
+  const VIEWS = {
+    favorites: { where: 's.favorite', order: 's.favorite_position ASC NULLS LAST, s.added_at' },
+    to_listen: { where: "s.status = 'to_listen'", order: 's.added_at DESC' },
+    deep_dive: { where: 's.deep_dive', order: 's.added_at DESC' },
+    done: { where: "s.status = 'done' AND NOT s.favorite", order: 's.done_at DESC NULLS LAST, s.added_at DESC' },
+  };
+
+  async function listView(view, { limit = 50, offset = 0 } = {}) {
+    const spec = VIEWS[view];
+    if (!spec) throw new Error(`Unknown view: ${view}`);
+    const where = `s.archived_at IS NULL AND ${spec.where}`;
+    const [rows, count] = await Promise.all([
+      db.query(`${ENTRY_SELECT} WHERE ${where} ORDER BY ${spec.order} LIMIT $1 OFFSET $2`, [limit, offset]),
+      db.query(`SELECT count(*)::int AS n FROM shelf_entries s WHERE ${where}`),
+    ]);
+    return { entries: rows.rows.map(row => toEntry(row)), total: count.rows[0].n };
+  }
+
+  async function collection() {
+    const [favorites, toListen, deepDive, done] = await Promise.all([
+      listView('favorites', { limit: 20 }),
+      listView('to_listen', { limit: 30 }),
+      listView('deep_dive', { limit: 30 }),
+      listView('done', { limit: 30 }),
+    ]);
+    return { favorites, toListen, deepDive, done };
+  }
+
+  // Sets favorites to the given order (1..n). Ids must be exactly the current
+  // non-archived favorites, so a stale page can't scramble the order.
+  async function reorderFavorites(ids) {
+    return db.transaction(async client => {
+      const { rows } = await client.query(
+        'SELECT id FROM shelf_entries WHERE favorite AND archived_at IS NULL FOR UPDATE',
+      );
+      const current = new Set(rows.map(r => Number(r.id)));
+      if (ids.length !== current.size || !ids.every(id => current.has(id)) || new Set(ids).size !== ids.length) {
+        return false;
+      }
+      await client.query(
+        `UPDATE shelf_entries s SET favorite_position = o.position, updated_at = now()
+         FROM unnest($1::bigint[]) WITH ORDINALITY AS o(id, position) WHERE s.id = o.id`,
+        [ids],
+      );
+      return true;
+    });
+  }
+
+  // Shelf state for Last.fm chart albums, matched by normalized artist + title.
+  async function lookupByName(albums) {
+    const keys = albums.map(a => `${toKey(a.artist)}::${toKey(stripEdition(a.title))}`);
+    const { rows } = await db.query(
+      `SELECT a.artist_key || '::' || a.title_key AS key, s.id, s.status, s.favorite, s.deep_dive, s.archived_at
+       FROM albums a JOIN shelf_entries s ON s.album_id = a.id
+       WHERE a.artist_key || '::' || a.title_key = ANY($1::text[])`,
+      [keys],
+    );
+    const byKey = new Map(rows.map(r => [r.key, {
+      id: Number(r.id), status: r.status, favorite: r.favorite, deepDive: r.deep_dive, archived: r.archived_at !== null,
+    }]));
+    return keys.map(key => byKey.get(key) || null);
+  }
+
+  async function setMatchCandidates(client, entryId, candidates) {
+    await client.query('UPDATE shelf_entries SET match_candidates = $2 WHERE id = $1', [entryId, JSON.stringify(candidates)]);
+  }
+
+  // Points an entry at a different (resolved) album: fixing an unverified match.
+  // Returns { entry } or { conflictEntryId } if that album is already on the shelf.
+  async function rematch(client, entryId, albumId) {
+    const entry = (await client.query('SELECT id, album_id FROM shelf_entries WHERE id = $1 FOR UPDATE', [entryId])).rows[0];
+    if (!entry) return null;
+    if (Number(entry.album_id) === albumId) {
+      // The pick verified this same row in place.
+      await client.query('UPDATE shelf_entries SET match_candidates = NULL, updated_at = now() WHERE id = $1', [entryId]);
+      return { ok: true };
+    }
+    const other = (await client.query('SELECT id FROM shelf_entries WHERE album_id = $1', [albumId])).rows[0];
+    if (other) return { conflictEntryId: Number(other.id) };
+    await client.query(
+      'UPDATE shelf_entries SET album_id = $2, match_candidates = NULL, updated_at = now() WHERE id = $1',
+      [entryId, albumId],
+    );
+    // Drop the old album row if nothing points at it and it was never verified.
+    await client.query(
+      `DELETE FROM albums a WHERE a.id = $1 AND NOT a.verified
+         AND NOT EXISTS (SELECT 1 FROM shelf_entries s WHERE s.album_id = a.id)`,
+      [entry.album_id],
+    );
+    return { ok: true };
+  }
+
   return {
+    listView, collection, reorderFavorites, lookupByName, setMatchCandidates, rematch,
     getEntry, addToShelf, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,
   };
