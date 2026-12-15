@@ -220,6 +220,53 @@ function createShelfStore(db) {
     return { entries: rows.rows.map(row => toEntry(row)), total: count.rows[0].n };
   }
 
+  async function archivedEntries({ limit = 100, offset = 0 } = {}) {
+    const [rows, count] = await Promise.all([
+      db.query(`${ENTRY_SELECT} WHERE s.archived_at IS NOT NULL ORDER BY s.archived_at DESC LIMIT $1 OFFSET $2`, [limit, offset]),
+      db.query('SELECT count(*)::int AS n FROM shelf_entries WHERE archived_at IS NOT NULL'),
+    ]);
+    return { entries: rows.rows.map(row => toEntry(row)), total: count.rows[0].n };
+  }
+
+  // Permanent delete, archived entries only: removes the album row, which
+  // cascades to the entry and its log. Returns false if not archived/not found.
+  async function deleteArchived(id) {
+    const { rowCount } = await db.query(
+      `DELETE FROM albums WHERE id = (SELECT album_id FROM shelf_entries WHERE id = $1 AND archived_at IS NOT NULL)`,
+      [id],
+    );
+    return rowCount > 0;
+  }
+
+  // The Diary: every log entry on a non-archived album, newest first.
+  async function diary({ limit = 100, offset = 0 } = {}) {
+    const [rows, count] = await Promise.all([
+      db.query(
+        `SELECT l.*, s.id AS entry_id, s.favorite, a.artist, a.title, a.year, a.cover_url
+         FROM log_entries l
+         JOIN shelf_entries s ON s.id = l.shelf_entry_id
+         JOIN albums a ON a.id = s.album_id
+         WHERE s.archived_at IS NULL
+         ORDER BY l.listened_on DESC, l.created_at DESC
+         LIMIT $1 OFFSET $2`,
+        [limit, offset],
+      ),
+      db.query(
+        `SELECT count(*)::int AS n FROM log_entries l JOIN shelf_entries s ON s.id = l.shelf_entry_id
+         WHERE s.archived_at IS NULL`,
+      ),
+    ]);
+    return {
+      entries: rows.rows.map(row => ({
+        ...toLogEntry(row),
+        entryId: Number(row.entry_id),
+        favorite: row.favorite,
+        album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
+      })),
+      total: count.rows[0].n,
+    };
+  }
+
   async function collection() {
     const [favorites, toListen, deepDive, done] = await Promise.all([
       listView('favorites', { limit: 20 }),
@@ -295,7 +342,7 @@ function createShelfStore(db) {
   }
 
   return {
-    listView, collection, reorderFavorites, lookupByName, setMatchCandidates, rematch,
+    listView, collection, archivedEntries, deleteArchived, diary, reorderFavorites, lookupByName, setMatchCandidates, rematch,
     getEntry, addToShelf, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,
   };

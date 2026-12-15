@@ -210,13 +210,6 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                     <>
                       <p className="eyebrow">Context</p>
                       <p className="notes-prose">{notes.context}</p>
-                      {notes.recommendation && (
-                        <div className="notes-rec">
-                          <p className="eyebrow">If you like this</p>
-                          <p className="rec-title">{notes.recommendation.suggestion}</p>
-                          <p className="rec-reason">{notes.recommendation.reason}</p>
-                        </div>
-                      )}
                     </>
                   )}
                 </div>
@@ -266,24 +259,11 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
             <div className="report-body">
               <blockquote className="through-line">{report.throughLine}</blockquote>
               <p className="report-summary">{report.summary}</p>
-              {report.recommendations?.length > 0 && (
-                <>
-                  <p className="eyebrow">Where to go next</p>
-                  <ol className="report-recs">
-                    {report.recommendations.map((rec, i) => (
-                      <li className="report-rec" key={i}>
-                        <p className="rec-title">{rec.suggestion}</p>
-                        <p className="rec-reason">{rec.reason}</p>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              )}
             </div>
           ) : (
             <div className="report-empty">
               <p className="report-blurb">
-                A short read on your top five {periodPhrase}: the thread connecting them, and a few albums that extend it.
+                A short read on your top five {periodPhrase}: the thread connecting them and the shape of your listening.
               </p>
               {reportError && <p className="status status--error" role="alert">{reportError}</p>}
               <button

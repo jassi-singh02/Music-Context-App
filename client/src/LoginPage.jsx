@@ -22,18 +22,15 @@ function LoginPage({ onLogin }) {
       })
   }
 
-  // Reuses the old username-form styles until the Phase 1 redesign.
   return (
-    <form className="username-form" onSubmit={handleSubmit} noValidate>
-      <label htmlFor="console-password" className="username-label">
-        Password
-      </label>
-      <p className="username-hint">This console is private.</p>
-      <div className="username-input-row">
+    <form className="login" onSubmit={handleSubmit} noValidate>
+      <h2 className="login-title">Welcome back</h2>
+      <p className="login-lead">This console is private. Enter the password to open your shelf.</p>
+      <label className="field">
+        <span className="field-label">Password</span>
         <input
-          id="console-password"
           type="password"
-          className="username-input"
+          className="text-input"
           value={password}
           onChange={e => setPassword(e.target.value)}
           autoComplete="current-password"
@@ -41,15 +38,15 @@ function LoginPage({ onLogin }) {
           aria-describedby={error ? 'console-password-error' : undefined}
           autoFocus
         />
-        <button type="submit" className="button button--primary" disabled={submitting}>
-          {submitting ? 'Checking…' : 'Log in'}
-        </button>
-      </div>
+      </label>
       {error && (
         <p id="console-password-error" className="status status--error" role="alert">
           {error}
         </p>
       )}
+      <button type="submit" className="button button--primary" disabled={submitting}>
+        {submitting ? 'Checking…' : 'Log in'}
+      </button>
     </form>
   )
 }

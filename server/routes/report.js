@@ -6,20 +6,9 @@ const REPORT_SCHEMA = {
   properties: {
     summary: { type: 'string' },
     throughLine: { type: 'string' },
-    recommendations: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          suggestion: { type: 'string' },
-          reason: { type: 'string' },
-        },
-        required: ['suggestion', 'reason'],
-        additionalProperties: false,
-      },
-    },
   },
-  required: ['summary', 'throughLine', 'recommendations'],
+  // No recommendations until Phase 2, when every rec is checked against the catalog.
+  required: ['summary', 'throughLine'],
   additionalProperties: false,
 };
 
@@ -38,8 +27,7 @@ function buildPrompt(period, albums) {
     `- You may include one non-obvious but factual observation connecting two or more albums (a shared producer, scene, or pivotal moment) — but only if you are confident it is true. If not, omit it.\n` +
     `Ground every claim in facts about the albums and artists, never in guesses about the listener's mood or emotional state.\n` +
     `Then set \`throughLine\`: a short phrase (3–8 words) naming the thread connecting this period's listening, consistent with the through-line in your summary.\n` +
-    `Then write 2–3 \`recommendations\`: albums NOT already in the list above that extend that through-line, each with a one-sentence reason tying it to the thread. Format each \`suggestion\` as "Album by Artist".\n` +
-    `If there is no coherent thread, set \`throughLine\` to a brief honest phrase naming the eclecticism, and anchor the recommendations on the 1–2 most-played albums instead.`
+    `If there is no coherent thread, set \`throughLine\` to a brief honest phrase naming the eclecticism.`
   );
 }
 

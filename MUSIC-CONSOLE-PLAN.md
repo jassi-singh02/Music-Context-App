@@ -180,11 +180,18 @@ Notes from building it:
 - Listening-tab saves match the Last.fm name against Deezer: artist + album first, then a looser search, then the title alone (catches transliterated artist names: Last.fm "Bravo" vs Deezer "Браво"). An exact name match saves verified. Otherwise the album saves unverified, and its page offers the top 5 candidates plus a search. Picking one repoints the entry and keeps its log, rating and source. If the picked album is already a separate entry, the page links to it rather than merging.
 - Chart rows already on the shelf link to their album page, matched by normalized artist + title.
 
-**1c: finish**
+**1c: finish** (built Dec 14, on branch `slice-1c`)
 
 - Remove the report's recs; restyle the login screen.
 - Diary page; Archive page with restore and permanent delete.
 - Fix edge cases found while using 1a and 1b.
+
+Notes from building it:
+
+- The report now returns only the summary and through-line; its prompt no longer asks for recs. Recs come back in Phase 2, checked against the catalog.
+- Diary at `/diary` (in the nav): every log entry newest first, grouped by month, 100 at a time. Albums in the archive drop out of it, like every other list.
+- Archive at `/archive` (linked next to Log out and from an archived album's banner). Permanent delete only works on archived albums, asks for confirmation, and removes the album row too, so its entry and log go with it; a later re-add starts fresh.
+- Edge case fixed: search results for an archived album showed a working action row that changed a hidden entry. They now link to the album page to restore it, matching the Listening tab.
 
 **Done when:** you can search an album, save it to To Listen or Favorites, log listens on a timeline, and open it on Spotify.
 
@@ -255,6 +262,6 @@ Good ideas that aren't in any phase yet.
 
 Settled in rounds 1–4: Connect, shelf model, album identity, sources, Shelf tabs, context, rec grounding, session length, model, action row, matching ambiguity, classical, deep dive, status reversals, favorites ordering, archive, rating scale, listening log, slices.
 
-- [ ] Palette: pick from the screenshot options (before 1a restyling).
+- [x] Palette: A, "Lifted baize" (Dec 14).
 - [ ] Scenes: free-text names you type, or picked from MusicBrainz/Last.fm tags? (Phase 4)
 - [ ] Playlist builder: first track per album or full albums by default? (Phase 3)

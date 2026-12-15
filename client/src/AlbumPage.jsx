@@ -166,7 +166,7 @@ function AlbumPage() {
 
       {archived && (
         <div className="archived-banner" role="status">
-          This album is archived: hidden from every list, with everything kept.
+          This album is archived: hidden from every list, with everything kept. <Link to="/archive">Archive</Link>
           <button type="button" className="button" onClick={handleRestore} disabled={busy}>Restore</button>
         </div>
       )}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
 import CollectionPage from './CollectionPage'
 import ShelfListPage from './ShelfListPage'
+import DiaryPage from './DiaryPage'
+import ArchivePage from './ArchivePage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
 import LoginPage from './LoginPage'
@@ -54,6 +56,8 @@ function App() {
         <Route path="/" element={<CollectionPage />} />
         <Route path="/collection/:slug" element={<ShelfListPage />} />
         <Route path="/listening" element={<HomePage />} />
+        <Route path="/diary" element={<DiaryPage />} />
+        <Route path="/archive" element={<ArchivePage />} />
         <Route path="/add" element={<AddPage />} />
         <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
@@ -71,6 +75,7 @@ function App() {
             <nav className="site-nav" aria-label="Main">
               <NavLink to="/" end className="site-nav-link">Collection</NavLink>
               <NavLink to="/listening" className="site-nav-link">Listening</NavLink>
+              <NavLink to="/diary" className="site-nav-link">Diary</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
             </nav>
           )}
@@ -79,6 +84,7 @@ function App() {
           <p className="masthead-user">
             Listening data for <strong>{auth.lastfmUsername}</strong>
             <span className="masthead-user-sep" aria-hidden="true"></span>
+            <Link to="/archive" className="masthead-link">Archive</Link>
             <button type="button" className="link-button" onClick={handleLogout}>
               Log out
             </button>
