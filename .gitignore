@@ -145,3 +145,4 @@ vite.config.ts.timestamp-*
 # notes
 music-context-app-brief.md
 v2-app
+server/resolver-check.json

@@ -82,31 +82,64 @@ async function prepareAlbum(pick) {
   throw new ValidationError('Unknown pick source');
 }
 
-// Automatic path (Last.fm charts, later recs and chart imports): search Deezer
-// and accept a result only when artist and title both match after
-// normalization. Otherwise the album is saved unverified, with the top
-// results attached as candidates to pick from on the album page.
-async function prepareFromName(artist, title) {
+// The automatic path accepts a search result only when artist and title both
+// match after normalization. Self-titled albums need more care: Last.fm says
+// "Weezer / Weezer" while Deezer calls the debut "Weezer (Blue Album)", so an
+// exact "Weezer" (a later release) would be the wrong album. For a self-titled
+// name, another "<title> (...)" album by the artist makes it ambiguous: no match.
+function findConfident(results, artist, title) {
   const artistKey = toKey(artist);
+  const wanted = stripEdition(title);
+  const titleKey = toKey(wanted);
+  const sameArtist = results.filter(c => toKey(c.artist) === artistKey);
+  // Prefer the plain release over a deluxe/remaster edition (no bonus tracks).
+  const matches = sameArtist.filter(c => toKey(stripEdition(c.title)) === titleKey);
+  const match = matches.find(c => stripEdition(c.title) === c.title) ?? matches[0];
+  if (!match) return null;
+  if (titleKey !== artistKey) return match;
+  const prefix = `${wanted.toLowerCase()} (`;
+  const ambiguous = sameArtist.some(c => c !== match && stripEdition(c.title).toLowerCase().startsWith(prefix));
+  return ambiguous ? null : match;
+}
+
+// Candidates for an unverified album: deduplicated, with exact title matches
+// first (so a composer-credited classical album lists the real recordings).
+function rankCandidates(lists, title, limit = 5) {
   const titleKey = toKey(stripEdition(title));
+  const seen = new Set();
+  const all = [];
+  for (const c of lists.flat()) {
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    all.push(c);
+  }
+  const isMatch = c => toKey(stripEdition(c.title)) === titleKey;
+  return [...all.filter(isMatch), ...all.filter(c => !isMatch(c))].slice(0, limit);
+}
+
+// Automatic path (Last.fm charts, later recs and chart imports): search Deezer
+// and accept only a confident match. Otherwise the album is saved unverified,
+// with the best results attached as candidates to pick from on the album page.
+async function prepareFromName(artist, title) {
+  const bare = stripEdition(title);
   let results = [];
+  let byTitle = [];
   try {
-    results = await deezer.searchAlbums(`artist:"${artist.replace(/"/g, '')}" album:"${stripEdition(title).replace(/"/g, '')}"`, 8);
-    if (results.length === 0) results = await deezer.searchAlbums(`${artist} ${stripEdition(title)}`, 8);
-    // Artist spelled differently (e.g. transliterated): the title alone still finds candidates.
-    if (results.length === 0) results = await deezer.searchAlbums(stripEdition(title), 8);
+    results = await deezer.searchAlbums(`artist:"${artist.replace(/"/g, '')}" album:"${bare.replace(/"/g, '')}"`, 8);
+    if (results.length === 0) results = await deezer.searchAlbums(`${artist} ${bare}`, 8);
+    const confident = findConfident(results, artist, title);
+    if (confident) return prepareAlbum({ source: 'deezer', id: confident.id });
+    // No confident match: the title alone catches transliterated artist names
+    // and classical albums credited to the composer.
+    byTitle = await deezer.searchAlbums(bare, 8);
   } catch (error) {
     console.error('Automatic match search failed:', error.message);
   }
 
-  const confident = results.find(c => toKey(c.artist) === artistKey && toKey(stripEdition(c.title)) === titleKey);
-  if (confident) {
-    return prepareAlbum({ source: 'deezer', id: confident.id });
-  }
   return {
     artist, title, year: null, coverUrl: null, deezerId: null, musicbrainzId: null, upc: null,
     performers: null, tracklist: null, isClassical: false, verified: false,
-    matchCandidates: results.slice(0, 5),
+    matchCandidates: rankCandidates([results, byTitle], title),
   };
 }
 
@@ -208,4 +241,4 @@ async function enrichAlbum(db, albumId) {
   );
 }
 
-module.exports = { prepareAlbum, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };
+module.exports = { findConfident, rankCandidates, prepareAlbum, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };
