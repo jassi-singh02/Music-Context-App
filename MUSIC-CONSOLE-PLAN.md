@@ -1,6 +1,6 @@
 # Music Console planning doc
 
-Dec 14, 2026 · @Jaskaran · last updated Dec 14, 2026 (grilling round 1 decisions merged)
+Dec 14, 2026 · @Jaskaran · last updated Dec 14, 2026 (grilling rounds 1–4 merged; Phase 0 shipped)
 
 ## Vision and guiding principles
 
@@ -22,7 +22,7 @@ The Music Console is a shelf of music to listen through, like a virtual vinyl co
 
 ## Decisions so far
 
-These come from the whiteboard, the notebook answers to the 15 guiding questions, and grilling round 1 (Dec 14).
+These come from the whiteboard, the notebook answers to the 15 guiding questions, and grilling rounds 1–4 (Dec 14).
 
 | Topic | Decision |
 | --- | --- |
@@ -37,8 +37,13 @@ These come from the whiteboard, the notebook answers to the 15 guiding questions
 | Rec sources | Claude (picks names from memory, never metadata) plus Last.fm similar-artist data |
 | Rec grounding | Optional "check reviews" step: a Claude web search over critical reviews/blogs, run only on demand (button) or when a rec is saved. Never on every rec. Estimated cost below |
 | Rec feedback | Saved, dismissed, already heard it, not my taste |
-| Shelf fields | `source_type` (fixed list) + optional `source_detail` + optional note |
-| Rating | 10-point scale, optional |
+| Shelf fields | `source_type` (fixed list) + optional `source_detail` + optional capture note (why you saved it) |
+| Rating | 0.5–10 in half steps, optional, lives on log entries. Slider on desktop; decimal-keypad text input on phone |
+| Listening log | A timeline of dated entries per album (date, optional rating, optional note). New thoughts go in a new entry; old entries stay. Entries can be edited or deleted to fix mistakes. The album shows its most recent rating. No automatic entries: the goal is intentional listening |
+| Archive | Soft delete. Archiving hides an album from every list but keeps everything; restore brings it back as it was. Permanent delete only from the plain Archive page, with a confirmation |
+| Matching ambiguity | On search, you pick from the candidates and that counts as verification. Automatic paths match only when clearly confident; otherwise unverified with candidates attached, fixable from the album page. "Add anyway" for albums that resolve nowhere. Classical is a manual pick in Phase 1 |
+| Unchecked recs | None on screen anywhere. Context's rec line and the report's recs are removed until Phase 2 |
+| Style | Extend the dark editorial look, lighter: charcoal or lighter green background, body text ≥ 4.5:1 contrast (WCAG AA), slightly larger body text. Palette picked from 2–3 screenshot options before restyling |
 | Saving context | Starring context sets the album's deep-dive flag |
 | Discovery sources | Blogs (Pitchfork, Fantano), forums (4chan/Reddit image charts), Instagram, TikTok, YouTube (Fantano, Deep Cuts), NTS Radio, car radio via Shazam, friends. All should fit in the app somehow |
 | Most-wanted feature | A playlist builder: something to play, or a way to go through the to-listen list |
@@ -51,9 +56,24 @@ These come from the whiteboard, the notebook answers to the 15 guiding questions
 - **Favorite** and **deep dive** are independent flags. An album can be both.
 - Favoriting an album sets status = `done` automatically.
 - There is no separate "listened" field; status = `done` means listened.
-- **Favorites are unlimited.** You hand-order them, and the first 20 show as the grid on the Collection tab. The rest sit behind a "See all favorites" view.
+- Status can go backwards: `done` → `to_listen` for re-listens. Un-favoriting leaves status = `done`.
+- **Favorites are unlimited.** You hand-order them (drag-and-drop on desktop; phone in Phase 4: drag if it works on touch, else up/down arrows). The first 20 show as the grid on the Collection tab. The rest sit behind a "See all favorites" view.
 - **Rating is optional.** You can favorite or save an album without rating it.
-- **The Done view** = status `done` and not a favorite. Albums you've heard but didn't love keep their notes and rating there.
+- **The Done view** = status `done` and not a favorite. Albums you've heard but didn't love keep their log there.
+
+**The action row.** Every album card everywhere has the same row: **[To Listen] [Done] [★ Favorite] [Deep dive]**.
+
+- ★ also sets status = `done`; deep dive is a flag on top of either status.
+- The highlighted default depends on the screen: **Done** on the Listening tab (source `lastfm`), **To Listen** on search and recs.
+- Tapping saves immediately. On search, a skippable source picker follows (last-used source preselected, optional capture note); skipping records `manual`. Recs fill their source automatically.
+- Deep dive on an unsaved album saves it with the screen's default status, plus the flag.
+- Removal isn't in the row: **Archive** lives on the album page.
+
+**Log entries.**
+
+- Moving To Listen → Done (or ★ from To Listen) opens a quick, skippable "log this listen" form dated today.
+- "Log a listen" on the album page adds re-listens; status stays Done.
+- Moving back to To Listen creates nothing. Saves from the Listening tab create nothing (Phase 5 may suggest entries from scrobbles).
 
 ## Screens
 
@@ -64,36 +84,45 @@ The Shelf is the home screen and the core of the app. The other screens feed it 
 Two tabs. **Collection** is the default.
 
 - **Collection:** favorites grid (first 20, hand-ordered; click a cover for notes, rating, context), To Listen, Deep Dive, Done. Later: artists and scenes on the To Listen side (Phase 4).
-- **Listening:** Last.fm top-album charts (7 days … all time), each album with a Save button. Later: on-shelf / off-shelf markers (Phase 5).
+- **Listening:** Last.fm top-album charts (7 days … all time), each album with the action row (default Done). The listening report stays, without recs until Phase 2. Later: on-shelf / off-shelf markers (Phase 5).
 
 ### 2. Album page
 
-- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, your rating and note, source, status, flags, context.
-- Do: rate (1–10), write a note, mark done, favorite, star context (sets deep dive), open in Spotify.
+- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, current rating, the log timeline, source and capture note, status, flags, context. Unverified albums show their candidates to pick from.
+- Do: the action row, log a listen (date, rating 0.5–10, note), edit or delete an entry, star context (sets deep dive), open in Spotify, archive.
 
 ### 3. Add album (quick capture, phone-first)
 
-- See: a search box that resolves as you type, plus a source picker.
-- Do: save to To Listen in two taps, with an optional note ("Maya said track 3").
+- See: a search box that resolves as you type (candidates with cover, year, artist), plus a source picker after saving.
+- Do: pick a candidate and save to To Listen in two taps, with an optional capture note ("Maya said track 3"). "Add anyway" if nothing resolves.
 
 ### 4. Recommendations
 
 - See: recs from Claude and Last.fm, each with a reason, a verified or unverified badge and a Spotify link.
 - Do: save, dismiss, mark "already heard it" or "not my taste," or "check reviews" (on-demand web search).
 
-### 5. Playlist builder
+### 5. Diary
+
+- See: every log entry, newest first, Letterboxd-style.
+
+### 6. Archive
+
+- A plain utility list of archived albums. Do: restore, or delete permanently (with confirmation).
+
+### 7. Playlist builder
 
 - See: your To Listen and Deep Dive lists as playlist sources.
 - Do: build a Spotify playlist (first track of each album, or full albums) and refresh it as the list changes.
 
 ## Data model
 
-Four tables in Phase 1–2, with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
+Five tables in Phase 1–2, with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
 
 | Table | Holds | Key fields | Phase |
 | --- | --- | --- | --- |
 | albums | Every real album (release group) the app knows about, checked once | artist, title, year, cover, country, musicbrainz\_release\_group\_id, deezer\_id, spotify\_id, upc, performers (classical only), verified | 1 |
-| shelf\_entries | Your relationship to an album (one per album) | album, status (to\_listen / done), favorite, favorite\_position, deep\_dive, rating (1–10, nullable), source\_type, source\_detail, note, added\_at, done\_at | 1 |
+| shelf\_entries | Your relationship to an album (one per album) | album, status (to\_listen / done), favorite, favorite\_position, deep\_dive, source\_type, source\_detail, capture\_note, added\_at, done\_at, archived\_at (nullable: soft delete), match\_candidates (JSON, for unverified automatic saves) | 1 |
+| log\_entries | The listening timeline: one row per listen or new thought | shelf\_entry, listened\_on (date), rating (0.5–10 in half steps, nullable), note (nullable), created\_at, updated\_at | 1 |
 | album\_context | Claude's structured context for an album, stored so it loads instantly the second time | album, genres, scene, country, era, key\_tracks, why\_it\_matters, model, starred, created\_at | 2 |
 | recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste), review\_check (nullable JSON: summary + cited sources) | 2 |
 | follows | Artists and scenes on the To Listen side | type (artist / scene), name, musicbrainz\_id, note | 4 |
@@ -108,7 +137,7 @@ Six phases, each ending with something usable. The playlist builder, your most-w
 ### Phase 0: Foundation
 
 - Before restructuring: README rewritten as the project history (Music Context App → Music Console) with screenshots in `docs/screenshots/`; the live-demo link removed. ✅
-- Postgres on Railway, migrations (`node-pg-migrate`, SQL files, run as Railway pre-deploy), nightly `pg_dump` backup to a Railway Bucket. ✅ code / ⏳ Railway setup
+- Postgres on Railway, migrations (`node-pg-migrate`, SQL files, run as Railway pre-deploy), nightly `pg_dump` backup to a Railway Bucket (Postgres 18; first restore verified on an empty DB). ✅
 - One-password lock on the whole app (90-day rolling signed cookie, login attempt limit); CORS removed (same-origin). ✅
 - Last.fm username moves to config; delete the username form. ✅
 - Server refactored into `server/lib/` (config, http, lastfm, claude, parse-json, db, auth); Claude calls use structured outputs; parse failures return a clean 502; timeouts and `ok` checks on every outside call; model in one config value (default `claude-sonnet-5-5`). ✅
@@ -118,13 +147,37 @@ Six phases, each ending with something usable. The playlist builder, your most-w
 
 ### Phase 1: The Shelf
 
-- Resolver: Deezer → MusicBrainz → unverified. Matches at the release-group level.
-- `albums` and `shelf_entries` tables.
-- Collection tab: favorites grid, To Listen, Deep Dive, Done. Listening tab: Last.fm charts with Save buttons.
-- Album page with rating, note, source, status, favorite and deep-dive flags. Context is today's context with the rec line removed.
-- Add-album search box; Spotify search links (no API).
+Shipped in three slices so each can be seen and steered.
 
-**Done when:** you can search an album, save it to To Listen or Favorites, and open it on Spotify.
+**1a: find, save, log** (built Dec 14, on branch `slice-1a`)
+
+Notes from building it:
+
+- Palette A chosen (`docs/design/palettes/collection-A.png`); body text 17px; error text gets its own color, since the coral accent is 3.7:1 and only used for marks.
+- Deezer's release date belongs to the edition (a 2009 remaster), so a stripped edition suffix means no year until MusicBrainz supplies the original.
+- MusicBrainz enrichment (release-group link, country, original year) runs in the background and retries on the next album-page visit; MusicBrainz was shedding ~40% of requests with 503s on Dec 14. It matches strictly by name, so an album whose canonical MusicBrainz title differs (Trans-Europe Express is "Trans Europa Express" there) stays without country rather than risk a wrong link.
+- A favorite moved back to To Listen keeps its ★ (a re-listen of a favorite).
+- Picking from candidates on unverified automatic saves lands with the Listening-tab action row in 1b, the first automatic path.
+
+
+- Palette pick (2–3 screenshot options of the Collection tab), then restyle to the chosen palette.
+- Resolver: Deezer → MusicBrainz → unverified, at the release-group level. Test lookups (Dec 14): Deezer found Afrique Victime, A Hermitage, Obaa Sima, SAW 85-92 and Junior Mesa, but lists editions separately and its top hit can be wrong (Jambinai returned a soundtrack first). MusicBrainz is patchy as a search but is the source for country; filter to primary type Album. Deezer lists classical under the orchestra.
+- `albums`, `shelf_entries` and `log_entries` tables.
+- Search/add page with candidate picking, "Add anyway," the post-save source picker.
+- Album page: action row, log timeline (add, edit, delete), archive, Spotify search link. Context is today's context with the rec line removed.
+
+**1b: the Collection**
+
+- Collection tab: favorites grid with drag-and-drop, To Listen, Deep Dive, Done.
+- The action row on every card, including the Listening tab (default Done, source `lastfm`).
+
+**1c: finish**
+
+- Remove the report's recs; restyle the login screen.
+- Diary page; Archive page with restore and permanent delete.
+- Fix edge cases found while using 1a and 1b.
+
+**Done when:** you can search an album, save it to To Listen or Favorites, log listens on a timeline, and open it on Spotify.
 
 ### Phase 2: Context and recs, rebuilt
 
@@ -179,6 +232,8 @@ Good ideas that aren't in any phase yet.
 - NTS Radio parser: build it as a separate app that feeds the console later.
 - Reading your existing 500 Spotify playlists (the old Spotify Web App's export could be reused).
 - Instagram and TikTok: these stay manual capture with a source tag. No integrations.
+- Long-form reviews on log entries (and the review-blog export below).
+- Track flags with notes (Phase 2, with key tracks in context).
 - Web-search grounding for *every* AI rec (only on-demand checks are planned, in Phase 2).
 - Comparing recordings of the same classical piece.
 - Year in review, Letterboxd-style.
@@ -189,12 +244,8 @@ Good ideas that aren't in any phase yet.
 
 ## Open questions
 
-Settled: password session (90-day rolling), model (`claude-sonnet-5-5`), Connect (dropped), shelf model, album identity, sources, Shelf tabs, context, rec grounding.
+Settled in rounds 1–4: Connect, shelf model, album identity, sources, Shelf tabs, context, rec grounding, session length, model, action row, matching ambiguity, classical, deep dive, status reversals, favorites ordering, archive, rating scale, listening log, slices.
 
-Still open (grilling round 2):
-
-- [ ] Does the Listening tab keep the listening report, and does the report's rec list get removed in Phase 1 like the context rec line?
-- [ ] What does deep dive mean in practice beyond a flag: flagged tracks, a separate view, a playlist source?
-- [ ] Can a `done` album move back to `to_listen` (re-listen)? Does un-favoriting change status?
+- [ ] Palette: pick from the screenshot options (before 1a restyling).
 - [ ] Scenes: free-text names you type, or picked from MusicBrainz/Last.fm tags? (Phase 4)
 - [ ] Playlist builder: first track per album or full albums by default? (Phase 3)

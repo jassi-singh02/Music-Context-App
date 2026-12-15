@@ -10,12 +10,16 @@ const { createAuth } = require('./lib/auth');
 const albumsRouter = require('./routes/albums');
 const contextRouter = require('./routes/context');
 const reportRouter = require('./routes/report');
+const searchRouter = require('./routes/search');
+const { shelfRouter, logRouter } = require('./routes/shelf');
+const { createShelfStore } = require('./lib/shelf-store');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
 const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: config.claudeModel });
 const db = createDb(config.databaseUrl);
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
+const shelf = db.configured ? createShelfStore(db) : null;
 
 const app = express();
 // Railway terminates HTTPS at its proxy; trust it so req.secure and req.ip are right.
@@ -41,6 +45,15 @@ app.use('/api', auth.requireAuth);
 app.use('/api/albums', albumsRouter({ lastfm }));
 app.use('/api/context', contextRouter({ claude }));
 app.use('/api/report', reportRouter({ lastfm, claude }));
+
+// Shelf features need the database.
+function requireDb(req, res, next) {
+  if (!db.configured) return res.status(503).json({ error: 'Database not configured' });
+  next();
+}
+app.use('/api/search', requireDb, searchRouter({ shelf }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf }));
+app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the React client build in production. The bundle holds no data; the
