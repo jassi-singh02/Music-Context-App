@@ -1,93 +1,80 @@
-import { useEffect, useState } from 'react'
-import AlbumsList from './albumslist'
-import UsernameForm from './UsernameForm'
-
-const USERNAME_STORAGE_KEY = 'musicContext.lastfmUsername'
+import { useCallback, useEffect, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import HomePage from './HomePage'
+import LoginPage from './LoginPage'
+import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
 
 function App() {
-  const [username, setUsername] = useState(() => localStorage.getItem(USERNAME_STORAGE_KEY) || '')
-  const [period, setPeriod] = useState('7day')
-  const [report, setReport] = useState(null)
-  const [reportLoading, setReportLoading] = useState(false)
-  const [reportError, setReportError] = useState('')
+  // 'checking' until /auth/session answers, then 'in' or 'out'.
+  const [auth, setAuth] = useState({ status: 'checking', lastfmUsername: '' })
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const checkSession = useCallback(() => {
+    return apiFetch('/auth/session')
+      .then(data => setAuth({ status: 'in', lastfmUsername: data.lastfmUsername }))
+      .catch(() => setAuth({ status: 'out', lastfmUsername: '' }))
+  }, [])
 
   useEffect(() => {
-    if (username) {
-      localStorage.setItem(USERNAME_STORAGE_KEY, username)
-    } else {
-      localStorage.removeItem(USERNAME_STORAGE_KEY)
-    }
-  }, [username])
+    checkSession()
+    const onExpired = () => setAuth({ status: 'out', lastfmUsername: '' })
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
+  }, [checkSession])
 
-  // A report belongs to one user and one period; clear it when either changes.
-  function clearReport() {
-    setReport(null)
-    setReportError('')
+  function handleLogin() {
+    checkSession().then(() => navigate(location.state?.from || '/', { replace: true }))
   }
 
-  function handleUsernameChange(next) {
-    clearReport()
-    setUsername(next)
-  }
-
-  function handlePeriodChange(next) {
-    clearReport()
-    setPeriod(next)
-  }
-
-  function handleGenerateReport() {
-    setReportLoading(true)
-    setReportError('')
-    fetch('/api/report', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, period }),
+  function handleLogout() {
+    apiFetch('/auth/logout', { method: 'POST' }).finally(() => {
+      setAuth({ status: 'out', lastfmUsername: '' })
+      navigate('/login', { replace: true })
     })
-      .then(res => res.json().then(data => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.error || 'Failed to generate report')
-        setReport(data)
-      })
-      .catch(err => setReportError(err.message))
-      .finally(() => setReportLoading(false))
+  }
+
+  let content
+  if (auth.status === 'checking') {
+    content = null
+  } else if (auth.status === 'out') {
+    content = (
+      <Routes>
+        <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
+        <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
+      </Routes>
+    )
+  } else {
+    content = (
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    )
   }
 
   return (
     <div className="app">
       <header className="masthead">
-        <h1 className="masthead-title">Music Context</h1>
+        <h1 className="masthead-title">Music Console</h1>
         <p className="masthead-tagline">For each album, click to see AI generated context</p>
-        {username && (
+        {auth.status === 'in' && (
           <p className="masthead-user">
-            Listening data for <strong>{username}</strong>
+            Listening data for <strong>{auth.lastfmUsername}</strong>
             <span className="masthead-user-sep" aria-hidden="true"></span>
-            <button type="button" className="link-button" onClick={() => handleUsernameChange('')}>
-              Change user
+            <button type="button" className="link-button" onClick={handleLogout}>
+              Log out
             </button>
           </p>
         )}
       </header>
 
-      <main>
-        {username ? (
-          <AlbumsList
-            key={`${username}::${period}`}
-            username={username}
-            period={period}
-            onPeriodChange={handlePeriodChange}
-            report={report}
-            reportLoading={reportLoading}
-            reportError={reportError}
-            onGenerateReport={handleGenerateReport}
-          />
-        ) : (
-          <UsernameForm onSubmit={handleUsernameChange} />
-        )}
-      </main>
+      <main>{content}</main>
 
       <footer className="colophon">
         <small>
-          © {new Date().getFullYear()} Jaskaran Singh · Listening data from Last.fm · Context written by Claude Sonnet
+          © {new Date().getFullYear()} Jaskaran Singh · Listening data from Last.fm · Context written by Claude
         </small>
       </footer>
     </div>

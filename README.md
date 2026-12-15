@@ -1,39 +1,44 @@
-# Music Context App
+# Music Console (formerly Music Context App)
 
-This app pulls your top albums from Last.fm and uses Claude to explain what you're actually listening to using the genre placement, historical context, a specific musical detail per album, plus recommendations grounded in your listening patterns.
+A personal music console: a shelf of albums to listen through, sitting beside my Last.fm history. The console holds what I *intend* to listen to; Last.fm holds what I actually play.
 
-**[Live demo](https://music-context-app-production.up.railway.app/)** · you don't have to signup, just enter any public Last.fm username. My Last.fm is set as default
+This is a private, single-user app. It's being rebuilt in phases; the plan lives in [MUSIC-CONSOLE-PLAN.md](MUSIC-CONSOLE-PLAN.md).
 
-## What it does
+## History
 
-- Fetches your top 10 albums across six time periods (weekly → all-time)
-- Expands any album for AI-written context and a related album recommendation
-- Generates a listening report that identifies a through-line across your top 5 and suggests albums that extend it
+### v1–v2: Music Context App
 
-The AI layer is built around factual grounding. The prompts ask for concrete detail over generic praise, and it's forbidden from speculating about the listener's mood or restating play counts back at them.
+The first version pulled my top albums from Last.fm and used Claude to explain them: genre placement, historical context, one specific musical detail per album, plus a listening report that found the through-line across my top five for a chosen period.
+
+Anyone could enter a public Last.fm username. The prompts asked for concrete detail over generic praise and banned speculating about the listener's mood or restating play counts.
+
+| Pick a user | Top albums by period | Context for an album |
+| --- | --- | --- |
+| ![Username form](docs/screenshots/01-username.png) | ![Top albums, last 7 days](docs/screenshots/02-top-albums.png) | ![Expanded context for Selected Ambient Works 85-92](docs/screenshots/03-context.png) |
+
+What it taught me: the model writes good prose, but it also writes album facts and recommendations from memory, and nothing checked them.
+
+### v3: Music Console (in progress)
+
+The rebuild turns the app into a shelf, a bit like Letterboxd for albums:
+
+- **Find → Vet → Save → Listen → Nudge.** Recs come from Claude, Last.fm, charts, friends and blogs.
+- **Code supplies the facts, the model supplies the judgment.** Every album is resolved against Deezer and MusicBrainz; anything that doesn't resolve is marked unverified.
+- **Last.fm supplies the behavior.** Scrobbles show what I actually played, with no manual logging.
+- **A playlist builder** turns the to-listen list into a Spotify playlist for the car.
 
 ## Stack
 
-React 19 + Vite · Express 5 · Last.fm API · Anthropic Claude (Sonnet 4.6) · Railway
+React 19 + Vite · Express 5 · Last.fm API · Anthropic Claude · Railway. Postgres (Railway) arrives in Phase 0.
 
-There's no database yet, the app is stateless and reads public Last.fm data. Album context is cached in memory on the server for the life of the process, so repeat expands of the same album don't hit Claude again. The Anthropic key lives server-side only; the client never sees it.
+All API keys live server-side; the client never sees them.
 
 ## Running locally
 
-It needs a [Last.fm API key](https://www.last.fm/api/account/create) and an [Anthropic API key](https://console.anthropic.com/) in `server/.env`:
+Needs Node 20.11+, a local Postgres (e.g. Postgres.app), a [Last.fm API key](https://www.last.fm/api/account/create) and an [Anthropic API key](https://console.anthropic.com/).
 
-```
-LASTFM_API_KEY=...
-ANTHROPIC_API_KEY=...
-```
+1. Copy `server/.env.example` to `server/.env` and fill it in.
+2. `createdb music_console`, then `npm run migrate` in `server/`.
+3. `npm install && npm run dev` in `server/` (:3001) and `client/` (:5173). Vite proxies `/api` to the server.
 
-Then `npm install && npm run dev` in `server/` (:3001) and `client/` (:5173). Vite proxies `/api` to the server.
-
-## What's Next
-
-I am currently working on
-
-- Resolving AI recommendations against the Deezer API so suggestions point at real releases rather than model recall
-- Persisting the context cache (it's in-memory today and resets on every deploy)
-- Creating algorithmic recommendation layer using Last.fm's similarity graph, with the LLM used only for explanation
-- A database to store reports, contexts, and recommendations
+`npm test` in `server/` runs the unit tests.

@@ -1,34 +1,56 @@
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
-require('dotenv').config();
 
-const app = express();
-const PORT = process.env.PORT || 3001;
-
-app.use(cors());
-app.use(express.json());
+const { loadConfig } = require('./lib/config');
+const { createLastfmClient } = require('./lib/lastfm');
+const { createClaudeClient } = require('./lib/claude');
+const { createDb } = require('./lib/db');
+const { createAuth } = require('./lib/auth');
 
 const albumsRouter = require('./routes/albums');
 const contextRouter = require('./routes/context');
 const reportRouter = require('./routes/report');
 
-app.use('/api/albums', albumsRouter);
-app.use('/api/context', contextRouter);
-app.use('/api/report', reportRouter);
+const config = loadConfig();
+const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
+const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: config.claudeModel });
+const db = createDb(config.databaseUrl);
+const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 
-app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok' });
+const app = express();
+// Railway terminates HTTPS at its proxy; trust it so req.secure and req.ip are right.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '10kb' }));
+
+// Public endpoints
+app.get('/api/health', async (req, res) => {
+  const database = await db.check();
+  const healthy = database === 'ok' || database === 'unconfigured';
+  res.status(healthy ? 200 : 503).json({ status: healthy ? 'ok' : 'degraded', database });
+});
+app.post('/api/auth/login', auth.login);
+app.post('/api/auth/logout', auth.logout);
+app.get('/api/auth/session', (req, res) => {
+  if (!auth.isAuthenticated(req)) return res.status(401).json({ authenticated: false });
+  res.json({ authenticated: true, lastfmUsername: config.lastfmUsername });
 });
 
-// Serve the React client build in production
-app.use(express.static(path.join(__dirname, '..', 'client', 'dist')));
+// Everything else under /api needs the session cookie.
+app.use('/api', auth.requireAuth);
+app.use('/api/albums', albumsRouter({ lastfm }));
+app.use('/api/context', contextRouter({ claude }));
+app.use('/api/report', reportRouter({ lastfm, claude }));
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
-// Catch-all: any request that didn't match an API route gets index.html
+// Serve the React client build in production. The bundle holds no data; the
+// client shows the login screen until /api/auth/session succeeds.
+const clientDist = path.join(__dirname, '..', 'client', 'dist');
+app.use(express.static(clientDist));
 app.get('/{*path}', (req, res) => {
-    res.sendFile(path.join(__dirname, '..', 'client', 'dist', 'index.html'));
+  res.sendFile(path.join(clientDist, 'index.html'));
 });
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+app.listen(config.port, () => {
+  console.log(`Server running on port ${config.port} (model: ${config.claudeModel}, database: ${db.configured ? 'configured' : 'not configured'})`);
 });

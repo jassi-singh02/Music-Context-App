@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-
-const API_BASE = '/api'
+import { apiFetch } from './api'
 
 const PERIOD_OPTIONS = [
   { value: '7day',    label: 'Last 7 days',    phrase: 'in the last 7 days' },
@@ -26,7 +25,7 @@ function withoutKey(set, key) {
   return next
 }
 
-function AlbumsList({ username, period, onPeriodChange, report, reportLoading, reportError, onGenerateReport }) {
+function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError, onGenerateReport }) {
   const [albums, setAlbums] = useState([])
   const [context, setContext] = useState({})
   const [contextErrors, setContextErrors] = useState({})
@@ -35,17 +34,13 @@ function AlbumsList({ username, period, onPeriodChange, report, reportLoading, r
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // The parent remounts this component (via `key`) whenever username or period
+  // The parent remounts this component (via `key`) whenever the period
   // changes, so initial state is always fresh and this effect only fetches.
   useEffect(() => {
     const controller = new AbortController()
 
-    fetch(`${API_BASE}/albums?username=${encodeURIComponent(username)}&period=${period}`, {
-      signal: controller.signal,
-    })
-      .then(res => res.json().then(data => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.error || 'Failed to load albums')
+    apiFetch(`/albums?period=${encodeURIComponent(period)}`, { signal: controller.signal })
+      .then(data => {
         setAlbums(data)
         setIsLoading(false)
       })
@@ -57,7 +52,7 @@ function AlbumsList({ username, period, onPeriodChange, report, reportLoading, r
       })
 
     return () => controller.abort()
-  }, [username, period])
+  }, [period])
 
   function loadContext(artist, albumName, albumKey) {
     setContextErrors(prev => {
@@ -67,10 +62,8 @@ function AlbumsList({ username, period, onPeriodChange, report, reportLoading, r
     })
     setLoadingAlbums(prev => new Set(prev).add(albumKey))
 
-    fetch(`${API_BASE}/context?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`)
-      .then(res => res.json().then(data => ({ ok: res.ok, data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.error || 'Failed to load context')
+    apiFetch(`/context?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`)
+      .then(data => {
         contextCache.set(albumKey, data)
         setContext(prev => ({ ...prev, [albumKey]: data }))
       })
@@ -127,7 +120,7 @@ function AlbumsList({ username, period, onPeriodChange, report, reportLoading, r
   } else if (albums.length === 0) {
     chartBody = (
       <p className="status">
-        No top albums found for <strong>{username}</strong> {periodPhrase}.
+        No top albums found {periodPhrase}.
       </p>
     )
   } else {
