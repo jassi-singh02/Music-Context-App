@@ -35,11 +35,10 @@ All API keys live server-side; the client never sees them.
 
 ## Running locally
 
-It needs a [Last.fm API key](https://www.last.fm/api/account/create) and an [Anthropic API key](https://console.anthropic.com/) in `server/.env`:
+Needs Node 20.11+, a local Postgres (e.g. Postgres.app), a [Last.fm API key](https://www.last.fm/api/account/create) and an [Anthropic API key](https://console.anthropic.com/).
 
-```
-LASTFM_API_KEY=...
-ANTHROPIC_API_KEY=...
-```
+1. Copy `server/.env.example` to `server/.env` and fill it in.
+2. `createdb music_console`, then `npm run migrate` in `server/`.
+3. `npm install && npm run dev` in `server/` (:3001) and `client/` (:5173). Vite proxies `/api` to the server.
 
-Then `npm install && npm run dev` in `server/` (:3001) and `client/` (:5173). Vite proxies `/api` to the server.
+`npm test` in `server/` runs the unit tests.

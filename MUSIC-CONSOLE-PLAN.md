@@ -108,11 +108,11 @@ Six phases, each ending with something usable. The playlist builder, your most-w
 ### Phase 0: Foundation
 
 - Before restructuring: README rewritten as the project history (Music Context App → Music Console) with screenshots in `docs/screenshots/`; the live-demo link removed. ✅
-- Postgres on Railway, migration tool, nightly `pg_dump` backup job.
-- One-password lock on the whole app; tighten CORS.
-- Last.fm username moves to config; delete the username form.
-- Refactor the server into shared helpers (Last.fm, Claude, JSON parsing); fix the bugs from the code review (raw model output shown on parse failure, no `response.ok` checks, no fetch timeouts); model name in one config value.
-- Add a client router so the app can have more than one page.
+- Postgres on Railway, migrations (`node-pg-migrate`, SQL files, run as Railway pre-deploy), nightly `pg_dump` backup to a Railway Bucket. ✅ code / ⏳ Railway setup
+- One-password lock on the whole app (90-day rolling signed cookie, login attempt limit); CORS removed (same-origin). ✅
+- Last.fm username moves to config; delete the username form. ✅
+- Server refactored into `server/lib/` (config, http, lastfm, claude, parse-json, db, auth); Claude calls use structured outputs; parse failures return a clean 502; timeouts and `ok` checks on every outside call; model in one config value (default `claude-sonnet-5-5`). ✅
+- Client router (react-router) with `/` and `/login`. ✅
 
 **Done when:** the current app runs on the new structure, behind a password, connected to an empty database that gets backed up.
 
@@ -189,12 +189,10 @@ Good ideas that aren't in any phase yet.
 
 ## Open questions
 
-Settled in round 1: Connect (dropped), shelf model, album identity, sources, Shelf tabs, context, rec grounding.
+Settled: password session (90-day rolling), model (`claude-sonnet-5-5`), Connect (dropped), shelf model, album identity, sources, Shelf tabs, context, rec grounding.
 
 Still open (grilling round 2):
 
-- [ ] Password session length, especially on the phone.
-- [ ] Which model for context/reports going forward (currently `claude-sonnet-4-6`).
 - [ ] Does the Listening tab keep the listening report, and does the report's rec list get removed in Phase 1 like the context rec line?
 - [ ] What does deep dive mean in practice beyond a flag: flagged tracks, a separate view, a playlist source?
 - [ ] Can a `done` album move back to `to_listen` (re-listen)? Does un-favoriting change status?

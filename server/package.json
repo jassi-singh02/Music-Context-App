@@ -2,18 +2,25 @@
   "name": "server",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
-    "dev": "node index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node --watch index.js",
+    "start": "node index.js",
+    "test": "node --test",
+    "migrate": "node-pg-migrate up -m migrations -j sql --envPath .env",
+    "migrate:down": "node-pg-migrate down -m migrations -j sql --envPath .env",
+    "migrate:create": "node-pg-migrate create -m migrations -j sql"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
-    "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "express": "^5.2.1"
+    "express": "^5.2.1",
+    "node-pg-migrate": "^9.0.1",
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }
