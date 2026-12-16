@@ -70,16 +70,24 @@ async function searchReleaseGroups(query, limit = 10) {
 // Best album release group for an artist + title, or null if nothing is a
 // confident match. The search index's primarytype filter misses some albums,
 // so type is checked here: confident score, matching title, albums before singles.
-async function findReleaseGroup(artist, title, { titleKey = t => t } = {}) {
+// Picks the release group to link: score >= 90, same title, Album over EP.
+// allowEp: false when the album is clearly full-length (Deezer has 7+ tracks):
+// MusicBrainz's search index sometimes misses the album and returns only a
+// same-titled EP (Brian Eno's Another Green World came back as a 1989 EP).
+function pickReleaseGroup(groups, wanted, { titleKey = t => t, allowEp = true } = {}) {
+  const typeRank = rg => (rg['primary-type'] === 'Album' ? 0 : rg['primary-type'] === 'EP' ? 1 : 2);
+  const confident = groups
+    .filter(rg => (rg.score ?? 0) >= 90 && titleKey(rg.title) === wanted)
+    .sort((a, b) => typeRank(a) - typeRank(b));
+  const best = confident[0];
+  return best && typeRank(best) < (allowEp ? 2 : 1) ? best : null;
+}
+
+async function findReleaseGroup(artist, title, { titleKey = t => t, allowEp = true } = {}) {
   const query = `releasegroup:${quote(title)} AND artist:${quote(artist)}`;
   const data = await mbGet('/release-group/', { query, limit: '10' });
-  const wanted = titleKey(title);
-  const confident = (data['release-groups'] || [])
-    .filter(rg => (rg.score ?? 0) >= 90 && titleKey(rg.title) === wanted);
-  const typeRank = rg => (rg['primary-type'] === 'Album' ? 0 : rg['primary-type'] === 'EP' ? 1 : 2);
-  confident.sort((a, b) => typeRank(a) - typeRank(b));
-  const best = confident[0];
-  return best && typeRank(best) < 2 ? toCandidate(best) : null;
+  const best = pickReleaseGroup(data['release-groups'] || [], titleKey(title), { titleKey, allowEp });
+  return best ? toCandidate(best) : null;
 }
 
 async function getReleaseGroup(mbid) {
@@ -94,4 +102,4 @@ async function getArtistCountry(artistMbid) {
   return artist.country || artist.area?.['iso-3166-1-codes']?.[0] || null;
 }
 
-module.exports = { searchReleaseGroups, findReleaseGroup, getReleaseGroup, getArtistCountry, MBID };
+module.exports = { searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };

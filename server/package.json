@@ -8,7 +8,8 @@
     "test": "node --test",
     "migrate": "node-pg-migrate up -m migrations -j sql --envPath .env",
     "migrate:down": "node-pg-migrate down -m migrations -j sql --envPath .env",
-    "migrate:create": "node-pg-migrate create -m migrations -j sql"
+    "migrate:create": "node-pg-migrate create -m migrations -j sql",
+    "check-resolver": "node scripts/check-resolver.js"
   },
   "keywords": [],
   "author": "",

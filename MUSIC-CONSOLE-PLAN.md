@@ -195,6 +195,17 @@ Notes from building it:
 
 **Done when:** you can search an album, save it to To Listen or Favorites, log listens on a timeline, and open it on Spotify.
 
+**Resolver check (Dec 15).** `npm run check-resolver` (in `server`) runs albums through matching without touching the database: your Last.fm top albums plus known-hard cases, or your own "Artist - Title" list. First run, 113 albums: 101 matched automatically, 12 left unverified. Findings:
+
+- One wrong match: Last.fm "Weezer / Weezer" verified as a 2026 album titled "Weezer" (Deezer calls the debut "Weezer (Blue Album)"). Fixed: a self-titled name the artist also uses as "Title (...)" stays unverified.
+- Classical albums credited to the composer ("Johann Sebastian Bach") got random recordings as candidates. Fixed: unverified saves also search by title alone, and exact-title results are listed first, so Glenn Gould's recordings top the list.
+- When an album has several Deezer editions, the plain one is preferred over deluxe/remaster editions.
+- Unverified but fixable in one click: artist aliases (Ms. Lauryn Hill vs Lauryn Hill), artist names in another script (高中正義 vs Masayoshi Takanaka), Peter Gabriel's four self-titled albums.
+- Not on Deezer under the searched names: some Japanese titles (ひこうき雲, 君の名は。, オン・ギター); candidates there are covers by other artists.
+- Deezer's year is often a reissue date even without "Remastered" in the title (Souvlaki 2008, Music Has the Right to Children 2013). MusicBrainz enrichment corrects it (At the Drive-In: Deezer 2011, MusicBrainz 2000), but MusicBrainz was refusing most requests on Dec 14–15, so many years stay wrong until it answers.
+- MusicBrainz sample (20 albums, many requests refused): corrected years for Bloom (2013 → 2012), Obaa Sima (2015 → 1994), Tezeta (2021 → 1976), Relationship of Command (2011 → 2000), and filled Night Train (1963). One wrong link: Another Green World got a 1989 EP, because MusicBrainz's search missed the 1975 album. Fixed: an album with 7+ tracks never links to an EP.
+
+
 ### Phase 2: Context and recs, rebuilt
 
 - Structured context as chips/cards: genre, scene, country (from MusicBrainz), era, key tracks (checked against the resolved tracklist), short "why it matters."
