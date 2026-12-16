@@ -1,10 +1,10 @@
 # Music Console planning doc
 
-Dec 14, 2026 · @Jaskaran · last updated Dec 14, 2026 (grilling rounds 1–4 merged; Phase 0 shipped)
+Dec 14, 2026 · @Jaskaran · last updated Dec 15, 2026 (round 5: Queue / Log / Collection model and Last.fm plays; Phase 1a–1c shipped)
 
 ## Vision and guiding principles
 
-The Music Console is a shelf of music to listen through, like a virtual vinyl collection: favorite albums, a to-listen list, and scene deep cuts. It replaces the Music Context App but keeps its plumbing (Express server, Last.fm, Claude API, Railway).
+The Music Console is a shelf of music to listen through, like a virtual vinyl collection: a hand-ordered collection, a queue of albums to hear, and a log of what you've listened to. It replaces the Music Context App but keeps its plumbing (Express server, Last.fm, Claude API, Railway).
 
 **The key idea:** what you mostly listen to (Last.fm history) isn't what you're trying to listen to. The console holds your intent; Last.fm holds your behavior. Showing the two side by side is what Last.fm alone can't do.
 
@@ -22,7 +22,7 @@ The Music Console is a shelf of music to listen through, like a virtual vinyl co
 
 ## Decisions so far
 
-These come from the whiteboard, the notebook answers to the 15 guiding questions, and grilling rounds 1–4 (Dec 14).
+These come from the whiteboard, the notebook answers to the 15 guiding questions, and grilling rounds 1–4 (Dec 14) and 5 (Dec 15).
 
 | Topic | Decision |
 | --- | --- |
@@ -39,62 +39,81 @@ These come from the whiteboard, the notebook answers to the 15 guiding questions
 | Rec feedback | Saved, dismissed, already heard it, not my taste |
 | Shelf fields | `source_type` (fixed list) + optional `source_detail` + optional capture note (why you saved it) |
 | Rating | 0.5–10 in half steps, optional, lives on log entries. Slider on desktop; decimal-keypad text input on phone |
-| Listening log | A timeline of dated entries per album (date, optional rating, optional note). New thoughts go in a new entry; old entries stay. Entries can be edited or deleted to fix mistakes. The album shows its most recent rating. No automatic entries: the goal is intentional listening |
+| Listening log | A timeline of entries per album (optional date, optional rating, optional note). An undated entry means "heard before" (e.g. before Last.fm). New thoughts go in a new entry; old entries stay. Entries can be edited or deleted to fix mistakes. The album shows its latest rating. No automatic entries: the log is intentional, full listens |
+| Plays vs. log | Kept strictly separate. **Plays** are passive Last.fm scrobbles (automatic); the **log** is intentional listening (manual). Plays prove you've heard an album, so they never create log entries |
 | Archive | Soft delete. Archiving hides an album from every list but keeps everything; restore brings it back as it was. Permanent delete only from the plain Archive page, with a confirmation |
 | Matching ambiguity | On search, you pick from the candidates and that counts as verification. Automatic paths match only when clearly confident; otherwise unverified with candidates attached, fixable from the album page. "Add anyway" for albums that resolve nowhere. Classical is a manual pick in Phase 1 |
 | Unchecked recs | None on screen anywhere. Context's rec line and the report's recs are removed until Phase 2 |
 | Style | Extend the dark editorial look, lighter: charcoal or lighter green background, body text ≥ 4.5:1 contrast (WCAG AA), slightly larger body text. Palette picked from 2–3 screenshot options before restyling |
-| Saving context | Starring context sets the album's deep-dive flag |
+| Saving context | Starring context queues the album (Phase 2) |
 | Discovery sources | Blogs (Pitchfork, Fantano), forums (4chan/Reddit image charts), Instagram, TikTok, YouTube (Fantano, Deep Cuts), NTS Radio, car radio via Shazam, friends. All should fit in the app somehow |
 | Most-wanted feature | A playlist builder: something to play, or a way to go through the to-listen list |
 
 **Source types (fixed):** friend, publication, chart, forum, radio, video, social, shazam, ai_rec, lastfm, manual. `source_detail` holds the specifics ("Maya", "Pitchfork BNM", "NTS – Hessle Audio show").
 
-**Shelf model**
+**Shelf model (round 5, Dec 15; Letterboxd-style)**
 
-- **Status** is a two-step pipeline: `to_listen` → `done`.
-- **Favorite** and **deep dive** are independent flags. An album can be both.
-- Favoriting an album sets status = `done` automatically.
-- There is no separate "listened" field; status = `done` means listened.
-- Status can go backwards: `done` → `to_listen` for re-listens. Un-favoriting leaves status = `done`.
-- **Favorites are unlimited.** You hand-order them (drag-and-drop on desktop; phone in Phase 4: drag if it works on touch, else up/down arrows). The first 20 show as the grid on the Collection tab. The rest sit behind a "See all favorites" view.
-- **Rating is optional.** You can favorite or save an album without rating it.
-- **The Done view** = status `done` and not a favorite. Albums you've heard but didn't love keep their log there.
+Three independent things replace status + favorite + deep dive:
 
-**The action row.** Every album card everywhere has the same row: **[To Listen] [Done] [★ Favorite] [Deep dive]**.
+- **Queue:** one list of albums to listen to (replaces To Listen and Deep Dive). Each queued album shows a derived tag: **New to you** (no plays and no log entries) or **Revisit** (otherwise). Sorted by date added (newest first, oldest-first option), filterable by tag. No hand-ordering.
+- **Log:** entries with an optional date, rating (0.5–10) and note (replaces Done). Undated entries ("heard before") sort as the oldest, show at the bottom of the album timeline under "Heard before", and never appear in the Diary. Latest rating = newest dated rated entry, else an undated one.
+- **Collection:** hand-ordered albums you love (replaces Favorite). Top 20 on the grid, See all for the rest. Can be added with or without a log entry.
 
-- ★ also sets status = `done`; deep dive is a flag on top of either status.
-- The highlighted default depends on the screen: **Done** on the Listening tab (source `lastfm`), **To Listen** on search and recs.
-- Tapping saves immediately. On search, a skippable source picker follows (last-used source preselected, optional capture note); skipping records `manual`. Recs fill their source automatically.
-- Deep dive on an unsaved album saves it with the screen's default status, plus the flag.
+**Listened** = at least one log entry, or at least one ≈full listen (plays ≥ track count, so sampling a track doesn't count). Collection albums appear in Listened too.
+
+**Leaving everything:** an album that is not queued, not in the collection and not listened goes to the Archive automatically (restorable). A never-logged album you've played a lot stays visible in Listened when you remove it from the queue.
+
+**The action row.** Every album card everywhere: **[+ Queue] [Log] [Add to collection]**.
+
+- **+ Queue** toggles: "Queued ✓" removes it. **Add to collection** toggles the same way.
+- **Log** always opens the log form; an empty entry is allowed (means "heard before").
+- Logging a queued album removes it from the queue, with a "keep in queue" checkbox (unchecked by default).
+- Highlighted default: **+ Queue** on search and recs; nothing on the History tab (plays already say you've heard those).
+- On search, a skippable source picker follows a new save (last-used source preselected, optional capture note); skipping records `manual`. Recs fill their source automatically.
 - Removal isn't in the row: **Archive** lives on the album page.
 
-**Log entries.**
+**Last.fm plays.** Shown next to the log, never mixed into it:
 
-- Moving To Listen → Done (or ★ from To Listen) opens a quick, skippable "log this listen" form dated today.
-- "Log a listen" on the album page adds re-listens; status stays Done.
-- Moving back to To Listen creates nothing. Saves from the Listening tab create nothing (Phase 5 may suggest entries from scrobbles).
+- Per album: **plays** (your scrobbles), **≈ full listens** (plays ÷ track count, rounded down, always with "≈"), **times logged**, **latest rating**. Cards show a compact line ("481 plays · logged 2× · 9.5"); the album page shows all four. Nothing is shown until the first sync finishes, so a missing count never reads as "New to you".
+- Source: a daily sync of your whole Last.fm album library (`user.getTopAlbums`, all time, every page) into its own table, not one `album.getInfo` per album. Last.fm splits plays by edition and artist spelling (Dec 15 check: Heaven or Las Vegas has 68 plays under the plain name and 413 as "(Remastered)"; Miseducation has 0 as "Lauryn Hill" and 189 as "Ms. Lauryn Hill"), so an album's plays are the sum of every library row matching its normalized name. Saves from History remember the exact Last.fm name; the album page has a small "link Last.fm plays" fix for anything still unmatched.
+- Track count for ≈ full listens: Last.fm's count for your most-played variant, falling back to Deezer's (Deezer's deluxe editions add bonus tracks).
+- Sorts: **Collection** keeps hand order by default, with view-only sorts by most played, most logged, highest rated. **Listened** defaults to latest listen; albums with only undated entries or only plays go last, by plays.
+
+**Migration from the old model (slice 1d)**
+
+| Old | New |
+| --- | --- |
+| `to_listen` | queued |
+| `deep_dive` flag | queued (merged; Revisit covers most of it, Phase 2 can add depth) |
+| `favorite` | in the collection, keeping its position |
+| favorite + `to_listen` (a re-listen) | in the collection and queued |
+| `done` with log entries | not queued; keeps its log |
+| `done` without log entries | gets one undated log entry, so nothing you marked heard silently becomes "not listened" |
+
+`done_at` is dropped (it was the click date, not a listen date). Source, capture note and archive stay.
 
 ## Screens
 
 The Shelf is the home screen and the core of the app. The other screens feed it or act on it.
 
-### 1. The Shelf (home)
+### 1. Collection, Queue, Listened, History (home)
 
-Two tabs. **Collection** is the default.
+Main nav: **Collection** (default) · **Queue** · **Listened** · **Diary** · **History** · **+ Add album**; **Archive** sits next to Log out.
 
-- **Collection:** favorites grid (first 20, hand-ordered; click a cover for notes, rating, context), To Listen, Deep Dive, Done. Later: artists and scenes on the To Listen side (Phase 4).
-- **Listening:** Last.fm top-album charts (7 days … all time), each album with the action row (default Done). The listening report stays, without recs until Phase 2. Later: on-shelf / off-shelf markers (Phase 5).
+- **Collection:** the hand-ordered grid (first 20, drag-and-drop on desktop), See all for the rest; view-only sorts by plays, times logged, rating.
+- **Queue:** everything to listen to, New to you / Revisit tags, newest first.
+- **Listened:** albums with a log entry or a ≈full listen; sortable by latest listen, rating, times logged, plays.
+- **History:** Last.fm top-album charts (7 days … all time), each album with the action row (no default highlighted). The listening report stays, without recs until Phase 2. Named for the original idea: Last.fm listening history vs. your collection.
 
 ### 2. Album page
 
-- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, current rating, the log timeline, source and capture note, status, flags, context. Unverified albums show their candidates to pick from.
-- Do: the action row, log a listen (date, rating 0.5–10, note), edit or delete an entry, star context (sets deep dive), open in Spotify, archive.
+- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, plays / ≈ full listens / times logged / latest rating, the log timeline (undated entries under "Heard before"), source and capture note, queue and collection state, context. Unverified albums show their candidates to pick from.
+- Do: the action row, log a listen (optional date, rating 0.5–10, note), edit or delete an entry, star context (queues it), link Last.fm plays, open in Spotify, archive.
 
 ### 3. Add album (quick capture, phone-first)
 
 - See: a search box that resolves as you type (candidates with cover, year, artist), plus a source picker after saving.
-- Do: pick a candidate and save to To Listen in two taps, with an optional capture note ("Maya said track 3"). "Add anyway" if nothing resolves.
+- Do: pick a candidate and queue it in two taps, with an optional capture note ("Maya said track 3"). "Add anyway" if nothing resolves.
 
 ### 4. Recommendations
 
@@ -103,7 +122,7 @@ Two tabs. **Collection** is the default.
 
 ### 5. Diary
 
-- See: every log entry, newest first, Letterboxd-style.
+- See: every dated log entry, newest first, Letterboxd-style. Undated entries stay on the album page.
 
 ### 6. Archive
 
@@ -111,21 +130,23 @@ Two tabs. **Collection** is the default.
 
 ### 7. Playlist builder
 
-- See: your To Listen and Deep Dive lists as playlist sources.
+- See: your Queue (filterable by New to you / Revisit) and Collection as playlist sources.
 - Do: build a Spotify playlist (first track of each album, or full albums) and refresh it as the list changes.
 
 ## Data model
 
-Five tables in Phase 1–2, with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
+Seven tables by the end of Phase 2, with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
 
 | Table | Holds | Key fields | Phase |
 | --- | --- | --- | --- |
 | albums | Every real album (release group) the app knows about, checked once | artist, title, year, cover, country, musicbrainz\_release\_group\_id, deezer\_id, spotify\_id, upc, performers (classical only), verified | 1 |
-| shelf\_entries | Your relationship to an album (one per album) | album, status (to\_listen / done), favorite, favorite\_position, deep\_dive, source\_type, source\_detail, capture\_note, added\_at, done\_at, archived\_at (nullable: soft delete), match\_candidates (JSON, for unverified automatic saves) | 1 |
-| log\_entries | The listening timeline: one row per listen or new thought | shelf\_entry, listened\_on (date), rating (0.5–10 in half steps, nullable), note (nullable), created\_at, updated\_at | 1 |
+| shelf\_entries | Your relationship to an album (one per album) | album, queued\_at (nullable: in the queue), collection\_position (nullable: in the collection), source\_type, source\_detail, capture\_note, added\_at, archived\_at (nullable: soft delete), match\_candidates (JSON, for unverified automatic saves). Replaces status / favorite / deep\_dive in 1d | 1 |
+| log\_entries | The listening timeline: one row per listen or new thought | shelf\_entry, listened\_on (date, nullable: "heard before"), rating (0.5–10 in half steps, nullable), note (nullable), created\_at, updated\_at | 1 |
+| lastfm\_library | Your Last.fm album library, synced daily | artist, title, artist\_key, title\_key (normalized, edition stripped), playcount, track\_count, synced\_at | 1e |
+| lastfm\_aliases | Exact Last.fm names linked to an album, for spellings the keys miss | album, artist, title | 1e |
 | album\_context | Claude's structured context for an album, stored so it loads instantly the second time | album, genres, scene, country, era, key\_tracks, why\_it\_matters, model, starred, created\_at | 2 |
 | recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste), review\_check (nullable JSON: summary + cited sources) | 2 |
-| follows | Artists and scenes on the To Listen side | type (artist / scene), name, musicbrainz\_id, note | 4 |
+| follows | Artists and scenes alongside the Queue | type (artist / scene), name, musicbrainz\_id, note | 4 |
 | playlists | Spotify playlists the console builds and refreshes | spotify\_playlist\_id, source list, mode (first track / full album), last\_refreshed | 3 |
 
 A recommended album goes through the resolver and lives in `albums` like any other, so saving a rec is one click. Country comes from MusicBrainz (the artist's area), not from Claude.
@@ -195,6 +216,18 @@ Notes from building it:
 
 **Done when:** you can search an album, save it to To Listen or Favorites, log listens on a timeline, and open it on Spotify.
 
+**1d: the new shelf model** (round 5, Dec 15)
+
+- Migration from status / favorite / deep_dive to queue / collection / log (table under Shelf model), with undated log entries allowed.
+- New action row: [+ Queue] [Log] [Add to collection]; logging a queued album removes it unless "keep in queue" is checked.
+- Views: Collection, Queue (New to you / Revisit, date added), Listened, Diary (dated only), History (renamed Listening tab), Archive.
+- Auto-archive when an album leaves the queue and collection and isn't listened. Until 1e, "listened" can only mean "has a log entry", so a played-but-never-logged album removed from the queue lands in the Archive (restorable); 1e closes that gap.
+
+**1e: Last.fm plays**
+
+- Daily library sync, summed by normalized name, plus remembered Last.fm names and a "link Last.fm plays" fix.
+- Plays, ≈ full listens, times logged, latest rating on cards and the album page; New to you / Revisit and Listened use plays; sorts by most played.
+
 **Resolver check (Dec 15).** `npm run check-resolver` (in `server`) runs albums through matching without touching the database: your Last.fm top albums plus known-hard cases, or your own "Artist - Title" list. First run, 113 albums: 101 matched automatically, 12 left unverified. Findings:
 
 - One wrong match: Last.fm "Weezer / Weezer" verified as a 2026 album titled "Weezer" (Deezer calls the debut "Weezer (Blue Album)"). Fixed: a self-titled name the artist also uses as "Title (...)" stays unverified.
@@ -212,7 +245,7 @@ Notes from building it:
 - Claude returns only album names for recs; the resolver checks every rec.
 - Context and recs are stored, so they load instantly the second time.
 - Last.fm similar-artist recs alongside Claude's.
-- Rec feedback buttons; starring context sets deep dive.
+- Rec feedback buttons; starring context queues the album.
 - "Check reviews": on demand or on save, a Claude call with the web search tool (capped at 3 searches) that returns a short critical-consensus summary with cited sources. Stored on the rec so it never runs twice.
 
 **Cost estimate per "check reviews"** (Dec 2026 prices: web search $10 per 1,000 searches; Sonnet 5.5 $2 / $10 per 1M input/output tokens; Haiku 5.5 $0.10 / $0.50):
@@ -230,15 +263,15 @@ At 20 checks a month that is under $2 on Sonnet. The search fee, not tokens, dom
 
 - One-time Spotify setup screen (OAuth, Personal tier, needs Premium).
 - Exact Spotify album IDs via UPC, looked up once and cached.
-- Build a playlist from To Listen or Deep Dive: first track per album, or full albums.
+- Build a playlist from the Queue (all, New to you, or Revisit) or the Collection: first track per album, or full albums.
 - A rotation playlist that refreshes as you finish albums.
 
-**Done when:** one click turns your To Listen list into a Spotify playlist you can play in the car.
+**Done when:** one click turns your Queue into a Spotify playlist you can play in the car.
 
 ### Phase 4: Capture everywhere
 
 - Installable phone app (PWA) with a two-tap quick add.
-- Artists and scenes on the To Listen side.
+- Artists and scenes alongside the Queue.
 - Import chart images (Claude reads the image, the resolver checks each album).
 - Import Shazam finds from the Spotify playlist Shazam syncs to.
 
@@ -246,9 +279,10 @@ At 20 checks a month that is under $2 on Sonnet. The search fee, not tokens, dom
 
 ### Phase 5: Dashboard and nudges
 
-- Match Last.fm scrobbles to the shelf (via release-group matching); suggest marking albums done.
+- Suggest logging albums you've played through (plays exist from 1e; this adds the nudge).
+- Total time listened per album (per-track playcounts × Deezer track lengths) and a plays-over-time chart on the album page.
 - History-vs-collection view, a listening-by-country map, a source scoreboard (by `source_type`).
-- Weekly email: picks from To Listen, albums sitting too long, last week's highlights.
+- Weekly email: picks from the Queue, albums sitting too long, last week's highlights.
 
 **Done when:** the console notices what you played without you logging it and reminds you of what's waiting.
 
@@ -271,8 +305,9 @@ Good ideas that aren't in any phase yet.
 
 ## Open questions
 
-Settled in rounds 1–4: Connect, shelf model, album identity, sources, Shelf tabs, context, rec grounding, session length, model, action row, matching ambiguity, classical, deep dive, status reversals, favorites ordering, archive, rating scale, listening log, slices.
+Settled in rounds 1–5: Connect, shelf model, album identity, sources, Shelf tabs, context, rec grounding, session length, model, action row, matching ambiguity, classical, deep dive, status reversals, favorites ordering, archive, rating scale, listening log, slices, Queue / Log / Collection model, plays vs. log, navigation.
 
 - [x] Palette: A, "Lifted baize" (Dec 14).
 - [ ] Scenes: free-text names you type, or picked from MusicBrainz/Last.fm tags? (Phase 4)
 - [ ] Playlist builder: first track per album or full albums by default? (Phase 3)
+- [ ] Years: show Deezer's year before MusicBrainz confirms it, or hold it back? (design round)
