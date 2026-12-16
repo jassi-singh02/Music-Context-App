@@ -1649,3 +1649,166 @@ select.text-input {
     justify-content: flex-start;
   }
 }
+
+/* ------------------------------------------------------------------
+   Queue / Log / Collection (slice 1d)
+   ------------------------------------------------------------------ */
+
+.shelf-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.shelf-actions .log-form {
+  margin-top: 0.35rem;
+}
+
+.shelf-note {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.shelf-note a {
+  color: var(--ink);
+  text-underline-offset: 0.18em;
+}
+
+/* Search results: actions sit under the title, aligned with the text column. */
+.result > .shelf-actions {
+  margin-top: 0.6rem;
+  padding-left: calc(72px + 1rem);
+}
+
+@media (max-width: 720px) {
+  .result > .shelf-actions {
+    padding-left: 0;
+  }
+}
+
+/* Album page: the row sits between the header and the sections. */
+.album-page > .shelf-actions {
+  margin-top: 1.5rem;
+}
+
+.album-page-stats {
+  margin-top: 0.5rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.badge--star {
+  border-color: var(--mahogany);
+  color: var(--mahogany);
+}
+
+.badge--tag {
+  margin: 0 0.5rem 0 0;
+}
+
+/* The heading already draws a rule above the list. */
+.section-head + .result-list {
+  border-top: 0;
+}
+
+.badge--new {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.badge--revisit {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+/* View heading with sort / filter controls. */
+.section-head--controls {
+  flex-wrap: wrap;
+}
+
+/* List rows: actions in the third column; full width under the text on phones. */
+.result-row > .shelf-actions {
+  justify-items: end;
+}
+
+@media (max-width: 720px) {
+  .result-row > .shelf-actions {
+    grid-column: 1 / -1;
+    justify-items: start;
+  }
+}
+
+.view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.choices {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.choice {
+  min-height: 34px;
+  padding: 0.3rem 0.7rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.choice:first-child {
+  border-left: 0;
+}
+
+.choice:hover {
+  color: var(--ink);
+}
+
+.choice--on {
+  background: var(--surface);
+  color: var(--gold);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+/* Checkboxes in the log form (no date; keep in queue). */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 32px;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--gold);
+}
+
+.timeline-group {
+  margin: 1.25rem 0 0.5rem;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}

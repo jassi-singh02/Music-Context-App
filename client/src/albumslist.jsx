@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import ListeningActions from './ListeningActions'
+import ShelfActions from './ShelfActions'
 import { apiFetch } from './api'
 
 const PERIOD_OPTIONS = [
@@ -180,12 +180,15 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                 </button>
               </div>
 
-              <ListeningActions
-                artist={album.artist.name}
-                title={album.name}
-                entry={shelf[albumKey] ?? null}
-                onEntry={entry => setShelf(prev => ({ ...prev, [albumKey]: entry }))}
-              />
+              <div className="listening-actions">
+                <ShelfActions
+                  entry={shelf[albumKey] ?? null}
+                  pick={{ source: 'lastfm', artist: album.artist.name, title: album.name }}
+                  sourceType="lastfm"
+                  label={album.name}
+                  onChange={entry => setShelf(prev => ({ ...prev, [albumKey]: entry }))}
+                />
+              </div>
 
               {isOpen && (
                 <div className="album-notes" id={panelId}>

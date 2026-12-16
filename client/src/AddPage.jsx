@@ -1,31 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import ActionRow from './ActionRow'
+import ShelfActions from './ShelfActions'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import { apiFetch } from './api'
-import { candidateMeta, runAction, sourceLabel } from './shelf'
+import { candidateMeta, sourceLabel } from './shelf'
 
 const DEBOUNCE_MS = 350
 
-// One search result: the action row saves it; a source picker follows a new save.
+// One search result: the action row saves it (+ Queue is the suggested action);
+// a source picker follows a new save.
 function CandidateRow({ candidate, onSaved }) {
-  const [entry, setEntry] = useState(candidate.shelf ? { id: candidate.shelf.entryId, ...candidate.shelf } : null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [entry, setEntry] = useState(candidate.shelf ?? null)
   const [pickingSource, setPickingSource] = useState(false)
 
-  function handleAction(action) {
-    setBusy(true)
-    setError('')
-    runAction(action, { entry, pick: { source: candidate.source, id: candidate.id } })
-      .then(result => {
-        setEntry(result.entry)
-        if (result.created) setPickingSource(true)
-        onSaved()
-      })
-      .catch(err => setError(err.message))
-      .finally(() => setBusy(false))
+  function handleChange(updated, { created }) {
+    setEntry(updated)
+    if (created) setPickingSource(true)
+    onSaved()
   }
 
   return (
@@ -43,13 +35,14 @@ function CandidateRow({ candidate, onSaved }) {
             {entry?.archived && <span className="badge">archived</span>}
           </p>
         </div>
-        {entry?.archived ? (
-          <Link to={`/album/${entry.id}`} className="result-archived">Archived. Restore from its page</Link>
-        ) : (
-          <ActionRow entry={entry} busy={busy} onAction={handleAction} label={candidate.title} />
-        )}
       </div>
-      {error && <p className="status status--error" role="alert">{error}</p>}
+      <ShelfActions
+        entry={entry}
+        pick={{ source: candidate.source, id: candidate.id }}
+        defaultAction="queue"
+        label={candidate.title}
+        onChange={handleChange}
+      />
       {pickingSource && entry && (
         <SourcePicker
           entry={entry}
@@ -74,7 +67,7 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
     e.preventDefault()
     setSaving(true)
     setError('')
-    apiFetch('/shelf', { method: 'POST', body: { pick: { source: 'manual', artist, title }, status: 'to_listen' } })
+    apiFetch('/shelf', { method: 'POST', body: { pick: { source: 'manual', artist, title }, queued: true } })
       .then(result => { setEntry(result.entry); onSaved() })
       .catch(err => setError(err.message))
       .finally(() => setSaving(false))
@@ -84,7 +77,7 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
     return (
       <div className="add-anyway">
         <p className="status">
-          Saved <Link to={`/album/${entry.id}`}>{entry.album.title}</Link> as unverified.
+          Queued <Link to={`/album/${entry.id}`}>{entry.album.title}</Link> as unverified.
         </p>
         <SourcePicker entry={entry} onSaved={setEntry} onSkip={() => {}} skipLabel="Skip" />
       </div>
@@ -143,10 +136,12 @@ function RecentlyAdded({ refreshKey }) {
                 <span className="result-title">{e.album.title}</span>
                 <span className="result-artist">{e.album.artist}</span>
                 <span className="result-meta">
-                  {e.status === 'done' ? 'Done' : 'To Listen'}
-                  {e.favorite && ' · ★'}
-                  {e.deepDive && ' · Deep dive'}
-                  {e.sourceType !== 'manual' && ` · ${sourceLabel(e.sourceType)}`}
+                  {[
+                    e.queued && 'Queued',
+                    e.inCollection && '★ In collection',
+                    e.logCount > 0 && `Logged ${e.logCount}×`,
+                    e.sourceType !== 'manual' && sourceLabel(e.sourceType),
+                  ].filter(Boolean).join(' · ')}
                   {!e.album.verified && <span className="badge badge--unverified">unverified</span>}
                 </span>
               </span>

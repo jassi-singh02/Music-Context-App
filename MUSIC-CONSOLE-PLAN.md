@@ -222,6 +222,8 @@ Notes from building it:
 - New action row: [+ Queue] [Log] [Add to collection]; logging a queued album removes it unless "keep in queue" is checked.
 - Views: Collection, Queue (New to you / Revisit, date added), Listened, Diary (dated only), History (renamed Listening tab), Archive.
 - Auto-archive when an album leaves the queue and collection and isn't listened. Until 1e, "listened" can only mean "has a log entry", so a played-but-never-logged album removed from the queue lands in the Archive (restorable); 1e closes that gap.
+- Built (Dec 15): migration `1797292800000_queue-log-collection` (tested on a copy: down and up both work; down deletes undated entries). API: `GET /api/shelf/list?view=collection|queue|listened&sort&tag`, `PUT /api/shelf/collection/order`, PATCH and log delete report `autoArchived`. One `ShelfActions` component (action row, inline log form, "Moved to the Archive" notice with Undo, unverified-save pointer) on search, History, list rows and the album page. Old addresses redirect (`/listening` → History, `/collection/to-listen` and `/collection/deep-dive` → Queue, `/collection/done` → Listened, `/collection/favorites` → Collection).
+- Deploying runs a destructive migration on production (drops status / favorite / deep_dive after copying them). The nightly backup covers it; take a manual one first if you want a fresh point.
 
 **1e: Last.fm plays**
 

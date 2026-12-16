@@ -2,12 +2,17 @@ import { useId, useState } from 'react'
 import RatingInput from './RatingInput'
 import { todayLocal } from './shelf'
 
-// Add or edit one log entry: date, optional rating, optional note.
-function LogForm({ initial, title, submitLabel = 'Save', onSubmit, onCancel }) {
+// Add or edit one log entry: a date (or none: "heard before"), optional rating,
+// optional note. `queued` shows a "keep in queue" choice, since logging takes
+// an album out of the queue by default.
+function LogForm({ initial, title, submitLabel = 'Save', queued = false, onSubmit, onCancel }) {
   const id = useId()
+  const editing = Boolean(initial)
+  const [undated, setUndated] = useState(editing ? initial.listenedOn === null : false)
   const [listenedOn, setListenedOn] = useState(initial?.listenedOn ?? todayLocal())
   const [rating, setRating] = useState(initial?.rating ?? null)
   const [note, setNote] = useState(initial?.note ?? '')
+  const [keepInQueue, setKeepInQueue] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -19,7 +24,8 @@ function LogForm({ initial, title, submitLabel = 'Save', onSubmit, onCancel }) {
     }
     setSaving(true)
     setError('')
-    onSubmit({ listenedOn, rating, note: note.trim() || null }).catch(err => {
+    const fields = { listenedOn: undated ? null : listenedOn, rating, note: note.trim() || null }
+    onSubmit(fields, { keepInQueue }).catch(err => {
       setError(err.message)
       setSaving(false)
     })
@@ -29,17 +35,23 @@ function LogForm({ initial, title, submitLabel = 'Save', onSubmit, onCancel }) {
     <form className="log-form" onSubmit={handleSubmit}>
       {title && <p className="log-form-title">{title}</p>}
       <div className="field-row">
-        <label className="field">
-          <span className="field-label">Date</span>
+        <div className="field">
+          <label className="field-label" htmlFor={`${id}-date`}>Date</label>
           <input
+            id={`${id}-date`}
             type="date"
             className="text-input"
-            value={listenedOn}
+            value={undated ? '' : listenedOn}
             max={todayLocal()}
-            required
+            required={!undated}
+            disabled={undated}
             onChange={e => setListenedOn(e.target.value)}
           />
-        </label>
+          <label className="check">
+            <input type="checkbox" checked={undated} onChange={e => setUndated(e.target.checked)} />
+            No date (heard before)
+          </label>
+        </div>
         <div className="field field--grow">
           <label className="field-label" htmlFor={`${id}-rating`}>Rating</label>
           <RatingInput id={`${id}-rating`} value={rating} onChange={setRating} />
@@ -56,14 +68,18 @@ function LogForm({ initial, title, submitLabel = 'Save', onSubmit, onCancel }) {
           onChange={e => setNote(e.target.value)}
         />
       </label>
+      {queued && !editing && (
+        <label className="check">
+          <input type="checkbox" checked={keepInQueue} onChange={e => setKeepInQueue(e.target.checked)} />
+          Keep it in the queue
+        </label>
+      )}
       {error && <p className="status status--error" role="alert">{error}</p>}
       <div className="form-actions">
         <button type="submit" className="button button--primary" disabled={saving}>
           {saving ? 'Saving…' : submitLabel}
         </button>
-        <button type="button" className="link-button" onClick={onCancel} disabled={saving}>
-          {initial ? 'Cancel' : 'Skip'}
-        </button>
+        <button type="button" className="link-button" onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </form>
   )

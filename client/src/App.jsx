@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
 import CollectionPage from './CollectionPage'
-import ShelfListPage from './ShelfListPage'
+import ListPage from './ListPage'
 import DiaryPage from './DiaryPage'
 import ArchivePage from './ArchivePage'
 import AddPage from './AddPage'
@@ -54,8 +54,16 @@ function App() {
     content = (
       <Routes>
         <Route path="/" element={<CollectionPage />} />
-        <Route path="/collection/:slug" element={<ShelfListPage />} />
-        <Route path="/listening" element={<HomePage />} />
+        <Route path="/collection/all" element={<ListPage view="collection" />} />
+        <Route path="/queue" element={<ListPage view="queue" />} />
+        <Route path="/listened" element={<ListPage view="listened" />} />
+        <Route path="/history" element={<HomePage />} />
+        {/* Old addresses (before the Queue / Log / Collection model). */}
+        <Route path="/listening" element={<Navigate to="/history" replace />} />
+        <Route path="/collection/favorites" element={<Navigate to="/collection/all" replace />} />
+        <Route path="/collection/to-listen" element={<Navigate to="/queue" replace />} />
+        <Route path="/collection/deep-dive" element={<Navigate to="/queue" replace />} />
+        <Route path="/collection/done" element={<Navigate to="/listened" replace />} />
         <Route path="/diary" element={<DiaryPage />} />
         <Route path="/archive" element={<ArchivePage />} />
         <Route path="/add" element={<AddPage />} />
@@ -74,8 +82,10 @@ function App() {
           {auth.status === 'in' && (
             <nav className="site-nav" aria-label="Main">
               <NavLink to="/" end className="site-nav-link">Collection</NavLink>
-              <NavLink to="/listening" className="site-nav-link">Listening</NavLink>
+              <NavLink to="/queue" className="site-nav-link">Queue</NavLink>
+              <NavLink to="/listened" className="site-nav-link">Listened</NavLink>
               <NavLink to="/diary" className="site-nav-link">Diary</NavLink>
+              <NavLink to="/history" className="site-nav-link">History</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
             </nav>
           )}

@@ -19,9 +19,9 @@ function SourcePicker({ entry, onSaved, onSkip, skipLabel = 'Skip' }) {
     setError('')
     const body = { sourceType, sourceDetail: sourceDetail.trim() || null, captureNote: captureNote.trim() || null }
     apiFetch(`/shelf/${entry.id}`, { method: 'PATCH', body })
-      .then(updated => {
+      .then(result => {
         rememberSource({ sourceType, sourceDetail: sourceDetail.trim() })
-        onSaved(updated)
+        onSaved(result.entry)
       })
       .catch(err => {
         setError(err.message)

@@ -14,6 +14,7 @@ import Cover from './Cover'
 import { apiFetch } from './api'
 
 function Tile({ entry, rank, sortable }) {
+  // rank is null when the grid is sorted for viewing, not in your order.
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: entry.id,
     disabled: !sortable,
@@ -24,7 +25,7 @@ function Tile({ entry, rank, sortable }) {
     <li ref={setNodeRef} style={style} className={`fav-tile${isDragging ? ' fav-tile--dragging' : ''}`}>
       <Link to={`/album/${entry.id}`} className="fav-link">
         <Cover src={entry.album.coverUrl} size="tile" />
-        <span className="fav-rank">{rank}</span>
+        {rank !== null && <span className="fav-rank">{rank}</span>}
         <span className="fav-title">{entry.album.title}</span>
         <span className="fav-artist">{entry.album.artist}</span>
       </Link>
@@ -33,7 +34,7 @@ function Tile({ entry, rank, sortable }) {
           type="button"
           ref={setActivatorNodeRef}
           className="fav-handle"
-          aria-label={`Move ${entry.album.title}, position ${rank}`}
+          aria-label={`Move ${entry.album.title}, position ${rank ?? ''}`}
           {...attributes}
           {...listeners}
         >
@@ -44,13 +45,14 @@ function Tile({ entry, rank, sortable }) {
   )
 }
 
-// Favorites in their chosen order. Drag the handle (mouse), or focus it and use
-// Space + arrow keys, to reorder. Reordering needs the whole list on screen,
-// since the server takes the full order at once.
-function FavoritesGrid({ entries: initial, total, onStale }) {
+// The collection in your order. Drag the handle (mouse), or focus it and use
+// Space + arrow keys, to reorder. Reordering needs the whole collection on
+// screen in your own order (not a view sort), since the server takes the full
+// order at once.
+function CollectionGrid({ entries: initial, total, reorderable = true, onStale }) {
   const [entries, setEntries] = useState(initial)
   const [error, setError] = useState('')
-  const sortable = entries.length === total && entries.length > 1
+  const sortable = reorderable && entries.length === total && entries.length > 1
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -71,9 +73,9 @@ function FavoritesGrid({ entries: initial, total, onStale }) {
     const next = arrayMove(entries, positionOf(active.id) - 1, positionOf(over.id) - 1)
     setEntries(next)
     setError('')
-    apiFetch('/shelf/favorites/order', { method: 'PUT', body: { ids: next.map(e => e.id) } }).catch(err => {
+    apiFetch('/shelf/collection/order', { method: 'PUT', body: { ids: next.map(e => e.id) } }).catch(err => {
       setEntries(before)
-      // 409: favorites changed elsewhere; reload the real order.
+      // 409: the collection changed elsewhere; reload the real order.
       if (err.status === 409) onStale()
       else setError(err.message)
     })
@@ -91,14 +93,15 @@ function FavoritesGrid({ entries: initial, total, onStale }) {
         <SortableContext items={entries.map(e => e.id)} strategy={rectSortingStrategy}>
           <ol className="fav-grid">
             {entries.map((entry, i) => (
-              <Tile key={entry.id} entry={entry} rank={i + 1} sortable={sortable} />
+              <Tile key={entry.id} entry={entry} rank={reorderable ? i + 1 : null} sortable={sortable} />
             ))}
           </ol>
         </SortableContext>
       </DndContext>
       {sortable && <p className="fav-hint">Drag ⠿ to reorder, or focus it and use Space and the arrow keys.</p>}
+      {!reorderable && entries.length > 1 && <p className="fav-hint">Sorted for viewing. Switch to “Your order” to rearrange.</p>}
     </>
   )
 }
 
-export default FavoritesGrid
+export default CollectionGrid

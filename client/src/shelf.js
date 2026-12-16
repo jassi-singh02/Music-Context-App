@@ -33,30 +33,30 @@ export function rememberSource(source) {
   localStorage.setItem(LAST_SOURCE_KEY, JSON.stringify(source))
 }
 
-// Runs one action-row action. `entry` is the current shelf state (or null when
-// the album isn't saved yet, in which case `pick` identifies it).
-// Returns { entry, created, becameDone }.
-export async function runAction(action, { entry, pick, defaultStatus = 'to_listen', sourceType }) {
+// Toggles the queue or the collection ('queue' | 'collection'). `entry` is the
+// current shelf state, or null when the album isn't saved yet, in which case
+// `pick` identifies it. Returns { entry, created, autoArchived }.
+export async function toggleAction(action, { entry, pick, sourceType }) {
   if (!entry) {
-    const body = { pick, sourceType }
-    if (action === 'to_listen' || action === 'done') body.status = action
-    if (action === 'favorite') body.favorite = true
-    if (action === 'deep_dive') Object.assign(body, { status: defaultStatus, deepDive: true })
+    const body = { pick, sourceType, queued: action === 'queue', inCollection: action === 'collection' }
     const result = await apiFetch('/shelf', { method: 'POST', body })
-    return { entry: result.entry, created: result.created, becameDone: false }
+    return { entry: result.entry, created: result.created, autoArchived: false }
   }
+  const patch = action === 'queue' ? { queued: !entry.queued } : { inCollection: !entry.inCollection }
+  const result = await apiFetch(`/shelf/${entry.id}`, { method: 'PATCH', body: patch })
+  return { entry: result.entry, created: false, autoArchived: result.autoArchived }
+}
 
-  let patch
-  if (action === 'to_listen' || action === 'done') {
-    if (entry.status === action) return { entry, created: false, becameDone: false }
-    patch = { status: action }
-  } else if (action === 'favorite') {
-    patch = { favorite: !entry.favorite }
-  } else {
-    patch = { deepDive: !entry.deepDive }
+// Saves a log entry (fields: { listenedOn | null, rating, note }), creating the
+// shelf entry first if needed. Logging takes the album out of the queue unless
+// keepInQueue. Returns { entry, created }.
+export async function saveLog(fields, { entry, pick, sourceType, keepInQueue = false }) {
+  if (!entry) {
+    const result = await apiFetch('/shelf', { method: 'POST', body: { pick, sourceType, log: fields } })
+    return { entry: result.entry, created: result.created }
   }
-  const updated = await apiFetch(`/shelf/${entry.id}`, { method: 'PATCH', body: patch })
-  return { entry: updated, created: false, becameDone: entry.status !== 'done' && updated.status === 'done' }
+  const result = await apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } })
+  return { entry: result.entry, created: false }
 }
 
 export function todayLocal() {
@@ -89,13 +89,8 @@ export function formatTimestamp(iso) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''
 }
 
-// The Collection's lists. `slug` is the URL segment, `view` the API name.
-export const COLLECTION_VIEWS = [
-  { slug: 'favorites', view: 'favorites', key: 'favorites', title: 'Favorites' },
-  { slug: 'to-listen', view: 'to_listen', key: 'toListen', title: 'To Listen' },
-  { slug: 'deep-dive', view: 'deep_dive', key: 'deepDive', title: 'Deep Dive' },
-  { slug: 'done', view: 'done', key: 'done', title: 'Done' },
-]
+// Queue tags, derived on the server (from slice 1e, plays count too).
+export const TAG_LABELS = { new: 'New to you', revisit: 'Revisit' }
 
 // "1991 · Album · 12 tracks" for a search or match candidate.
 export function candidateMeta(c) {
