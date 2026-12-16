@@ -13,6 +13,8 @@ const reportRouter = require('./routes/report');
 const searchRouter = require('./routes/search');
 const { shelfRouter, logRouter } = require('./routes/shelf');
 const { createShelfStore } = require('./lib/shelf-store');
+const { createLastfmSync } = require('./lib/lastfm-sync');
+const lastfmRouter = require('./routes/lastfm');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
@@ -20,6 +22,9 @@ const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: confi
 const db = createDb(config.databaseUrl);
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 const shelf = db.configured ? createShelfStore(db) : null;
+// Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
+const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
+if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 
 const app = express();
 // Railway terminates HTTPS at its proxy; trust it so req.secure and req.ip are right.
@@ -52,7 +57,8 @@ function requireDb(req, res, next) {
   next();
 }
 app.use('/api/search', requireDb, searchRouter({ shelf }));
-app.use('/api/shelf', requireDb, shelfRouter({ db, shelf }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, lastfmSync }));
+app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

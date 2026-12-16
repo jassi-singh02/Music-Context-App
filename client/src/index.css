@@ -1812,3 +1812,71 @@ select.text-input {
   text-transform: uppercase;
   color: var(--muted);
 }
+
+/* ------------------------------------------------------------------
+   Last.fm plays (slice 1e)
+   ------------------------------------------------------------------ */
+
+.fav-plays {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.sync-status {
+  margin-top: 1rem;
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.plays-summary {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+}
+
+.plays-variants {
+  margin-top: 0.5rem;
+  list-style: none;
+  padding: 0;
+}
+
+.plays-variants li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+}
+
+.plays-variant-name {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.plays-variant-count {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.plays-fix,
+.plays-finder-lead {
+  margin-top: 0.75rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.plays-finder {
+  margin-top: 0.75rem;
+}
+
+.plays-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}

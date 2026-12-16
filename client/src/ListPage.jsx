@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import CollectionGrid from './CollectionGrid'
 import EntryRow from './EntryRow'
+import SyncStatus from './SyncStatus'
 import { apiFetch } from './api'
 import { TAG_LABELS } from './shelf'
 
@@ -11,7 +12,7 @@ const PAGE = 100
 const LISTS = {
   collection: {
     title: 'Collection',
-    sorts: [['order', 'Your order'], ['rating', 'Highest rated'], ['logged', 'Most logged']],
+    sorts: [['order', 'Your order'], ['rating', 'Highest rated'], ['logged', 'Most logged'], ['plays', 'Most played']],
     empty: <>Albums you love, in the order you choose. Use <strong>Add to collection</strong> on any album; it doesn't need a log entry.</>,
   },
   queue: {
@@ -22,8 +23,9 @@ const LISTS = {
   },
   listened: {
     title: 'Listened',
-    sorts: [['latest', 'Latest listen'], ['rating', 'Highest rated'], ['logged', 'Most logged']],
-    empty: <>Albums you've logged show up here. <strong>Log</strong> a listen from any album.</>,
+    sorts: [['latest', 'Latest listen'], ['rating', 'Highest rated'], ['logged', 'Most logged'], ['plays', 'Most played']],
+    empty: <>Albums you've logged, or played all the way through on Last.fm, show up here. <strong>Log</strong> a listen from any album.</>,
+    plays: true,
   },
 }
 
@@ -128,6 +130,7 @@ function ListPage({ view, limit, seeAllTo, headingLevel = 'h2' }) {
           </button>
         </p>
       ))}
+      {spec.plays && !seeAllTo && <SyncStatus onSynced={load} />}
     </section>
   )
 }

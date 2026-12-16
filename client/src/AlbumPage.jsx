@@ -5,8 +5,9 @@ import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import MatchPanel from './MatchPanel'
+import PlaysPanel from './PlaysPanel'
 import { apiFetch } from './api'
-import { countryName, formatDate, formatRating, formatTimestamp, sourceLabel } from './shelf'
+import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
 
 function formatDuration(seconds) {
   if (!seconds) return ''
@@ -184,6 +185,7 @@ function AlbumPage() {
   const stats = [
     entry.queued && `Queued ${formatTimestamp(entry.queuedAt)}`,
     entry.inCollection && '★ In your collection',
+    formatPlays(entry),
     entry.logCount > 0 && `Logged ${entry.logCount}×`,
     entry.lastListenedOn && `last listened ${formatDate(entry.lastListenedOn)}`,
   ].filter(Boolean)
@@ -248,6 +250,8 @@ function AlbumPage() {
           </p>
         )}
       </section>
+
+      <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={updated => setData(d => ({ ...d, entry: updated }))} />
 
       <section className="album-section" aria-labelledby="log-title">
         <div className="album-section-head">

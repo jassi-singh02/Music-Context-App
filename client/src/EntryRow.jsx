@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import Cover from './Cover'
 import ShelfActions from './ShelfActions'
-import { TAG_LABELS, formatDate, formatRating, formatTimestamp, sourceLabel } from './shelf'
+import { TAG_LABELS, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
 
 function EntryMeta({ entry, view }) {
   const source = [sourceLabel(entry.sourceType), entry.sourceDetail].filter(Boolean).join(' · ')
+  const plays = formatPlays(entry)
   if (view === 'queue') {
     return (
       <>
         <span className={`badge badge--tag badge--${entry.tag}`}>{TAG_LABELS[entry.tag]}</span>
-        {' '}{source}{entry.queuedAt && ` · Queued ${formatTimestamp(entry.queuedAt)}`}
+        {[source, entry.queuedAt && `Queued ${formatTimestamp(entry.queuedAt)}`, plays].filter(Boolean).join(' · ')}
       </>
     )
   }
-  const when = entry.lastListenedOn ? `Listened ${formatDate(entry.lastListenedOn)}` : 'Heard before'
-  return <>{when} · logged {entry.logCount}×</>
+  const when = entry.lastListenedOn
+    ? `Listened ${formatDate(entry.lastListenedOn)}`
+    : entry.logCount > 0 ? 'Heard before' : null
+  return <>{[when, entry.logCount > 0 && `logged ${entry.logCount}×`, plays].filter(Boolean).join(' · ')}</>
 }
 
 // One saved album in a Queue or Listened list. Actions save right away and
