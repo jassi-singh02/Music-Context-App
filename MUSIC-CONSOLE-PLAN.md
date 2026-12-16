@@ -229,6 +229,9 @@ Notes from building it:
 
 - Daily library sync, summed by normalized name, plus remembered Last.fm names and a "link Last.fm plays" fix.
 - Plays, ≈ full listens, times logged, latest rating on cards and the album page; New to you / Revisit and Listened use plays; sorts by most played.
+- Built (Dec 15): migration `1797379200000_lastfm-plays` (`lastfm_library`, `lastfm_aliases`, `lastfm_sync`). The server checks hourly and syncs when the last good sync is over a day old (first check 30 s after start; `LASTFM_SYNC=off` disables it); "Sync now" on Listened and the album page. A full sync of 9,692 library rows takes about 25 s; failed Last.fm requests are retried, and a failed sync keeps the previous data. Track counts come from `album.getInfo` for shelf albums only (fetched on sync, on save and on a match fix).
+- Last.fm's paging repeats rows among albums tied at 1 play (443 of 9,692 on Dec 15): exact repeats are kept once, never added. Different names of one album ("X" / "X (Remastered)") add up through the normalized key.
+- Plays follow an entry when its match is fixed: the old album's name and links become links of the new album (Miseducation saved from History as "Ms. Lauryn Hill" keeps its 189 plays after picking the Lauryn Hill album).
 
 **Resolver check (Dec 15).** `npm run check-resolver` (in `server`) runs albums through matching without touching the database: your Last.fm top albums plus known-hard cases, or your own "Artist - Title" list. First run, 113 albums: 101 matched automatically, 12 left unverified. Findings:
 

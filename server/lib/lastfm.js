@@ -14,37 +14,61 @@ function isValidPeriod(period) {
   return VALID_PERIODS.includes(period);
 }
 
+// Last.fm returns an object instead of an array when there's exactly one item.
+function asArray(value) {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 function createLastfmClient({ apiKey, username }) {
-  async function getTopAlbums(period, limit) {
-    if (!isValidPeriod(period)) throw new Error(`Invalid period: ${period}`);
-
-    const params = new URLSearchParams({
-      method: 'user.gettopalbums',
-      user: username,
-      period,
-      limit: String(limit),
-      api_key: apiKey,
-      format: 'json',
-    });
-
+  async function call(params, { timeoutMs } = {}) {
+    const query = new URLSearchParams({ ...params, api_key: apiKey, format: 'json' });
     let data;
     try {
-      data = await fetchJson(`https://ws.audioscrobbler.com/2.0/?${params}`);
+      data = await fetchJson(`https://ws.audioscrobbler.com/2.0/?${query}`, timeoutMs ? { timeoutMs } : {});
     } catch (error) {
       // Last.fm reports its own errors as JSON with an HTTP error status.
       const message = error.body?.message;
-      throw new UpstreamError(message ? `Last.fm: ${message}` : error.message, { status: error.status });
+      throw new UpstreamError(message ? `Last.fm: ${message}` : error.message, { status: error.status, body: error.body });
     }
     if (data.error) {
-      throw new UpstreamError(`Last.fm: ${data.message || 'unknown error'}`);
+      throw new UpstreamError(`Last.fm: ${data.message || 'unknown error'}`, { body: data });
     }
-
-    // Last.fm returns an object instead of an array when there's exactly one album.
-    const albums = data.topalbums?.album ?? [];
-    return Array.isArray(albums) ? albums : [albums];
+    return data;
   }
 
-  return { getTopAlbums };
+  async function getTopAlbums(period, limit) {
+    if (!isValidPeriod(period)) throw new Error(`Invalid period: ${period}`);
+    const data = await call({ method: 'user.gettopalbums', user: username, period, limit: String(limit) });
+    return asArray(data.topalbums?.album);
+  }
+
+  // One page of the all-time album library (up to 1000 albums per page).
+  // Returns { albums: [{ artist, title, playcount }], totalPages }.
+  async function getLibraryPage(page) {
+    const data = await call(
+      { method: 'user.gettopalbums', user: username, period: 'overall', limit: '1000', page: String(page) },
+      { timeoutMs: 30_000 },
+    );
+    const albums = asArray(data.topalbums?.album)
+      .map(a => ({ artist: a.artist?.name, title: a.name, playcount: Number(a.playcount) }))
+      .filter(a => a.artist && a.title && Number.isInteger(a.playcount) && a.playcount >= 0);
+    return { albums, totalPages: Number(data.topalbums?.['@attr']?.totalPages) || 1 };
+  }
+
+  // Track count of an album as Last.fm lists it; 0 when Last.fm doesn't know.
+  async function getTrackCount(artist, title) {
+    try {
+      const data = await call({ method: 'album.getinfo', artist, album: title, autocorrect: '0' });
+      return asArray(data.album?.tracks?.track).length;
+    } catch (error) {
+      // Error 6: album not found. Anything else is a real failure.
+      if (error.body?.error === 6) return 0;
+      throw error;
+    }
+  }
+
+  return { getTopAlbums, getLibraryPage, getTrackCount };
 }
 
 module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS, PERIOD_LABELS };

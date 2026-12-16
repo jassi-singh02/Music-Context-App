@@ -12,6 +12,7 @@ import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordi
 import { CSS } from '@dnd-kit/utilities'
 import Cover from './Cover'
 import { apiFetch } from './api'
+import { formatPlays } from './shelf'
 
 function Tile({ entry, rank, sortable }) {
   // rank is null when the grid is sorted for viewing, not in your order.
@@ -28,6 +29,7 @@ function Tile({ entry, rank, sortable }) {
         {rank !== null && <span className="fav-rank">{rank}</span>}
         <span className="fav-title">{entry.album.title}</span>
         <span className="fav-artist">{entry.album.artist}</span>
+        {entry.plays > 0 && <span className="fav-plays">{formatPlays(entry)}</span>}
       </Link>
       {sortable && (
         <button

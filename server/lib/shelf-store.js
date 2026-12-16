@@ -1,18 +1,40 @@
 // Database access for the shelf: entries, their albums, and log entries.
 //
 // Model (round 5): an entry can be queued (queued_at), in the collection
-// (collection_position) and listened (has log entries), independently.
+// (collection_position) and listened, independently. Listened = a log entry
+// or at least one ≈full listen on Last.fm (plays ÷ track count ≥ 1).
 // An entry in none of the three is archived automatically.
 const { applyEntryPatch, shouldAutoArchive } = require('./shelf-rules');
 const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
 
 // Latest rating: newest dated rated entry, else an undated one.
+// Plays: the sum over every Last.fm library row whose normalized name matches
+// the album or one of its aliases; NULL until the first sync finishes. Track
+// count for ≈full listens: Last.fm's for the most-played variant, else Deezer's.
 const ENTRY_SELECT = `
   SELECT s.*, a.artist, a.title, a.year, a.cover_url, a.country, a.verified, a.deezer_id,
          a.musicbrainz_id, a.performers, a.tracklist,
-         r.rating AS current_rating, st.log_count, st.last_listened_on
+         r.rating AS current_rating, st.log_count, st.last_listened_on,
+         pc.plays, pc.track_count AS plays_track_count, pc.full_listens
   FROM shelf_entries s
   JOIN albums a ON a.id = s.album_id
+  CROSS JOIN (SELECT finished_at FROM lastfm_sync WHERE id = 1) ls
+  LEFT JOIN LATERAL (
+    SELECT sum(lib.playcount)::int AS plays,
+           (array_agg(lib.track_count ORDER BY lib.playcount DESC))[1] AS track_count
+    FROM lastfm_library lib
+    WHERE (lib.artist_key, lib.title_key) IN (
+      SELECT a.artist_key, a.title_key
+      UNION SELECT x.artist_key, x.title_key FROM lastfm_aliases x WHERE x.album_id = a.id)
+  ) lp ON true
+  LEFT JOIN LATERAL (
+    SELECT p.plays, p.track_count, p.plays / NULLIF(p.track_count, 0) AS full_listens
+    FROM (SELECT
+      CASE WHEN ls.finished_at IS NULL THEN NULL ELSE COALESCE(lp.plays, 0) END AS plays,
+      COALESCE(NULLIF(lp.track_count, 0),
+               CASE WHEN jsonb_typeof(a.tracklist) = 'array' THEN NULLIF(jsonb_array_length(a.tracklist), 0) END) AS track_count
+    ) p
+  ) pc ON true
   LEFT JOIN LATERAL (
     SELECT rating FROM log_entries l
     WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL
@@ -23,8 +45,14 @@ const ENTRY_SELECT = `
     FROM log_entries l WHERE l.shelf_entry_id = s.id
   ) st ON true`;
 
+// SQL form of "listened", for list filters.
+const LISTENED = '(st.log_count > 0 OR COALESCE(pc.full_listens, 0) >= 1)';
+
 function toEntry(row, { withTracklist = false } = {}) {
   const logCount = row.log_count ?? 0;
+  const plays = row.plays ?? null;
+  const fullListens = row.full_listens ?? null;
+  const listened = logCount > 0 || (fullListens ?? 0) >= 1;
   return {
     id: Number(row.id),
     queued: row.queued_at !== null,
@@ -32,10 +60,15 @@ function toEntry(row, { withTracklist = false } = {}) {
     inCollection: row.collection_position !== null,
     collectionPosition: row.collection_position,
     logCount,
-    listened: logCount > 0,
+    listened,
     lastListenedOn: row.last_listened_on,
-    // Queue tag. From slice 1e, Last.fm plays count too.
-    tag: logCount > 0 ? 'revisit' : 'new',
+    // Last.fm. plays is null until the first sync; fullListens is null when
+    // the track count is unknown.
+    plays,
+    fullListens,
+    playsTrackCount: row.plays_track_count ?? null,
+    // Queue tag.
+    tag: listened ? 'revisit' : 'new',
     matchCandidates: row.match_candidates || null,
     sourceType: row.source_type,
     sourceDetail: row.source_detail,
@@ -57,6 +90,17 @@ function toEntry(row, { withTracklist = false } = {}) {
       spotifyUrl: spotifySearchUrl(row.artist, row.title),
       ...(withTracklist ? { tracklist: row.tracklist || [] } : {}),
     },
+  };
+}
+
+function toLibraryRow(row) {
+  return {
+    id: Number(row.id),
+    artist: row.artist,
+    title: row.title,
+    playcount: row.playcount,
+    trackCount: row.track_count || null,
+    linked: Boolean(row.linked),
   };
 }
 
@@ -97,19 +141,22 @@ const VIEWS = {
       order: 's.collection_position ASC, s.added_at',
       rating: 'r.rating DESC NULLS LAST, s.collection_position',
       logged: 'st.log_count DESC, s.collection_position',
+      plays: 'pc.plays DESC NULLS LAST, s.collection_position',
     },
   },
   queue: {
     where: 's.queued_at IS NOT NULL',
     sorts: { newest: 's.queued_at DESC', oldest: 's.queued_at ASC' },
-    tags: { new: 'st.log_count = 0', revisit: 'st.log_count > 0' },
+    tags: { new: `NOT ${LISTENED}`, revisit: LISTENED },
   },
   listened: {
-    where: 'st.log_count > 0',
+    where: LISTENED,
     sorts: {
-      latest: 'st.last_listened_on DESC NULLS LAST, s.added_at DESC',
+      // Dated listens first; then undated-only entries; then plays-only albums.
+      latest: 'st.last_listened_on DESC NULLS LAST, (st.log_count > 0) DESC, pc.plays DESC NULLS LAST, s.added_at DESC',
       rating: 'r.rating DESC NULLS LAST, st.last_listened_on DESC NULLS LAST',
       logged: 'st.log_count DESC, st.last_listened_on DESC NULLS LAST',
+      plays: 'pc.plays DESC NULLS LAST, st.last_listened_on DESC NULLS LAST',
     },
   },
 };
@@ -121,8 +168,9 @@ function createShelfStore(db) {
   }
 
   async function isListened(client, id) {
-    const { rows } = await client.query('SELECT EXISTS (SELECT 1 FROM log_entries WHERE shelf_entry_id = $1) AS listened', [id]);
-    return rows[0].listened;
+    const { rows } = await client.query(`SELECT x.log_count, x.full_listens FROM (${ENTRY_SELECT} WHERE s.id = $1) x`, [id]);
+    const row = rows[0];
+    return Boolean(row) && (row.log_count > 0 || (row.full_listens ?? 0) >= 1);
   }
 
   // Archives the entry if it now belongs nowhere. Returns true if it did.
@@ -396,6 +444,108 @@ function createShelfStore(db) {
     return keys.map(key => byKey.get(key) || null);
   }
 
+  // Remembers the exact Last.fm name an album was saved from (History), so its
+  // plays count even when Deezer spells the album or artist differently.
+  async function rememberLastfmName(client, albumId, artist, title) {
+    await client.query(
+      'INSERT INTO lastfm_aliases (album_id, artist_key, title_key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [albumId, toKey(artist), toKey(stripEdition(title))],
+    );
+  }
+
+  // Last.fm plays for an entry: the library rows that count (matched by name
+  // or linked), and when the library last synced.
+  async function playsDetail(entryId) {
+    const entry = (await db.query(
+      `SELECT a.id, a.artist_key, a.title_key FROM shelf_entries s JOIN albums a ON a.id = s.album_id WHERE s.id = $1`,
+      [entryId],
+    )).rows[0];
+    if (!entry) return null;
+    const [variants, sync] = await Promise.all([
+      db.query(
+        `SELECT lib.id, lib.artist, lib.title, lib.playcount, lib.track_count,
+                NOT (lib.artist_key = $2 AND lib.title_key = $3) AS linked
+         FROM lastfm_library lib
+         WHERE (lib.artist_key, lib.title_key) IN (
+           SELECT $2::text, $3::text
+           UNION SELECT x.artist_key, x.title_key FROM lastfm_aliases x WHERE x.album_id = $1)
+         ORDER BY lib.playcount DESC`,
+        [entry.id, entry.artist_key, entry.title_key],
+      ),
+      db.query('SELECT finished_at FROM lastfm_sync WHERE id = 1'),
+    ]);
+    return {
+      syncedAt: sync.rows[0]?.finished_at ?? null,
+      variants: variants.rows.map(toLibraryRow),
+    };
+  }
+
+  // Library rows that might be this album under another name: same title by
+  // any artist, or anything by the same artist; or a text search. Rows that
+  // already count are left out.
+  async function playsCandidates(entryId, query) {
+    const entry = (await db.query(
+      'SELECT a.id, a.artist_key, a.title_key FROM shelf_entries s JOIN albums a ON a.id = s.album_id WHERE s.id = $1',
+      [entryId],
+    )).rows[0];
+    if (!entry) return null;
+    const notCounted = `NOT ((lib.artist_key, lib.title_key) IN (
+        SELECT $1::text, $2::text
+        UNION SELECT x.artist_key, x.title_key FROM lastfm_aliases x WHERE x.album_id = $3))`;
+    let rows;
+    if (query) {
+      const like = `%${query.replace(/[\\%_]/g, c => `\\${c}`)}%`;
+      ({ rows } = await db.query(
+        `SELECT lib.* FROM lastfm_library lib
+         WHERE ${notCounted} AND (lib.title ILIKE $4 OR lib.artist ILIKE $4)
+         ORDER BY lib.playcount DESC LIMIT 20`,
+        [entry.artist_key, entry.title_key, entry.id, like],
+      ));
+    } else {
+      ({ rows } = await db.query(
+        `SELECT lib.* FROM lastfm_library lib
+         WHERE ${notCounted} AND (lib.title_key = $2 OR lib.artist_key = $1)
+         ORDER BY (lib.title_key = $2) DESC, lib.playcount DESC LIMIT 20`,
+        [entry.artist_key, entry.title_key, entry.id],
+      ));
+    }
+    return rows.map(row => toLibraryRow({ ...row, linked: false }));
+  }
+
+  // Counts a library row's plays for this entry's album (by its normalized
+  // name, so every edition of that name comes along). Returns the album id,
+  // false if the row doesn't exist, or null if the entry doesn't.
+  async function linkPlays(entryId, libraryId) {
+    const { rows } = await db.query(
+      `INSERT INTO lastfm_aliases (album_id, artist_key, title_key)
+       SELECT s.album_id, lib.artist_key, lib.title_key
+       FROM shelf_entries s, lastfm_library lib WHERE s.id = $1 AND lib.id = $2
+       ON CONFLICT DO NOTHING
+       RETURNING album_id`,
+      [entryId, libraryId],
+    );
+    if (rows[0]) return Number(rows[0].album_id);
+    const exists = await db.query(
+      'SELECT s.album_id, lib.id AS lib FROM shelf_entries s LEFT JOIN lastfm_library lib ON lib.id = $2 WHERE s.id = $1',
+      [entryId, libraryId],
+    );
+    if (!exists.rows[0]) return null;
+    return exists.rows[0].lib ? Number(exists.rows[0].album_id) : false;
+  }
+
+  // Stops counting a linked name. A name that matches the album itself can't
+  // be unlinked. Returns true if a link was removed.
+  async function unlinkPlays(entryId, libraryId) {
+    const { rowCount } = await db.query(
+      `DELETE FROM lastfm_aliases x
+       USING shelf_entries s, lastfm_library lib
+       WHERE s.id = $1 AND lib.id = $2 AND x.album_id = s.album_id
+         AND x.artist_key = lib.artist_key AND x.title_key = lib.title_key`,
+      [entryId, libraryId],
+    );
+    return rowCount > 0;
+  }
+
   async function setMatchCandidates(client, entryId, candidates) {
     await client.query('UPDATE shelf_entries SET match_candidates = $2 WHERE id = $1', [entryId, JSON.stringify(candidates)]);
   }
@@ -416,6 +566,15 @@ function createShelfStore(db) {
       'UPDATE shelf_entries SET album_id = $2, match_candidates = NULL, updated_at = now() WHERE id = $1',
       [entryId, albumId],
     );
+    // Plays follow the entry: the old album's name (often your Last.fm
+    // spelling) and its links become links of the new album.
+    await client.query(
+      `INSERT INTO lastfm_aliases (album_id, artist_key, title_key)
+       SELECT $2::bigint, artist_key, title_key FROM albums WHERE id = $1
+       UNION SELECT $2::bigint, artist_key, title_key FROM lastfm_aliases WHERE album_id = $1
+       ON CONFLICT DO NOTHING`,
+      [entry.album_id, albumId],
+    );
     // Drop the old album row if nothing points at it and it was never verified.
     await client.query(
       `DELETE FROM albums a WHERE a.id = $1 AND NOT a.verified
@@ -427,6 +586,7 @@ function createShelfStore(db) {
 
   return {
     VIEWS, listView, archivedEntries, deleteArchived, diary, reorderCollection, lookupByName, setMatchCandidates, rematch,
+    rememberLastfmName, playsDetail, playsCandidates, linkPlays, unlinkPlays,
     getEntry, saveAction, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,
   };

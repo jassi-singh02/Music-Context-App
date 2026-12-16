@@ -39,7 +39,13 @@ function handle(fn) {
   };
 }
 
-function shelfRouter({ db, shelf }) {
+function parseQuery(value) {
+  if (value === undefined || value === '') return '';
+  if (typeof value !== 'string' || value.length > 100) throw new ValidationError('Search text must be under 100 characters');
+  return value.trim();
+}
+
+function shelfRouter({ db, shelf, lastfmSync = null }) {
   const router = express.Router();
 
   // Save from the action row: resolve the pick to an album, then queue it, add
@@ -51,6 +57,11 @@ function shelfRouter({ db, shelf }) {
     const result = await db.transaction(async client => {
       const albumId = await upsertAlbum(client, albumData);
       const added = await shelf.saveAction(client, albumId, action);
+      // Saved from History: remember the Last.fm spelling so its plays count.
+      const pick = req.body.pick;
+      if (pick.source === 'lastfm' && pick.artist && pick.title) {
+        await shelf.rememberLastfmName(client, albumId, pick.artist, pick.title);
+      }
       // Unverified automatic save: keep the candidates so it can be fixed on the album page.
       if (added.created && albumData.matchCandidates?.length) {
         const verified = (await client.query('SELECT verified FROM albums WHERE id = $1', [albumId])).rows[0].verified;
@@ -61,6 +72,10 @@ function shelfRouter({ db, shelf }) {
 
     // Country and release-group link fill in afterwards (MusicBrainz is slow).
     enrichInBackground(db, result.albumId);
+    // Last.fm track count for ≈full listens, likewise.
+    if (result.created && lastfmSync) {
+      lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
+    }
 
     res.status(result.created ? 201 : 200).json({
       created: result.created,
@@ -158,6 +173,7 @@ function shelfRouter({ db, shelf }) {
       return res.status(409).json({ error: 'That album is already on your shelf.', entryId: result.outcome.conflictEntryId });
     }
     enrichInBackground(db, result.albumId);
+    if (lastfmSync) await lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
     res.json({ entry: await shelf.getEntry(id), log: await shelf.listLog(id) });
   }));
 
@@ -168,6 +184,36 @@ function shelfRouter({ db, shelf }) {
     });
     if (!result) return res.status(404).json({ error: 'Not on the shelf' });
     res.status(201).json(result);
+  }));
+
+  // Last.fm plays: which library rows count, candidates to link, link/unlink.
+  router.get('/:id/plays', handle(async (req, res) => {
+    const detail = await shelf.playsDetail(parseId(req.params.id));
+    if (!detail) return res.status(404).json({ error: 'Not on your shelf' });
+    res.json(detail);
+  }));
+
+  router.get('/:id/plays/candidates', handle(async (req, res) => {
+    const candidates = await shelf.playsCandidates(parseId(req.params.id), parseQuery(req.query.q));
+    if (!candidates) return res.status(404).json({ error: 'Not on your shelf' });
+    res.json({ candidates });
+  }));
+
+  router.post('/:id/plays/links', handle(async (req, res) => {
+    const id = parseId(req.params.id);
+    const albumId = await shelf.linkPlays(id, parseId(req.body?.libraryId));
+    if (albumId === null) return res.status(404).json({ error: 'Not on your shelf' });
+    if (albumId === false) return res.status(404).json({ error: 'That Last.fm album is no longer in your library' });
+    // Best effort: the linked name may now be the most-played variant.
+    if (lastfmSync) await lastfmSync.fillTrackCounts([albumId]).catch(error => console.error('Track count:', error.message));
+    res.json({ entry: await shelf.getEntry(id), plays: await shelf.playsDetail(id) });
+  }));
+
+  router.delete('/:id/plays/links/:libraryId', handle(async (req, res) => {
+    const id = parseId(req.params.id);
+    const removed = await shelf.unlinkPlays(id, parseId(req.params.libraryId));
+    if (!removed) return res.status(404).json({ error: 'No such link' });
+    res.json({ entry: await shelf.getEntry(id), plays: await shelf.playsDetail(id) });
   }));
 
   return router;

@@ -89,7 +89,29 @@ export function formatTimestamp(iso) {
   return iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : ''
 }
 
-// Queue tags, derived on the server (from slice 1e, plays count too).
+// "481 plays · ≈48 full listens". Null before the first Last.fm sync, and
+// for 0 plays unless showZero (cards stay quiet; the album page says so).
+export function formatPlays(entry, { showZero = false } = {}) {
+  if (entry.plays === null || entry.plays === undefined) return null
+  if (entry.plays === 0) return showZero ? 'No plays on Last.fm' : null
+  const plays = `${entry.plays.toLocaleString()} ${entry.plays === 1 ? 'play' : 'plays'}`
+  if (entry.fullListens === null || entry.fullListens === undefined) return plays
+  return `${plays} · ≈${entry.fullListens.toLocaleString()} full ${entry.fullListens === 1 ? 'listen' : 'listens'}`
+}
+
+// "5 minutes ago", "3 hours ago", else a date.
+export function formatAgo(iso) {
+  if (!iso) return ''
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  return formatTimestamp(iso)
+}
+
+// Queue tags, derived on the server: Revisit = listened (a log entry or a
+// ≈full listen on Last.fm).
 export const TAG_LABELS = { new: 'New to you', revisit: 'Revisit' }
 
 // "1991 · Album · 12 tracks" for a search or match candidate.
