@@ -51,7 +51,7 @@ function DiaryPage() {
       {!data && !error && <p className="status" aria-live="polite">Loading…</p>}
       {data?.total === 0 && (
         <p className="status shelf-empty">
-          No listens logged yet. Open an album from your <Link to="/">Collection</Link> and log a listen; it shows up here.
+          No listens logged yet. <strong>Log</strong> a listen with a date from any album and it shows up here. Undated “heard before” entries stay on the album page.
         </p>
       )}
       {data && byMonth(data.entries).map(group => (
@@ -65,7 +65,7 @@ function DiaryPage() {
                 <div className="diary-text">
                   <p className="result-title">
                     <Link to={`/album/${e.entryId}`}>{e.album.title}</Link>
-                    {e.favorite && <span className="diary-star" aria-label="Favorite"> ★</span>}
+                    {e.inCollection && <span className="diary-star" aria-label="In your collection"> ★</span>}
                   </p>
                   <p className="result-artist">
                     {e.album.artist}

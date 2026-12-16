@@ -1,7 +1,6 @@
 // Pure rules for shelf entries and log entries: validation and state changes.
 // Kept free of the database so they're easy to test.
 
-const STATUSES = ['to_listen', 'done'];
 const SOURCE_TYPES = [
   'friend', 'publication', 'chart', 'forum', 'radio', 'video', 'social',
   'shazam', 'ai_rec', 'lastfm', 'manual',
@@ -34,20 +33,17 @@ function optionalBool(value, field) {
 }
 
 // Validates a PATCH body for a shelf entry. Returns only the fields present.
+// queued / inCollection toggle the queue and the collection.
 function parseEntryPatch(body = {}) {
   const patch = {};
-  if (body.status !== undefined) {
-    if (!STATUSES.includes(body.status)) throw new ValidationError(`status must be one of: ${STATUSES.join(', ')}`);
-    patch.status = body.status;
-  }
+  const queued = optionalBool(body.queued, 'queued');
+  if (queued !== undefined) patch.queued = queued;
+  const inCollection = optionalBool(body.inCollection, 'inCollection');
+  if (inCollection !== undefined) patch.inCollection = inCollection;
   if (body.sourceType !== undefined) {
     if (!SOURCE_TYPES.includes(body.sourceType)) throw new ValidationError('Unknown source type');
     patch.sourceType = body.sourceType;
   }
-  const favorite = optionalBool(body.favorite, 'favorite');
-  if (favorite !== undefined) patch.favorite = favorite;
-  const deepDive = optionalBool(body.deepDive, 'deepDive');
-  if (deepDive !== undefined) patch.deepDive = deepDive;
   const sourceDetail = optionalText(body.sourceDetail, MAX_DETAIL, 'sourceDetail');
   if (sourceDetail !== undefined) patch.sourceDetail = sourceDetail;
   const captureNote = optionalText(body.captureNote, MAX_CAPTURE_NOTE, 'captureNote');
@@ -56,40 +52,38 @@ function parseEntryPatch(body = {}) {
   return patch;
 }
 
-// Applies a validated patch to the current entry state and returns the next
-// state. `nextFavoritePosition` is the position a newly favorited album gets.
-function applyEntryPatch(current, patch, { now = new Date(), nextFavoritePosition } = {}) {
-  const next = { ...current, ...patch };
-
-  // Favoriting means you've heard it: status becomes done.
-  if (patch.favorite === true && !current.favorite) {
-    next.status = 'done';
-    next.favoritePosition = nextFavoritePosition;
-  }
-  // Un-favoriting leaves status alone and drops the album from the ordering.
-  if (patch.favorite === false) {
-    next.favoritePosition = null;
-  }
-  // Going back to To Listen (a re-listen) keeps the favorite flag.
-  if (next.status === 'done' && current.status !== 'done') {
-    next.doneAt = now;
+// Applies a validated patch to { queuedAt, collectionPosition, source fields }.
+// Queueing an album already queued keeps its date; adding one already in the
+// collection keeps its position. `nextCollectionPosition` is the end of the collection.
+function applyEntryPatch(current, patch, { now = new Date(), nextCollectionPosition } = {}) {
+  const next = { ...current };
+  if (patch.queued === true && !current.queuedAt) next.queuedAt = now;
+  if (patch.queued === false) next.queuedAt = null;
+  if (patch.inCollection === true && current.collectionPosition == null) next.collectionPosition = nextCollectionPosition;
+  if (patch.inCollection === false) next.collectionPosition = null;
+  for (const field of ['sourceType', 'sourceDetail', 'captureNote']) {
+    if (patch[field] !== undefined) next[field] = patch[field];
   }
   return next;
 }
 
-// Initial state for a new entry from the action row.
-function newEntryState({ status = 'to_listen', favorite = false, deepDive = false, sourceType = 'manual' }, { now = new Date(), nextFavoritePosition } = {}) {
-  if (!STATUSES.includes(status)) throw new ValidationError('Invalid status');
+// An album that is in nothing (not queued, not in the collection, not
+// listened) goes to the Archive. `listened` comes from the log (and, from
+// slice 1e, Last.fm plays).
+function shouldAutoArchive({ queuedAt, collectionPosition, listened }) {
+  return !queuedAt && collectionPosition == null && !listened;
+}
+
+// Validates the action for a new save: { queued, inCollection, log }.
+// At least one is needed, or the album would belong nowhere.
+function parseNewEntry(body = {}) {
+  const queued = optionalBool(body.queued, 'queued') ?? false;
+  const inCollection = optionalBool(body.inCollection, 'inCollection') ?? false;
+  const sourceType = body.sourceType ?? 'manual';
   if (!SOURCE_TYPES.includes(sourceType)) throw new ValidationError('Unknown source type');
-  const effectiveStatus = favorite ? 'done' : status;
-  return {
-    status: effectiveStatus,
-    favorite: Boolean(favorite),
-    favoritePosition: favorite ? nextFavoritePosition : null,
-    deepDive: Boolean(deepDive),
-    sourceType,
-    doneAt: effectiveStatus === 'done' ? now : null,
-  };
+  const log = body.log === undefined || body.log === null ? null : parseLogEntry(body.log);
+  if (!queued && !inCollection && !log) throw new ValidationError('Queue it, log it, or add it to your collection');
+  return { queued, inCollection, sourceType, log, keepInQueue: body.keepInQueue === true };
 }
 
 function parseRating(value) {
@@ -103,8 +97,10 @@ function parseRating(value) {
 }
 
 // The client sends its own local date; allow up to one day ahead for time zones.
+// null (or '') means undated: "heard before". undefined means not given.
 function parseListenedOn(value, now = new Date()) {
-  if (value === undefined || value === null || value === '') return undefined;
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
   if (typeof value !== 'string' || !ISO_DATE.test(value)) throw new ValidationError('Date must be YYYY-MM-DD');
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
@@ -128,6 +124,6 @@ function parseLogEntry(body = {}, { partial = false } = {}) {
 }
 
 module.exports = {
-  STATUSES, SOURCE_TYPES, ValidationError,
-  parseEntryPatch, applyEntryPatch, newEntryState, parseRating, parseListenedOn, parseLogEntry,
+  SOURCE_TYPES, ValidationError,
+  parseEntryPatch, applyEntryPatch, shouldAutoArchive, parseNewEntry, parseRating, parseListenedOn, parseLogEntry,
 };

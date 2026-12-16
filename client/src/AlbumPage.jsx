@@ -1,30 +1,48 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import ActionRow from './ActionRow'
+import ShelfActions from './ShelfActions'
 import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import MatchPanel from './MatchPanel'
 import { apiFetch } from './api'
-import { countryName, formatDate, formatRating, runAction, sourceLabel } from './shelf'
+import { countryName, formatDate, formatRating, formatTimestamp, sourceLabel } from './shelf'
 
 function formatDuration(seconds) {
   if (!seconds) return ''
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
+// Dated entries newest first, then undated ones under "Heard before".
+// onChange({ autoArchived }) after an edit or delete.
 function LogTimeline({ log, onChange }) {
-  const [editingId, setEditingId] = useState(null)
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [error, setError] = useState('')
 
   if (log.length === 0) return <p className="status">No listens logged yet.</p>
 
+  const dated = log.filter(item => item.listenedOn)
+  const undated = log.filter(item => !item.listenedOn)
   return (
     <>
       {error && <p className="status status--error" role="alert">{error}</p>}
-      <ol className="timeline">
-        {log.map(item => (
+      {dated.length > 0 && <TimelineList items={dated} onChange={onChange} onError={setError} />}
+      {undated.length > 0 && (
+        <>
+          <h4 className="timeline-group">Heard before</h4>
+          <TimelineList items={undated} onChange={onChange} onError={setError} />
+        </>
+      )}
+    </>
+  )
+}
+
+function TimelineList({ items, onChange, onError }) {
+  const [editingId, setEditingId] = useState(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+
+  return (
+    <ol className="timeline">
+        {items.map(item => (
           <li key={item.id} className="timeline-item">
             {editingId === item.id ? (
               <LogForm
@@ -34,14 +52,16 @@ function LogTimeline({ log, onChange }) {
                 onSubmit={fields =>
                   apiFetch(`/log/${item.id}`, { method: 'PATCH', body: fields }).then(() => {
                     setEditingId(null)
-                    onChange()
+                    onChange({})
                   })
                 }
               />
             ) : (
               <>
                 <div className="timeline-head">
-                  <span className="timeline-date">{formatDate(item.listenedOn)}</span>
+                  <span className="timeline-date">
+                    {item.listenedOn ? formatDate(item.listenedOn) : 'No date'}
+                  </span>
                   {item.rating !== null && <span className="timeline-rating">{formatRating(item.rating)}</span>}
                   <span className="timeline-tools">
                     <button type="button" className="link-button" onClick={() => setEditingId(item.id)}>Edit</button>
@@ -52,8 +72,8 @@ function LogTimeline({ log, onChange }) {
                           className="link-button link-button--danger"
                           onClick={() =>
                             apiFetch(`/log/${item.id}`, { method: 'DELETE' })
-                              .then(() => { setConfirmDeleteId(null); onChange() })
-                              .catch(err => setError(err.message))
+                              .then(result => { setConfirmDeleteId(null); onChange(result) })
+                              .catch(err => onError(err.message))
                           }
                         >
                           Delete this entry
@@ -70,8 +90,7 @@ function LogTimeline({ log, onChange }) {
             )}
           </li>
         ))}
-      </ol>
-    </>
+    </ol>
   )
 }
 
@@ -108,7 +127,7 @@ function AlbumPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
-  const [logPrompt, setLogPrompt] = useState(false)
+  const [notice, setNotice] = useState('')
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
 
@@ -130,16 +149,20 @@ function AlbumPage() {
   const { album } = entry
   const archived = Boolean(entry.archivedAt)
 
-  function handleAction(action) {
-    setBusy(true)
-    runAction(action, { entry })
-      .then(result => {
-        setData(d => ({ ...d, entry: result.entry }))
-        // Moving To Listen -> Done (or favoriting from To Listen) offers to log the listen.
-        if (result.becameDone) { setLogPrompt(true); setLogOpen(true) }
-      })
-      .catch(err => setError(err.message))
-      .finally(() => setBusy(false))
+  function handleChange(updated, { autoArchived }) {
+    setData(d => ({ ...d, entry: updated }))
+    setNotice(autoArchived ? 'Moved to the Archive: it isn’t queued, in your collection, or listened.' : '')
+  }
+
+  function openLog() {
+    setLogOpen(true)
+    document.getElementById('log-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  // After a log edit or delete: reload, and say so if the album left everything.
+  function handleLogChange(result = {}) {
+    setNotice(result.autoArchived ? 'That was the last listen, so the album moved to the Archive.' : '')
+    return load()
   }
 
   function handleArchive() {
@@ -153,11 +176,17 @@ function AlbumPage() {
   function handleRestore() {
     setBusy(true)
     apiFetch(`/shelf/${entry.id}/restore`, { method: 'POST' })
-      .then(updated => setData(d => ({ ...d, entry: updated })))
+      .then(updated => { setData(d => ({ ...d, entry: updated })); setNotice('') })
       .catch(err => setError(err.message))
       .finally(() => setBusy(false))
   }
 
+  const stats = [
+    entry.queued && `Queued ${formatTimestamp(entry.queuedAt)}`,
+    entry.inCollection && '★ In your collection',
+    entry.logCount > 0 && `Logged ${entry.logCount}×`,
+    entry.lastListenedOn && `last listened ${formatDate(entry.lastListenedOn)}`,
+  ].filter(Boolean)
   const facts = [album.year, countryName(album.country)].filter(Boolean)
 
   return (
@@ -166,6 +195,7 @@ function AlbumPage() {
 
       {archived && (
         <div className="archived-banner" role="status">
+          {notice && <>{notice} </>}
           This album is archived: hidden from every list, with everything kept. <Link to="/archive">Archive</Link>
           <button type="button" className="button" onClick={handleRestore} disabled={busy}>Restore</button>
         </div>
@@ -189,11 +219,14 @@ function AlbumPage() {
               <span className="rating-scale">/ 10 · latest rating</span>
             </p>
           )}
+          {stats.length > 0 && <p className="album-page-stats">{stats.join(' · ')}</p>}
           <a className="spotify-link" href={album.spotifyUrl} target="_blank" rel="noreferrer">Open in Spotify ↗</a>
         </div>
       </header>
 
-      {!archived && <ActionRow entry={entry} busy={busy} onAction={handleAction} label={album.title} />}
+      {!archived && (
+        <ShelfActions key={entry.id} entry={entry} label={album.title} onChange={handleChange} onLog={openLog} />
+      )}
 
       {!album.verified && !archived && <MatchPanel key={entry.id} entry={entry} onMatched={setData} />}
 
@@ -220,25 +253,26 @@ function AlbumPage() {
         <div className="album-section-head">
           <h3 className="album-section-title" id="log-title">Listening log</h3>
           {!logOpen && (
-            <button type="button" className="button" onClick={() => { setLogPrompt(false); setLogOpen(true) }}>
+            <button type="button" className="button" onClick={openLog}>
               {log.length > 0 ? 'Add new thoughts' : 'Log a listen'}
             </button>
           )}
         </div>
         {logOpen && (
           <LogForm
-            title={logPrompt ? 'Marked done. Log this listen?' : log.length > 0 ? 'New entry (earlier ones stay)' : null}
+            title={log.length > 0 ? 'New entry (earlier ones stay)' : null}
             submitLabel="Log it"
+            queued={entry.queued}
             onCancel={() => setLogOpen(false)}
-            onSubmit={fields =>
-              apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: fields }).then(() => {
+            onSubmit={(fields, { keepInQueue }) =>
+              apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
                 setLogOpen(false)
                 return load()
               })
             }
           />
         )}
-        <LogTimeline log={log} onChange={load} />
+        <LogTimeline log={log} onChange={handleLogChange} />
       </section>
 
       {album.tracklist?.length > 0 && (

@@ -1,18 +1,20 @@
-// The same four actions on every album card: [To Listen] [Done] [★ Favorite] [Deep dive].
-// Unsaved albums highlight the screen's default action; saved ones show their state.
-function ActionRow({ entry, defaultStatus = 'to_listen', busy = false, onAction, label }) {
+// The same three actions on every album card: [+ Queue] [Log] [Add to collection].
+// Queue and collection toggle; Log opens the log form. Unsaved albums highlight
+// the screen's default action, if it has one.
+function ActionRow({ entry, defaultAction = null, busy = false, onAction, label }) {
   const saved = Boolean(entry)
+  const queued = saved && entry.queued
+  const inCollection = saved && entry.inCollection
   const buttons = [
-    { action: 'to_listen', text: 'To Listen', pressed: saved && entry.status === 'to_listen' },
-    { action: 'done', text: 'Done', pressed: saved && entry.status === 'done' },
-    { action: 'favorite', text: 'Favorite', star: true, pressed: saved && entry.favorite },
-    { action: 'deep_dive', text: 'Deep dive', pressed: saved && entry.deepDive },
+    { action: 'queue', text: queued ? 'Queued ✓' : '+ Queue', pressed: queued, toggle: true },
+    { action: 'log', text: 'Log', toggle: false },
+    { action: 'collection', text: inCollection ? 'In collection' : 'Add to collection', star: true, pressed: inCollection, toggle: true },
   ]
 
   return (
     <div className="action-row" role="group" aria-label={label ? `Shelf actions for ${label}` : 'Shelf actions'}>
       {buttons.map(b => {
-        const isDefault = !saved && b.action === defaultStatus
+        const isDefault = !saved && b.action === defaultAction
         const className = ['action-button', b.pressed && 'action-button--on', isDefault && 'action-button--default']
           .filter(Boolean)
           .join(' ')
@@ -21,7 +23,7 @@ function ActionRow({ entry, defaultStatus = 'to_listen', busy = false, onAction,
             key={b.action}
             type="button"
             className={className}
-            aria-pressed={saved ? b.pressed : undefined}
+            aria-pressed={b.toggle ? Boolean(b.pressed) : undefined}
             disabled={busy}
             onClick={() => onAction(b.action)}
           >
