@@ -72,4 +72,32 @@ app.get('/{*path}', (req, res) => {
 
 app.listen(config.port, () => {
   console.log(`Server running on port ${config.port} (model: ${config.claudeModel}, database: ${db.configured ? 'configured' : 'not configured'})`);
+  if (db.configured) checkSchema();
 });
+
+// Says plainly at startup whether the tables exist, and if not, why (a
+// migration that never ran vs. migration history without the tables).
+async function checkSchema() {
+  try {
+    const { rows } = await db.query(
+      `SELECT to_regclass('public.shelf_entries') IS NOT NULL AS has_tables,
+              to_regclass('public.pgmigrations') IS NOT NULL AS has_history,
+              current_database() AS database`,
+    );
+    const { has_tables: hasTables, has_history: hasHistory, database } = rows[0];
+    if (hasTables) {
+      console.log(`Database "${database}": tables present`);
+      return;
+    }
+    let applied = 0;
+    if (hasHistory) applied = (await db.query('SELECT count(*)::int AS n FROM pgmigrations')).rows[0].n;
+    console.error(
+      `Database "${database}" has no app tables. ` +
+      (hasHistory
+        ? `Its migration history lists ${applied} applied migration(s), so migrate skips them; the history is stale.`
+        : 'No migration has ever run against it: the migrate step did not run, or ran against another database.'),
+    );
+  } catch (error) {
+    console.error('Database check failed:', error.message);
+  }
+}
