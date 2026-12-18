@@ -1,7 +1,7 @@
 // Title/artist normalization for de-duplicating editions into one album row.
 
 const EDITION_WORDS =
-  /\b(remaster(ed)?|deluxe|expanded|anniversary|edition|version|reissue|bonus|mono|stereo|special|collector'?s|legacy|super|definitive)\b/i;
+  /\b(remaster(ed)?|deluxe|expanded|anniversary|edition|version|reissue|bonus|mono|stereo|special|collector'?s|legacy|super|definitive|complete)\b/i;
 
 // "Trans-Europe Express (2009 Remaster)" -> "Trans-Europe Express"
 // "Heaven or Las Vegas (Remastered)"    -> "Heaven or Las Vegas"

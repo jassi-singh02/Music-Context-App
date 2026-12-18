@@ -279,6 +279,7 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
               </button>
             </div>
           )}
+          <p className="report-inbox">Recommendations arrive weekly in your <Link to="/inbox">Inbox</Link>.</p>
         </section>
       )}
     </>

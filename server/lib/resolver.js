@@ -87,13 +87,19 @@ async function prepareAlbum(pick) {
 // "Weezer / Weezer" while Deezer calls the debut "Weezer (Blue Album)", so an
 // exact "Weezer" (a later release) would be the wrong album. For a self-titled
 // name, another "<title> (...)" album by the artist makes it ambiguous: no match.
+// Looser than toKey, for matching only: "De-Loused" = "Deloused",
+// "The Freestyle Fellowship" = "Freestyle Fellowship".
+function matchKey(value) {
+  return toKey(value).replace(/^the /, '').replace(/ /g, '');
+}
+
 function findConfident(results, artist, title) {
-  const artistKey = toKey(artist);
+  const artistKey = matchKey(artist);
   const wanted = stripEdition(title);
-  const titleKey = toKey(wanted);
-  const sameArtist = results.filter(c => toKey(c.artist) === artistKey);
+  const titleKey = matchKey(wanted);
+  const sameArtist = results.filter(c => matchKey(c.artist) === artistKey);
   // Prefer the plain release over a deluxe/remaster edition (no bonus tracks).
-  const matches = sameArtist.filter(c => toKey(stripEdition(c.title)) === titleKey);
+  const matches = sameArtist.filter(c => matchKey(stripEdition(c.title)) === titleKey);
   const match = matches.find(c => stripEdition(c.title) === c.title) ?? matches[0];
   if (!match) return null;
   if (titleKey !== artistKey) return match;

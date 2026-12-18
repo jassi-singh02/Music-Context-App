@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react'
+import { RecCard, UndoToast } from './RecCard'
+import { apiFetch } from './api'
+import { announceInbox as announce, useRecFeedback } from './recFeedback'
+import { formatDate } from './shelf'
+
+function weekLabel(batch) {
+  return `${formatDate(batch.weekStart.slice(0, 10))} – ${formatDate(batch.weekEnd.slice(0, 10))}`
+}
+
+function Batch({ batch, first, busyId, onAction }) {
+  return (
+    <section className="inbox-batch" aria-labelledby={`batch-${batch.id}`}>
+      <div className="inbox-batch-head">
+        <p className="eyebrow">
+          {first ? 'This week' : 'Earlier'} · {weekLabel(batch)}
+          {batch.isNew && <span className="badge badge--new">new</span>}
+        </p>
+        <h3 className="section-title" id={`batch-${batch.id}`}>
+          {batch.throughLine || 'Your week in listening'}
+        </h3>
+        {batch.seed?.topAlbums?.length > 0 && (
+          <p className="inbox-seed">From {batch.seed.topAlbums.slice(0, 3).join(', ')}{batch.seed.topAlbums.length > 3 ? ' and more' : ''}.</p>
+        )}
+      </div>
+      {batch.recs.length === 0 ? (
+        <p className="status">All answered.</p>
+      ) : (
+        <ul className="rec-list">
+          {batch.recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={onAction} />)}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+// Weekly recommendations, built from the past 7 days of listening, plus
+// snoozed recs whose 30 days are up.
+function InboxPage() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+  const [generating, setGenerating] = useState(false)
+
+  function load() {
+    return apiFetch('/inbox')
+      .then(next => { setData(next); announce() })
+      .catch(err => setError(err.message))
+  }
+
+  const { busyId, toast, act, undo } = useRecFeedback(load, setError)
+
+  useEffect(() => {
+    load()
+  }, [])
+
+  function generate() {
+    setGenerating(true)
+    setError('')
+    apiFetch('/inbox/generate', { method: 'POST' })
+      .then(next => { setData(next); announce() })
+      .catch(err => setError(err.message))
+      .finally(() => setGenerating(false))
+  }
+
+  if (!data && !error) return <p className="status" aria-live="polite">Loading…</p>
+
+  const batches = data?.batches ?? []
+  const returning = data?.returning ?? []
+  const empty = batches.length === 0 && returning.length === 0
+
+  return (
+    <article className="inbox">
+      <div className="section-head section-head--controls">
+        <div>
+          <p className="eyebrow">Inbox</p>
+          <h2 className="section-title">Weekly recommendations</h2>
+        </div>
+        <button type="button" className="button" onClick={generate} disabled={generating}>
+          {generating ? 'Building… (about 15 seconds)' : 'Generate now'}
+        </button>
+      </div>
+      <p className="inbox-lead">
+        A new batch arrives once a week, built from what you played and logged in the past 7 days.
+        Saved albums go to your Queue; “Later” brings one back here in 30 days.
+      </p>
+      {error && <p className="status status--error" role="alert">{error}</p>}
+
+      {empty && !error && (
+        <p className="status">No recommendations yet. The first batch arrives within the hour, or use Generate now.</p>
+      )}
+
+      {returning.length > 0 && (
+        <section className="inbox-batch" aria-labelledby="batch-returning">
+          <div className="inbox-batch-head">
+            <p className="eyebrow">Back from later</p>
+            <h3 className="section-title" id="batch-returning">You asked to see these again</h3>
+          </div>
+          <ul className="rec-list">
+            {returning.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={act} />)}
+          </ul>
+        </section>
+      )}
+
+      {batches.map((batch, i) => (
+        <Batch key={batch.id} batch={batch} first={i === 0} busyId={busyId} onAction={act} />
+      ))}
+
+      <UndoToast toast={toast} onUndo={undo} />
+    </article>
+  )
+}
+
+export default InboxPage
