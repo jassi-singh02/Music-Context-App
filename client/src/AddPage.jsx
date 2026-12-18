@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import ShelfActions from './ShelfActions'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
@@ -154,7 +154,9 @@ function RecentlyAdded({ refreshKey }) {
 }
 
 function AddPage() {
-  const [query, setQuery] = useState('')
+  // ?q= prefills the search (the Search link on an unverified rec).
+  const [searchParams] = useSearchParams()
+  const [query, setQuery] = useState(() => (searchParams.get('q') ?? '').slice(0, 200))
   const [results, setResults] = useState(null) // { query, source, candidates }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')

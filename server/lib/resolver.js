@@ -246,4 +246,4 @@ async function enrichAlbum(db, albumId) {
   );
 }
 
-module.exports = { findConfident, rankCandidates, prepareAlbum, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };
+module.exports = { findConfident, rankCandidates, prepareAlbum, prepareFromName, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };

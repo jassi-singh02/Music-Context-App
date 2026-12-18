@@ -1,0 +1,414 @@
+// Recommendations: Generate → Resolve → Filter → Rank → Store → Show.
+// Claude and Last.fm only propose artist + title; the resolver decides whether
+// each album is real, and your shelf, feedback and plays decide what you see.
+const { stripEdition, toKey } = require('./normalize');
+const { prepareFromName, upsertAlbum, enrichInBackground } = require('./resolver');
+const { PLAYS_JOIN } = require('./shelf-store');
+
+const PROMPT_VERSION = 1;
+const CLAUDE_COUNT = 8;
+const LASTFM_ARTISTS = 4;
+const KEEP = 10;
+const SHOW = 5;
+const MAX_FULL_LISTENS = 10;
+const SNOOZE_DAYS = 30;
+const NEGATIVES = 20;
+
+const SYSTEM = `You recommend albums to one listener, starting from an album they are looking at.
+Rules:
+- Recommend real, released studio or live albums that exist under exactly the artist and title you give. No singles, EPs, playlists or invented titles.
+- At most one album by the seed album's own artist; prefer other artists.
+- Each reason is one or two sentences and concrete: a shared sound, producer, scene, lineage or influence that links it to the seed album. Never generic praise ("a classic", "influential") without saying exactly why.
+- Mix the obvious with the less known: some close neighbours, some deeper cuts.
+- The listener disliked the albums listed as "not my taste": avoid them and albums like them.
+- Plain text only: no markdown.`;
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    recs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          artist: { type: 'string' },
+          title: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        required: ['artist', 'title', 'reason'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['recs'],
+  additionalProperties: false,
+};
+
+const keyOf = (artist, title) => `${toKey(artist)}\t${toKey(stripEdition(title))}`;
+
+function cleanText(value, max) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+}
+
+// Defensive: whatever Claude returned, keep only well-formed, distinct recs.
+function cleanRecs(raw, limit = CLAUDE_COUNT) {
+  const seen = new Set();
+  const out = [];
+  for (const item of Array.isArray(raw?.recs) ? raw.recs : []) {
+    const artist = cleanText(item?.artist, 200);
+    const title = cleanText(item?.title, 200);
+    if (!artist || !title) continue;
+    const key = keyOf(artist, title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ artist, title, reason: cleanText(item?.reason, 600) || null, source: 'claude' });
+  }
+  return out.slice(0, limit);
+}
+
+// Unheard albums first: 1.0 never played, 0.8 sampled (plays but not one
+// full listen), 0.6 ÷ full listens for 1–10, null (filtered out) above 10.
+function rankWeight({ plays, fullListens }) {
+  if (!plays) return 1;
+  if (!fullListens) return 0.8;
+  if (fullListens > MAX_FULL_LISTENS) return null;
+  return 0.6 / fullListens;
+}
+
+// Highest weight first; ties keep their order (Claude's order, then Last.fm's).
+function rank(candidates) {
+  return candidates
+    .map((c, index) => ({ c, index }))
+    .sort((x, y) => y.c.weight - x.c.weight || x.index - y.index)
+    .map(({ c }) => c);
+}
+
+function buildPrompt(album, context, negatives) {
+  const lines = [
+    `Seed album: ${album.artist} - ${album.title}${album.year ? ` (${album.year})` : ''}`,
+  ];
+  if (context?.genres?.length) lines.push(`Genres: ${context.genres.join(', ')}`);
+  if (context?.scene) lines.push(`Scene: ${context.scene}`);
+  if (negatives.length) {
+    lines.push('', 'Not my taste (avoid these and albums like them):', ...negatives.map(n => `- ${n.artist} - ${n.title}`));
+  }
+  lines.push('', `Recommend ${CLAUDE_COUNT} albums.`);
+  return lines.join('\n');
+}
+
+async function mapLimit(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+function toRec(row) {
+  const verified = row.to_album_id !== null && row.album_verified;
+  return {
+    id: Number(row.id),
+    source: row.rec_source,
+    reason: row.reason,
+    feedback: row.feedback,
+    snoozeUntil: row.snooze_until,
+    verified: Boolean(verified),
+    album: {
+      id: row.to_album_id === null ? null : Number(row.to_album_id),
+      artist: row.album_artist ?? row.artist,
+      title: row.album_title ?? row.title,
+      year: row.album_year ?? null,
+      coverUrl: verified ? row.album_cover_url : null,
+    },
+    plays: row.plays ?? null,
+    fullListens: row.full_listens ?? null,
+  };
+}
+
+function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
+  const inFlight = new Map();
+
+  // Albums never to recommend: anything with a shelf entry (archived too) and
+  // anything already answered. Keys catch unverified recs and other editions.
+  async function exclusions(client = db) {
+    const { rows } = await client.query(`
+      SELECT a.id AS album_id, a.artist_key, a.title_key
+        FROM shelf_entries s JOIN albums a ON a.id = s.album_id
+      UNION ALL
+      SELECT r.to_album_id, r.artist_key, r.title_key
+        FROM recommendations r
+       WHERE r.feedback IN ('saved', 'heard', 'dismissed', 'not_my_taste')
+          OR (r.feedback = 'later' AND r.snooze_until > now())`);
+    const ids = new Set();
+    const keys = new Set();
+    for (const row of rows) {
+      if (row.album_id !== null) ids.add(Number(row.album_id));
+      keys.add(`${row.artist_key}\t${row.title_key}`);
+    }
+    return { ids, keys };
+  }
+
+  async function negatives() {
+    const { rows } = await db.query(
+      `SELECT DISTINCT ON (artist_key, title_key) artist, title, acted_at FROM recommendations
+        WHERE feedback = 'not_my_taste' ORDER BY artist_key, title_key, acted_at DESC`,
+    );
+    return rows.sort((a, b) => b.acted_at - a.acted_at).slice(0, NEGATIVES);
+  }
+
+  async function claudeCandidates(album) {
+    const [negs, ctx] = await Promise.all([
+      negatives(),
+      db.query('SELECT genres, scene FROM album_context WHERE album_id = $1', [album.id]).then(r => r.rows[0]),
+    ]);
+    const raw = await claude.askJson({
+      system: SYSTEM,
+      prompt: buildPrompt(album, ctx, negs),
+      schema: SCHEMA,
+      effort: 'medium',
+      usage: { kind: 'recs', albumId: album.id },
+    });
+    return cleanRecs(raw);
+  }
+
+  // Similar artists' most-played album that isn't excluded, trying up to 3 each.
+  async function lastfmCandidates(album, excluded) {
+    try {
+      const seedKey = toKey(album.artist);
+      const similar = (await lastfm.getSimilarArtists(album.artist, LASTFM_ARTISTS + 2))
+        .filter(name => toKey(name) !== seedKey)
+        .slice(0, LASTFM_ARTISTS);
+      const picks = await mapLimit(similar, 2, async artist => {
+        const albums = (await lastfm.getArtistTopAlbums(artist, 6)).sort((a, b) => b.playcount - a.playcount);
+        return albums.slice(0, 3).find(a => !excluded.keys.has(keyOf(a.artist, a.title))) ?? null;
+      });
+      return picks.filter(Boolean).map(a => ({
+        artist: a.artist, title: a.title, source: 'lastfm',
+        reason: `Last.fm lists ${a.artist} among the artists most similar to ${album.artist}.`,
+      }));
+    } catch (error) {
+      console.error('Recs (Last.fm):', error.message);
+      return [];
+    }
+  }
+
+  // Deezer match without enrichment: rec albums get MusicBrainz details only
+  // once saved or opened.
+  async function resolve(candidate) {
+    const data = await prepareFromName(candidate.artist, candidate.title);
+    if (!data.verified) return { ...candidate, albumId: null };
+    const albumId = Number(await db.transaction(client => upsertAlbum(client, data)));
+    return { ...candidate, artist: data.artist, title: data.title, albumId };
+  }
+
+  async function libraryPlays(artist, title) {
+    const { rows } = await db.query(
+      `SELECT sum(playcount)::int AS plays FROM lastfm_library WHERE artist_key = $1 AND title_key = $2`,
+      [toKey(artist), toKey(stripEdition(title))],
+    );
+    return rows[0].plays ?? 0;
+  }
+
+  async function run(albumId) {
+    const album = await shelf.getAlbum(albumId);
+    if (!album) return null;
+    const excluded = await exclusions();
+    const seedKey = keyOf(album.artist, album.title);
+
+    const [fromClaude, fromLastfm] = await Promise.all([claudeCandidates(album), lastfmCandidates(album, excluded)]);
+    const seen = new Set([seedKey]);
+    const proposed = [...fromClaude, ...fromLastfm].filter(c => {
+      const key = keyOf(c.artist, c.title);
+      if (seen.has(key) || excluded.keys.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    const resolved = await mapLimit(proposed, 3, c => resolve(c).catch(error => {
+      console.error('Recs (resolve):', error.message);
+      return { ...c, albumId: null };
+    }));
+
+    const ids = new Set([albumId]);
+    const kept = [];
+    for (const c of resolved) {
+      if (c.albumId !== null) {
+        if (ids.has(c.albumId) || excluded.ids.has(c.albumId)) continue;
+        ids.add(c.albumId);
+        const known = await shelf.getAlbum(c.albumId);
+        c.plays = known.plays;
+        c.fullListens = known.fullListens;
+      } else {
+        c.plays = await libraryPlays(c.artist, c.title);
+        c.fullListens = null;
+      }
+      c.weight = rankWeight(c);
+      if (c.weight !== null) kept.push(c);
+    }
+    const ranked = rank(kept).slice(0, KEEP);
+
+    await db.transaction(async client => {
+      await client.query(`DELETE FROM recommendations WHERE from_album_id = $1 AND feedback = 'pending'`, [albumId]);
+      for (const [position, c] of ranked.entries()) {
+        await client.query(
+          `INSERT INTO recommendations (from_album_id, to_album_id, artist, title, artist_key, title_key,
+                                        rec_source, reason, rank_weight, position)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [albumId, c.albumId, c.artist, c.title, toKey(c.artist), toKey(stripEdition(c.title)),
+            c.source, c.reason, c.weight, position],
+        );
+      }
+      await client.query(
+        `INSERT INTO rec_runs (album_id, candidates, kept) VALUES ($1, $2, $3)
+         ON CONFLICT (album_id) DO UPDATE SET generated_at = now(), candidates = EXCLUDED.candidates, kept = EXCLUDED.kept`,
+        [albumId, proposed.length, ranked.length],
+      );
+    });
+    return list(albumId);
+  }
+
+  const REC_SELECT = `
+    SELECT r.*, a.artist AS album_artist, a.title AS album_title, a.year AS album_year,
+           a.cover_url AS album_cover_url, a.verified AS album_verified,
+           pc.plays, pc.full_listens
+      FROM recommendations r
+      LEFT JOIN albums a ON a.id = r.to_album_id
+      ${PLAYS_JOIN}`;
+
+  // The pending recs to show, best first, re-checked against the shelf and
+  // feedback given since they were stored. null if never generated.
+  async function list(albumId) {
+    const run = (await db.query('SELECT generated_at FROM rec_runs WHERE album_id = $1', [albumId])).rows[0];
+    if (!run) return null;
+    const { rows } = await db.query(
+      `${REC_SELECT}
+       WHERE r.from_album_id = $1 AND r.feedback = 'pending'
+       ORDER BY r.position`,
+      [albumId],
+    );
+    const excluded = await exclusions();
+    const recs = rows
+      .filter(row => !(row.to_album_id !== null && excluded.ids.has(Number(row.to_album_id)))
+        && !excluded.keys.has(`${row.artist_key}\t${row.title_key}`)
+        && !(row.full_listens > MAX_FULL_LISTENS))
+      .slice(0, SHOW)
+      .map(toRec);
+    return { recs, generatedAt: run.generated_at };
+  }
+
+  function generate(albumId) {
+    if (!inFlight.has(albumId)) {
+      inFlight.set(albumId, run(albumId).finally(() => inFlight.delete(albumId)));
+    }
+    return inFlight.get(albumId);
+  }
+
+  async function getRec(client, id) {
+    const { rows } = await client.query(`${REC_SELECT} WHERE r.id = $1`, [id]);
+    return rows[0] ?? null;
+  }
+
+  // Save (to the Queue) or Already heard it (an undated log entry). Creates the
+  // album row for an unverified rec and the shelf entry if needed; returns what
+  // Undo needs to put things back.
+  async function addToShelf(client, row, { heard }) {
+    let albumId = row.to_album_id === null ? null : Number(row.to_album_id);
+    let matchCandidates = null;
+    if (albumId === null) {
+      const data = await prepareFromName(row.artist, row.title);
+      albumId = Number(await upsertAlbum(client, data));
+      matchCandidates = data.verified ? null : data.matchCandidates;
+    }
+    const prev = (await client.query(
+      'SELECT id, queued_at, archived_at, collection_position FROM shelf_entries WHERE album_id = $1', [albumId],
+    )).rows[0];
+    const sourceType = row.rec_source === 'claude' ? 'ai_rec' : 'lastfm';
+    const added = await shelf.saveAction(client, albumId, heard
+      ? { sourceType, log: { listenedOn: null } }
+      : { sourceType, queued: true });
+    if (added.created) {
+      const seed = row.from_album_id === null ? null
+        : (await client.query('SELECT title FROM albums WHERE id = $1', [row.from_album_id])).rows[0];
+      const detail = seed ? `rec from ${seed.title}` : 'weekly inbox';
+      await client.query('UPDATE shelf_entries SET source_detail = $2 WHERE id = $1', [added.id, detail.slice(0, 200)]);
+      if (matchCandidates?.length) await shelf.setMatchCandidates(client, added.id, matchCandidates);
+    }
+    return {
+      albumId,
+      undo: {
+        entryId: added.id,
+        created: added.created,
+        logId: added.logId,
+        prevQueuedAt: prev?.queued_at ?? null,
+        prevArchivedAt: prev?.archived_at ?? null,
+        prevCollectionPosition: prev?.collection_position ?? null,
+      },
+    };
+  }
+
+  async function undoShelf(client, undo) {
+    if (!undo?.entryId) return;
+    if (undo.created) {
+      await client.query('DELETE FROM shelf_entries WHERE id = $1', [undo.entryId]);
+      return;
+    }
+    if (undo.logId) await client.query('DELETE FROM log_entries WHERE id = $1', [undo.logId]);
+    await client.query(
+      `UPDATE shelf_entries SET queued_at = $2, archived_at = $3, collection_position = $4, updated_at = now() WHERE id = $1`,
+      [undo.entryId, undo.prevQueuedAt, undo.prevArchivedAt, undo.prevCollectionPosition],
+    );
+  }
+
+  const FEEDBACK = { save: 'saved', heard: 'heard', later: 'later', dismiss: 'dismissed', not_my_taste: 'not_my_taste' };
+
+  // action: save | heard | later | dismiss | not_my_taste | undo.
+  // Returns { rec, albumId? } or null if there is no such rec.
+  async function feedback(id, action) {
+    let savedAlbumId = null;
+    const result = await db.transaction(async client => {
+      const row = await getRec(client, id);
+      if (!row) return null;
+      if (action === 'undo') {
+        if (row.feedback === 'saved' || row.feedback === 'heard') await undoShelf(client, row.undo);
+        await client.query(
+          `UPDATE recommendations SET feedback = 'pending', snooze_until = NULL, undo = NULL, acted_at = NULL WHERE id = $1`,
+          [id],
+        );
+        return { rec: toRec(await getRec(client, id)) };
+      }
+      if (row.feedback !== 'pending' && !(row.feedback === 'later' && row.snooze_until <= new Date())) {
+        return { rec: toRec(row), unchanged: true };
+      }
+      let toAlbumId = row.to_album_id;
+      let undo = null;
+      if (action === 'save' || action === 'heard') {
+        const added = await addToShelf(client, row, { heard: action === 'heard' });
+        toAlbumId = added.albumId;
+        undo = added.undo;
+        savedAlbumId = added.albumId;
+      }
+      await client.query(
+        `UPDATE recommendations SET feedback = $2::rec_feedback, to_album_id = $3, undo = $4, acted_at = now(),
+           snooze_until = CASE WHEN $2::rec_feedback = 'later' THEN now() + make_interval(days => $5) END
+         WHERE id = $1`,
+        [id, FEEDBACK[action], toAlbumId, undo ? JSON.stringify(undo) : null, SNOOZE_DAYS],
+      );
+      return { rec: toRec(await getRec(client, id)), albumId: savedAlbumId };
+    });
+    // A saved album gets its MusicBrainz details and Last.fm track count now.
+    if (savedAlbumId !== null) {
+      enrichInBackground(db, savedAlbumId);
+      lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
+    }
+    return result;
+  }
+
+  return { list, generate, feedback, ACTIONS: [...Object.keys(FEEDBACK), 'undo'] };
+}
+
+module.exports = { createRecs, cleanRecs, rankWeight, rank, buildPrompt, PROMPT_VERSION };

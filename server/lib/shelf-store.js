@@ -289,8 +289,10 @@ function createShelfStore(db) {
       nextCollectionPosition: action.inCollection ? await nextCollectionPosition(client) : undefined,
     });
     await writeState(client, id, next);
-    if (action.log) await insertLog(client, id, action.log, { keepInQueue: action.keepInQueue || action.queued });
-    return { id, created };
+    const logEntry = action.log
+      ? await insertLog(client, id, action.log, { keepInQueue: action.keepInQueue || action.queued })
+      : null;
+    return { id, created, logId: logEntry?.id ?? null };
   }
 
   // Applies a validated patch. Returns { entry, autoArchived } or null.
@@ -628,4 +630,4 @@ function createShelfStore(db) {
   };
 }
 
-module.exports = { createShelfStore };
+module.exports = { createShelfStore, PLAYS_JOIN };

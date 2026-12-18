@@ -68,7 +68,31 @@ function createLastfmClient({ apiKey, username }) {
     }
   }
 
-  return { getTopAlbums, getLibraryPage, getTrackCount };
+  // Artists Last.fm calls similar, most similar first. [] when it doesn't know the artist.
+  async function getSimilarArtists(artist, limit = 6) {
+    try {
+      const data = await call({ method: 'artist.getsimilar', artist: String(artist).slice(0, 200), limit: String(limit), autocorrect: '1' });
+      return asArray(data.similarartists?.artist).map(a => a?.name).filter(name => typeof name === 'string' && name);
+    } catch (error) {
+      if (error.body?.error === 6) return [];
+      throw error;
+    }
+  }
+
+  // An artist's albums by global plays: [{ artist, title, playcount }].
+  async function getArtistTopAlbums(artist, limit = 5) {
+    try {
+      const data = await call({ method: 'artist.gettopalbums', artist: String(artist).slice(0, 200), limit: String(limit), autocorrect: '1' });
+      return asArray(data.topalbums?.album)
+        .map(a => ({ artist: a.artist?.name || artist, title: a.name, playcount: Number(a.playcount) || 0 }))
+        .filter(a => typeof a.title === 'string' && a.title && a.title !== '(null)');
+    } catch (error) {
+      if (error.body?.error === 6) return [];
+      throw error;
+    }
+  }
+
+  return { getTopAlbums, getLibraryPage, getTrackCount, getSimilarArtists, getArtistTopAlbums };
 }
 
 module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS, PERIOD_LABELS };

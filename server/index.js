@@ -16,6 +16,8 @@ const { createShelfStore } = require('./lib/shelf-store');
 const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
 const albumPageRouter = require('./routes/album-page');
+const recsRouter = require('./routes/recs');
+const { createRecs } = require('./lib/recs');
 const { createAlbumContext } = require('./lib/album-context');
 
 const config = loadConfig();
@@ -37,6 +39,7 @@ const shelf = db.configured ? createShelfStore(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 const albumContext = db.configured ? createAlbumContext({ db, claude }) : null;
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, lastfmSync }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 
 const app = express();
@@ -73,7 +76,8 @@ app.use('/api/search', requireDb, searchRouter({ shelf }));
 app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, lastfmSync }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, albumContext }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, albumContext, recs }));
+app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

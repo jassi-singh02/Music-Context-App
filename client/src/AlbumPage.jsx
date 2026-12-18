@@ -7,6 +7,7 @@ import Cover from './Cover'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import ContextCard from './ContextCard'
+import RecsPanel from './RecsPanel'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
@@ -100,6 +101,7 @@ function TimelineList({ items, onChange, onError }) {
 const TABS = [
   { id: 'album', label: 'Album' },
   { id: 'context', label: 'Context' },
+  { id: 'recs', label: 'Recommendations' },
 ]
 
 function Tracklist({ tracks }) {
@@ -344,6 +346,12 @@ function AlbumPage({ id }) {
             initial={context}
             onContext={next => setData(d => ({ ...d, context: next }))}
           />
+        </TabPanel>
+      )}
+
+      {tab === 'recs' && (
+        <TabPanel id="recs">
+          <RecsPanel key={album.id} album={album} />
         </TabPanel>
       )}
     </article>
