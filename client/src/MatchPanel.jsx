@@ -57,7 +57,7 @@ function MatchPanel({ entry, onMatched }) {
     apiFetch(`/shelf/${entry.id}/match`, { method: 'POST', body: { pick: { source: c.source, id: c.id } } })
       .then(onMatched)
       .catch(err => {
-        if (err.status === 409 && err.data?.entryId) setConflictId(err.data.entryId)
+        if (err.status === 409 && err.data?.albumId) setConflictId(err.data.albumId)
         else setError(err.message)
       })
       .finally(() => setBusyId(null))

@@ -1143,8 +1143,8 @@ select.text-input {
   color: var(--muted);
 }
 
-.album-page-facts .badge:first-child {
-  margin-left: 0;
+.album-page-facts .badge {
+  margin-left: 0.5rem;
 }
 
 .album-page-rating {
@@ -1879,4 +1879,149 @@ select.text-input {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.75rem;
+}
+
+/* ------------------------------------------------------------------
+   Album page tabs (slice 2a)
+   ------------------------------------------------------------------ */
+
+.album-page > .shelf-note {
+  margin-top: 0.5rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  min-height: var(--tap);
+  padding: 0 1.1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--mahogany);
+  color: var(--ink);
+}
+
+.tab:focus-visible,
+.tab-panel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.tab-panel {
+  padding-top: 0.5rem;
+}
+
+.tab-panel .status {
+  text-align: left;
+}
+
+/* The first section in a panel sits under the tab rule, not its own. */
+.tab-panel > .album-section:first-child {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 600px) {
+  .tab {
+    flex: 1;
+    padding: 0 0.5rem;
+  }
+}
+
+/* Genre chips: header and context card. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chips--header {
+  margin-top: 0.25rem;
+}
+
+.chip {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.context-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+  max-width: var(--measure);
+}
+
+.context-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem 2rem;
+}
+
+.context-facts dt {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.context-facts dd {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+}
+
+.context-why {
+  padding-left: 1rem;
+  border-left: 2px solid var(--mahogany);
+}
+
+.key-tracks {
+  margin: 0.5rem 0 0;
+  padding-left: 1.4rem;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  line-height: 1.8;
+}
+
+.context-meta {
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.context-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
 }

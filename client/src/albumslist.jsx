@@ -163,7 +163,7 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                 )}
                 <div className="album-info">
                   <h3 className="album-name">
-                    {shelf[albumKey] ? <Link to={`/album/${shelf[albumKey].id}`}>{album.name}</Link> : album.name}
+                    {shelf[albumKey] ? <Link to={`/album/${shelf[albumKey].albumId}`}>{album.name}</Link> : album.name}
                   </h3>
                   <p className="album-artist">{album.artist.name}</p>
                   <p className="album-playcount">{Number(album.playcount).toLocaleString()} plays</p>

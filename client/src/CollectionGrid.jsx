@@ -24,7 +24,7 @@ function Tile({ entry, rank, sortable }) {
 
   return (
     <li ref={setNodeRef} style={style} className={`fav-tile${isDragging ? ' fav-tile--dragging' : ''}`}>
-      <Link to={`/album/${entry.id}`} className="fav-link">
+      <Link to={`/album/${entry.album.id}`} className="fav-link">
         <Cover src={entry.album.coverUrl} size="tile" />
         {rank !== null && <span className="fav-rank">{rank}</span>}
         <span className="fav-title">{entry.album.title}</span>

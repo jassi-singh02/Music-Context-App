@@ -22,7 +22,7 @@ function ArchivedRow({ entry, onGone }) {
       <div className="result-row">
         <Cover src={entry.album.coverUrl} />
         <div className="result-info">
-          <p className="result-title"><Link to={`/album/${entry.id}`}>{entry.album.title}</Link></p>
+          <p className="result-title"><Link to={`/album/${entry.album.id}`}>{entry.album.title}</Link></p>
           <p className="result-artist">{entry.album.artist}</p>
           <p className="result-meta">Archived {formatTimestamp(entry.archivedAt)}</p>
         </div>

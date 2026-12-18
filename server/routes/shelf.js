@@ -53,12 +53,15 @@ function shelfRouter({ db, shelf, lastfmSync = null }) {
   // An album already on the shelf gets the action applied to its entry.
   router.post('/', handle(async (req, res) => {
     const action = parseNewEntry(req.body);
-    const albumData = await prepareAlbum(req.body?.pick);
+    // { source: 'album', id }: an album the app already has (its own page, a rec).
+    const pick = req.body?.pick;
+    const existingAlbumId = pick?.source === 'album' ? parseId(pick.id) : null;
+    if (existingAlbumId && !(await shelf.getAlbum(existingAlbumId))) return res.status(404).json({ error: 'No such album' });
+    const albumData = existingAlbumId ? {} : await prepareAlbum(pick);
     const result = await db.transaction(async client => {
-      const albumId = await upsertAlbum(client, albumData);
+      const albumId = existingAlbumId ?? await upsertAlbum(client, albumData);
       const added = await shelf.saveAction(client, albumId, action);
       // Saved from History: remember the Last.fm spelling so its plays count.
-      const pick = req.body.pick;
       if (pick.source === 'lastfm' && pick.artist && pick.title) {
         await shelf.rememberLastfmName(client, albumId, pick.artist, pick.title);
       }
@@ -170,7 +173,7 @@ function shelfRouter({ db, shelf, lastfmSync = null }) {
     });
     if (!result.outcome) return res.status(404).json({ error: 'Not on the shelf' });
     if (result.outcome.conflictEntryId) {
-      return res.status(409).json({ error: 'That album is already on your shelf.', entryId: result.outcome.conflictEntryId });
+      return res.status(409).json({ error: 'That album is already on your shelf.', entryId: result.outcome.conflictEntryId, albumId: result.albumId });
     }
     enrichInBackground(db, result.albumId);
     if (lastfmSync) await lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
