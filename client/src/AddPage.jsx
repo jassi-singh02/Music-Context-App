@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import ShelfActions from './ShelfActions'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
@@ -26,7 +26,7 @@ function CandidateRow({ candidate, onSaved }) {
         <Cover src={candidate.coverUrl} />
         <div className="result-info">
           <p className="result-title">
-            {entry ? <Link to={`/album/${entry.id}`}>{candidate.title}</Link> : candidate.title}
+            {entry ? <Link to={`/album/${entry.album?.id ?? entry.albumId}`}>{candidate.title}</Link> : candidate.title}
           </p>
           <p className="result-artist">{candidate.artist}</p>
           <p className="result-meta">
@@ -77,7 +77,7 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
     return (
       <div className="add-anyway">
         <p className="status">
-          Queued <Link to={`/album/${entry.id}`}>{entry.album.title}</Link> as unverified.
+          Queued <Link to={`/album/${entry.album.id}`}>{entry.album.title}</Link> as unverified.
         </p>
         <SourcePicker entry={entry} onSaved={setEntry} onSkip={() => {}} skipLabel="Skip" />
       </div>
@@ -130,7 +130,7 @@ function RecentlyAdded({ refreshKey }) {
       <ul className="recent-list">
         {entries.map(e => (
           <li key={e.id}>
-            <Link className="recent-item" to={`/album/${e.id}`}>
+            <Link className="recent-item" to={`/album/${e.album.id}`}>
               <Cover src={e.album.coverUrl} />
               <span className="recent-text">
                 <span className="result-title">{e.album.title}</span>
@@ -154,7 +154,9 @@ function RecentlyAdded({ refreshKey }) {
 }
 
 function AddPage() {
-  const [query, setQuery] = useState('')
+  // ?q= prefills the search (the Search link on an unverified rec).
+  const [searchParams] = useSearchParams()
+  const [query, setQuery] = useState(() => (searchParams.get('q') ?? '').slice(0, 200))
   const [results, setResults] = useState(null) // { query, source, candidates }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')

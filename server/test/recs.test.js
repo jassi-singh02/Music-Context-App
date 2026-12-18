@@ -1,0 +1,40 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { cleanRecs, rankWeight, rank, buildPrompt } = require('../lib/recs');
+
+test('unheard albums rank first; more than 10 full listens is filtered out', () => {
+  assert.equal(rankWeight({ plays: null, fullListens: null }), 1);
+  assert.equal(rankWeight({ plays: 0, fullListens: 0 }), 1);
+  assert.equal(rankWeight({ plays: 7, fullListens: 0 }), 0.8);
+  assert.equal(rankWeight({ plays: 7, fullListens: null }), 0.8);
+  assert.ok(Math.abs(rankWeight({ plays: 30, fullListens: 3 }) - 0.2) < 1e-9);
+  assert.equal(rankWeight({ plays: 300, fullListens: 11 }), null);
+});
+
+test('ties keep source order', () => {
+  const ranked = rank([
+    { id: 'claude-1', weight: 0.8 }, { id: 'claude-2', weight: 1 }, { id: 'lastfm-1', weight: 1 }, { id: 'claude-3', weight: 0.3 },
+  ]);
+  assert.deepEqual(ranked.map(c => c.id), ['claude-2', 'lastfm-1', 'claude-1', 'claude-3']);
+});
+
+test('model output is cleaned defensively', () => {
+  const recs = cleanRecs({
+    recs: [
+      { artist: ' MF DOOM ', title: 'MM..FOOD', reason: 'Same rapper.' },
+      { artist: 'MF DOOM', title: 'MM..Food (Remastered)', reason: 'dupe edition' },
+      { artist: '', title: 'No artist' },
+      { artist: 'Madlib', title: 42 },
+      'junk',
+    ],
+  });
+  assert.deepEqual(recs, [{ artist: 'MF DOOM', title: 'MM..FOOD', reason: 'Same rapper.', source: 'claude' }]);
+  assert.deepEqual(cleanRecs(null), []);
+  assert.deepEqual(cleanRecs({ recs: 'nope' }), []);
+});
+
+test('prompt lists not-my-taste albums as negatives', () => {
+  const prompt = buildPrompt({ artist: 'Madvillain', title: 'Madvillainy', year: 2004 }, { genres: ['hip-hop'] }, [{ artist: 'X', title: 'Y' }]);
+  assert.match(prompt, /Seed album: Madvillain - Madvillainy \(2004\)/);
+  assert.match(prompt, /- X - Y/);
+});

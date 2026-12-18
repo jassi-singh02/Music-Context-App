@@ -11,13 +11,9 @@ const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
 // Plays: the sum over every Last.fm library row whose normalized name matches
 // the album or one of its aliases; NULL until the first sync finishes. Track
 // count for ≈full listens: Last.fm's for the most-played variant, else Deezer's.
-const ENTRY_SELECT = `
-  SELECT s.*, a.artist, a.title, a.year, a.cover_url, a.country, a.verified, a.deezer_id,
-         a.musicbrainz_id, a.performers, a.tracklist,
-         r.rating AS current_rating, st.log_count, st.last_listened_on,
-         pc.plays, pc.track_count AS plays_track_count, pc.full_listens
-  FROM shelf_entries s
-  JOIN albums a ON a.id = s.album_id
+// PLAYS_JOIN needs an albums row aliased "a"; it adds pc.plays,
+// pc.track_count and pc.full_listens.
+const PLAYS_JOIN = `
   CROSS JOIN (SELECT finished_at FROM lastfm_sync WHERE id = 1) ls
   LEFT JOIN LATERAL (
     SELECT sum(lib.playcount)::int AS plays,
@@ -34,7 +30,16 @@ const ENTRY_SELECT = `
       COALESCE(NULLIF(lp.track_count, 0),
                CASE WHEN jsonb_typeof(a.tracklist) = 'array' THEN NULLIF(jsonb_array_length(a.tracklist), 0) END) AS track_count
     ) p
-  ) pc ON true
+  ) pc ON true`;
+
+const ENTRY_SELECT = `
+  SELECT s.*, a.artist, a.title, a.year, a.cover_url, a.country, a.verified, a.deezer_id,
+         a.musicbrainz_id, a.performers, a.tracklist,
+         r.rating AS current_rating, st.log_count, st.last_listened_on,
+         pc.plays, pc.track_count AS plays_track_count, pc.full_listens
+  FROM shelf_entries s
+  JOIN albums a ON a.id = s.album_id
+  ${PLAYS_JOIN}
   LEFT JOIN LATERAL (
     SELECT rating FROM log_entries l
     WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL
@@ -76,20 +81,39 @@ function toEntry(row, { withTracklist = false } = {}) {
     addedAt: row.added_at,
     archivedAt: row.archived_at,
     currentRating: row.current_rating === null || row.current_rating === undefined ? null : Number(row.current_rating),
-    album: {
-      id: Number(row.album_id),
-      artist: row.artist,
-      title: row.title,
-      year: row.year,
-      coverUrl: row.cover_url,
-      country: row.country,
-      verified: row.verified,
-      deezerId: row.deezer_id,
-      musicbrainzId: row.musicbrainz_id,
-      performers: row.performers,
-      spotifyUrl: spotifySearchUrl(row.artist, row.title),
-      ...(withTracklist ? { tracklist: row.tracklist || [] } : {}),
-    },
+    album: toAlbum(row, row.album_id, { withTracklist }),
+  };
+}
+
+function toAlbum(row, id, { withTracklist = false } = {}) {
+  return {
+    id: Number(id),
+    artist: row.artist,
+    title: row.title,
+    year: row.year,
+    coverUrl: row.cover_url,
+    country: row.country,
+    verified: row.verified,
+    deezerId: row.deezer_id,
+    musicbrainzId: row.musicbrainz_id,
+    performers: row.performers,
+    spotifyUrl: spotifySearchUrl(row.artist, row.title),
+    ...(withTracklist ? { tracklist: row.tracklist || [] } : {}),
+  };
+}
+
+// Any album, on the shelf or not, with its Last.fm plays.
+const ALBUM_SELECT = `
+  SELECT a.*, pc.plays, pc.track_count AS plays_track_count, pc.full_listens
+  FROM albums a
+  ${PLAYS_JOIN}`;
+
+function toAlbumWithPlays(row) {
+  return {
+    ...toAlbum(row, row.id, { withTracklist: true }),
+    plays: row.plays ?? null,
+    fullListens: row.full_listens ?? null,
+    playsTrackCount: row.plays_track_count ?? null,
   };
 }
 
@@ -119,6 +143,7 @@ function toLogEntry(row) {
 function toState(row) {
   return {
     id: Number(row.id),
+    albumId: Number(row.album_id),
     queued: row.queued_at !== null,
     inCollection: row.collection_position !== null,
     archived: row.archived_at !== null,
@@ -165,6 +190,16 @@ function createShelfStore(db) {
   async function getEntry(id, client = db) {
     const { rows } = await client.query(`${ENTRY_SELECT} WHERE s.id = $1`, [id]);
     return rows[0] ? toEntry(rows[0], { withTracklist: true }) : null;
+  }
+
+  async function getEntryByAlbum(albumId, client = db) {
+    const { rows } = await client.query(`${ENTRY_SELECT} WHERE s.album_id = $1`, [albumId]);
+    return rows[0] ? toEntry(rows[0], { withTracklist: true }) : null;
+  }
+
+  async function getAlbum(albumId, client = db) {
+    const { rows } = await client.query(`${ALBUM_SELECT} WHERE a.id = $1`, [albumId]);
+    return rows[0] ? toAlbumWithPlays(rows[0]) : null;
   }
 
   async function isListened(client, id) {
@@ -254,8 +289,10 @@ function createShelfStore(db) {
       nextCollectionPosition: action.inCollection ? await nextCollectionPosition(client) : undefined,
     });
     await writeState(client, id, next);
-    if (action.log) await insertLog(client, id, action.log, { keepInQueue: action.keepInQueue || action.queued });
-    return { id, created };
+    const logEntry = action.log
+      ? await insertLog(client, id, action.log, { keepInQueue: action.keepInQueue || action.queued })
+      : null;
+    return { id, created, logId: logEntry?.id ?? null };
   }
 
   // Applies a validated patch. Returns { entry, autoArchived } or null.
@@ -296,7 +333,7 @@ function createShelfStore(db) {
     const mbids = candidates.filter(c => c.source === 'musicbrainz').map(c => c.id);
     if (deezerIds.length === 0 && mbids.length === 0) return {};
     const { rows } = await db.query(
-      `SELECT a.deezer_id, a.musicbrainz_id, s.id, s.queued_at, s.collection_position, s.archived_at
+      `SELECT a.deezer_id, a.musicbrainz_id, s.id, s.album_id, s.queued_at, s.collection_position, s.archived_at
        FROM albums a JOIN shelf_entries s ON s.album_id = a.id
        WHERE a.deezer_id = ANY($1::bigint[]) OR a.musicbrainz_id = ANY($2::uuid[])`,
       [deezerIds, mbids],
@@ -389,7 +426,7 @@ function createShelfStore(db) {
     const where = 's.archived_at IS NULL AND l.listened_on IS NOT NULL';
     const [rows, count] = await Promise.all([
       db.query(
-        `SELECT l.*, s.id AS entry_id, s.collection_position, a.artist, a.title, a.year, a.cover_url
+        `SELECT l.*, s.id AS entry_id, s.album_id, s.collection_position, a.artist, a.title, a.year, a.cover_url
          FROM log_entries l
          JOIN shelf_entries s ON s.id = l.shelf_entry_id
          JOIN albums a ON a.id = s.album_id
@@ -404,6 +441,7 @@ function createShelfStore(db) {
       entries: rows.rows.map(row => ({
         ...toLogEntry(row),
         entryId: Number(row.entry_id),
+        albumId: Number(row.album_id),
         inCollection: row.collection_position !== null,
         album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
       })),
@@ -435,7 +473,7 @@ function createShelfStore(db) {
   async function lookupByName(albums) {
     const keys = albums.map(a => `${toKey(a.artist)}::${toKey(stripEdition(a.title))}`);
     const { rows } = await db.query(
-      `SELECT a.artist_key || '::' || a.title_key AS key, s.id, s.queued_at, s.collection_position, s.archived_at
+      `SELECT a.artist_key || '::' || a.title_key AS key, s.id, s.album_id, s.queued_at, s.collection_position, s.archived_at
        FROM albums a JOIN shelf_entries s ON s.album_id = a.id
        WHERE a.artist_key || '::' || a.title_key = ANY($1::text[])`,
       [keys],
@@ -587,9 +625,9 @@ function createShelfStore(db) {
   return {
     VIEWS, listView, archivedEntries, deleteArchived, diary, reorderCollection, lookupByName, setMatchCandidates, rematch,
     rememberLastfmName, playsDetail, playsCandidates, linkPlays, unlinkPlays,
-    getEntry, saveAction, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
+    getEntry, getEntryByAlbum, getAlbum, saveAction, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,
   };
 }
 
-module.exports = { createShelfStore };
+module.exports = { createShelfStore, PLAYS_JOIN };

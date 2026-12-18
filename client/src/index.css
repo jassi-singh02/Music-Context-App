@@ -1143,8 +1143,8 @@ select.text-input {
   color: var(--muted);
 }
 
-.album-page-facts .badge:first-child {
-  margin-left: 0;
+.album-page-facts .badge {
+  margin-left: 0.5rem;
 }
 
 .album-page-rating {
@@ -1879,4 +1879,306 @@ select.text-input {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 0.75rem;
+}
+
+/* ------------------------------------------------------------------
+   Album page tabs (slice 2a)
+   ------------------------------------------------------------------ */
+
+.album-page > .shelf-note {
+  margin-top: 0.5rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  min-height: var(--tap);
+  padding: 0 1.1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--mahogany);
+  color: var(--ink);
+}
+
+.tab:focus-visible,
+.tab-panel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.tab-panel {
+  padding-top: 0.5rem;
+}
+
+.tab-panel .status {
+  text-align: left;
+}
+
+/* The first section in a panel sits under the tab rule, not its own. */
+.tab-panel > .album-section:first-child {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 600px) {
+  .tab {
+    flex: 1;
+    padding: 0 0.5rem;
+  }
+}
+
+/* Genre chips: header and context card. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chips--header {
+  margin-top: 0.25rem;
+}
+
+.chip {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+.context-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+  max-width: var(--measure);
+}
+
+.context-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem 2rem;
+}
+
+.context-facts dt {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.context-facts dd {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+}
+
+.context-why {
+  padding-left: 1rem;
+  border-left: 2px solid var(--mahogany);
+}
+
+.key-tracks {
+  margin: 0.5rem 0 0;
+  padding-left: 1.4rem;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  line-height: 1.8;
+}
+
+.context-meta {
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.context-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+/* ------------------------------------------------------------------
+   Recommendations tab (slice 2b)
+   ------------------------------------------------------------------ */
+
+.recs {
+  margin-top: 1rem;
+}
+
+.rec-list {
+  padding: 0;
+  list-style: none;
+}
+
+.rec {
+  display: grid;
+  grid-template-columns: var(--cover-size) 1fr auto;
+  gap: var(--row-gap);
+  align-items: start;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rec-info {
+  min-width: 0;
+}
+
+.rec-reason {
+  margin-top: 0.5rem;
+  max-width: var(--measure);
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.rec--unverified .result-title,
+.rec--unverified .result-artist,
+.rec--unverified .rec-reason {
+  color: var(--muted);
+}
+
+.rec-search {
+  margin-top: 0.4rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.rec-search a {
+  color: var(--gold);
+}
+
+.icon-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled),
+.icon-button:focus-visible {
+  border-color: var(--gold);
+  color: var(--ink);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Hover label: faster and more legible than the native title tooltip. */
+.icon-button::after {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--bg);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease);
+}
+
+.icon-button:hover::after,
+.icon-button:focus-visible::after {
+  opacity: 1;
+}
+
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  z-index: 10;
+  transform: translateX(-50%);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+/* Phone: buttons go under the text, at full tap size. */
+@media (max-width: 600px) {
+  .rec {
+    grid-template-columns: var(--cover-size) 1fr;
+  }
+
+  .icon-actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  .icon-button {
+    width: var(--tap);
+    height: var(--tap);
+  }
+
+  .toast-region {
+    left: 1rem;
+    right: 1rem;
+    transform: none;
+  }
+
+  .toast {
+    justify-content: space-between;
+  }
 }

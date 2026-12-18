@@ -23,7 +23,7 @@ function ShelfActions({ entry, pick, sourceType, defaultAction = null, label, on
     return (
       <div className="shelf-actions">
         <p className="shelf-note">
-          Archived. <Link to={`/album/${entry.id}`}>Restore it from the album page</Link>.
+          Archived. <Link to={`/album/${entry.album?.id ?? entry.albumId}`}>Restore it from the album page</Link>.
         </p>
       </div>
     )
@@ -70,7 +70,7 @@ function ShelfActions({ entry, pick, sourceType, defaultAction = null, label, on
       {error && <p className="status status--error" role="alert">{error}</p>}
       {unverified && entry && (
         <p className="shelf-note" role="status">
-          Saved, but no confident match was found. <Link to={`/album/${entry.id}`}>Check the match</Link>
+          Saved, but no confident match was found. <Link to={`/album/${entry.album?.id ?? entry.albumId}`}>Check the match</Link>
         </p>
       )}
       {logOpen && (

@@ -40,7 +40,7 @@ function EntryRow({ entry, view, onChanged }) {
       <div className="result-row">
         <Cover src={album.coverUrl} />
         <div className="result-info">
-          <p className="result-title"><Link to={`/album/${shown.id}`}>{album.title}</Link></p>
+          <p className="result-title"><Link to={`/album/${album.id}`}>{album.title}</Link></p>
           <p className="result-artist">{album.artist}</p>
           <p className="result-meta">
             <EntryMeta entry={shown} view={view} />

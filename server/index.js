@@ -15,15 +15,31 @@ const { shelfRouter, logRouter } = require('./routes/shelf');
 const { createShelfStore } = require('./lib/shelf-store');
 const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
+const albumPageRouter = require('./routes/album-page');
+const recsRouter = require('./routes/recs');
+const { createRecs } = require('./lib/recs');
+const { createAlbumContext } = require('./lib/album-context');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
-const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: config.claudeModel });
 const db = createDb(config.databaseUrl);
+// Every Claude call is logged to claude_usage (when there's a database) for cost checks.
+async function recordUsage({ kind, albumId = null, model, usage }) {
+  if (!db.configured) return;
+  await db.query(
+    `INSERT INTO claude_usage (kind, album_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [kind, albumId, model, usage.input_tokens || 0, usage.output_tokens || 0,
+      usage.cache_read_input_tokens || 0, usage.cache_creation_input_tokens || 0],
+  );
+}
+const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: config.claudeModel, onUsage: recordUsage });
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 const shelf = db.configured ? createShelfStore(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
+const albumContext = db.configured ? createAlbumContext({ db, claude }) : null;
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, lastfmSync }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 
 const app = express();
@@ -59,6 +75,9 @@ function requireDb(req, res, next) {
 app.use('/api/search', requireDb, searchRouter({ shelf }));
 app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, lastfmSync }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
+// Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, albumContext, recs }));
+app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

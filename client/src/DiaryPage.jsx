@@ -64,7 +64,7 @@ function DiaryPage() {
                 <Cover src={e.album.coverUrl} />
                 <div className="diary-text">
                   <p className="result-title">
-                    <Link to={`/album/${e.entryId}`}>{e.album.title}</Link>
+                    <Link to={`/album/${e.albumId}`}>{e.album.title}</Link>
                     {e.inCollection && <span className="diary-star" aria-label="In your collection"> ★</span>}
                   </p>
                   <p className="result-artist">
