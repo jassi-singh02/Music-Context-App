@@ -28,3 +28,8 @@ test('toKey normalizes case, accents and punctuation but keeps non-Latin letters
 test('spotifySearchUrl encodes artist and title', () => {
   assert.equal(spotifySearchUrl('Mdou Moctar', 'Afrique Victime'), 'https://open.spotify.com/search/Mdou%20Moctar%20Afrique%20Victime');
 });
+
+test('a bare "(Complete)" is an edition, a longer title with "Complete" is not', () => {
+  assert.equal(stripEdition('Operation: Doomsday (Complete)'), 'Operation: Doomsday');
+  assert.equal(stripEdition('Amadeus (The Complete Soundtrack Recording)'), 'Amadeus (The Complete Soundtrack Recording)');
+});
