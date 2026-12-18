@@ -270,7 +270,9 @@ Slices: **2a** tabbed album page by album id, stored context card, `claude_usage
 | Sonnet 5.5 | $0.01–0.03 | ~$0.06 | **~$0.07–0.09** |
 | Haiku 5.5 | $0.01–0.03 | ~$0.003 | **~$0.015–0.035** |
 
-At 20 checks a month that is under $2 on Sonnet. The search fee, not tokens, dominates on Haiku. To be measured against real usage once built.
+At 20 checks a month that is under $2 on Sonnet. The search fee, not tokens, dominates on Haiku.
+
+**Measured (Dec 18, slice 2d):** 3 searches, ~23K input tokens mostly served from cache, ~1K output, ~13 s: about **$0.045** a check. Every review must link to a URL that came back from a search; others are dropped. `claude_usage.web_searches` counts searches for cost checks.
 
 **Done when:** tabs work; the album page loads in under a second on a second visit; Claude is never called twice for one album's context; every rec is verified or marked; the weekly inbox and badge work; recs exclude shelf albums and albums with more than 10 full listens; unheard albums rank first.
 

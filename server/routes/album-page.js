@@ -6,7 +6,20 @@ const ID = /^\d{1,12}$/;
 
 // The album page, by album id: any album the app knows, on your shelf or not.
 // Context is generated lazily (when its tab opens) and stored for good.
-function albumPageRouter({ db, shelf, albumContext, recs }) {
+// What a failed Claude call says, by endpoint.
+const CLAUDE_ERRORS = {
+  context: 'Couldn’t write context right now. Try again in a moment.',
+  recs: 'Couldn’t get recommendations right now. Try again in a moment.',
+  reviews: 'Couldn’t check reviews right now. Try again in a moment.',
+};
+
+function claudeErrorFor(path) {
+  if (path.endsWith('/review-check')) return CLAUDE_ERRORS.reviews;
+  if (path.endsWith('/context') || path.endsWith('/context/generate')) return CLAUDE_ERRORS.context;
+  return CLAUDE_ERRORS.recs;
+}
+
+function albumPageRouter({ db, shelf, albumContext, recs, reviewCheck }) {
   const router = express.Router();
 
   function handle(fn) {
@@ -17,9 +30,7 @@ function albumPageRouter({ db, shelf, albumContext, recs }) {
       } catch (error) {
         if (error instanceof ModelOutputError || error?.status >= 400) {
           console.error('Album page (Claude):', error.message);
-          return res.status(502).json({ error: req.path.endsWith('/context') || req.path.endsWith('/context/generate')
-            ? 'Couldn’t write context right now. Try again in a moment.'
-            : 'Couldn’t get recommendations right now. Try again in a moment.' });
+          return res.status(502).json({ error: claudeErrorFor(req.path) });
         }
         console.error('Album page:', error);
         res.status(500).json({ error: 'Something went wrong' });
@@ -27,7 +38,7 @@ function albumPageRouter({ db, shelf, albumContext, recs }) {
     };
   }
 
-  // { album, entry (null if not on the shelf), log, context (stored or null) }
+  // { album, entry (null if not on the shelf), log, context and reviewCheck (stored or null) }
   router.get('/:id', handle(async (id, req, res) => {
     const album = await shelf.getAlbum(id);
     if (!album) return res.status(404).json({ error: 'No such album' });
@@ -38,6 +49,7 @@ function albumPageRouter({ db, shelf, albumContext, recs }) {
       entry,
       log: entry ? await shelf.listLog(entry.id) : [],
       context: await albumContext.get(id),
+      reviewCheck: await reviewCheck.get(id),
     });
   }));
 
@@ -72,6 +84,13 @@ function albumPageRouter({ db, shelf, albumContext, recs }) {
     const result = await recs.generate(id);
     if (!result) return res.status(404).json({ error: 'No such album' });
     res.json(result);
+  }));
+
+  // "Check reviews" (and Re-check): a web search, only ever on this button.
+  router.post('/:id/review-check', handle(async (id, req, res) => {
+    const result = await reviewCheck.check(id);
+    if (!result) return res.status(404).json({ error: 'No such album' });
+    res.json({ reviewCheck: result });
   }));
 
   return router;

@@ -2026,6 +2026,65 @@ select.text-input {
   margin-top: 1.5rem;
 }
 
+/* Check reviews (slice 2d) */
+.review-check {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  max-width: var(--measure);
+}
+
+.review-check .context-empty,
+.review-check .timeline-group {
+  margin: 0;
+}
+
+.badge--verdict {
+  border-color: var(--gold);
+  color: var(--gold);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.review-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.review-list a {
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.review-score {
+  margin-left: 0.6rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.review-site {
+  margin-left: 0.6rem;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.review-takeaway {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
 /* ------------------------------------------------------------------
    Recommendations tab (slice 2b)
    ------------------------------------------------------------------ */
