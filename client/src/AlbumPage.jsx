@@ -8,6 +8,7 @@ import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import ContextCard from './ContextCard'
 import RecsPanel from './RecsPanel'
+import ReviewCheck from './ReviewCheck'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
@@ -149,7 +150,7 @@ function AlbumPage({ id }) {
   if (error) return <p className="status status--error" role="alert">{error}</p>
   if (!data) return <p className="status" aria-live="polite">Loading…</p>
 
-  const { album, entry, log, context } = data
+  const { album, entry, log, context, reviewCheck } = data
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
 
@@ -345,6 +346,12 @@ function AlbumPage({ id }) {
             album={album}
             initial={context}
             onContext={next => setData(d => ({ ...d, context: next }))}
+          />
+          <ReviewCheck
+            key={`reviews-${album.id}`}
+            album={album}
+            initial={reviewCheck}
+            onCheck={next => setData(d => ({ ...d, reviewCheck: next }))}
           />
         </TabPanel>
       )}
