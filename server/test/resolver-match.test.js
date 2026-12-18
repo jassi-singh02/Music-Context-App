@@ -65,3 +65,15 @@ test('pickReleaseGroup needs a high score and the same title', () => {
   assert.equal(pickReleaseGroup([rg('Album', 'Another Green World', 80)], 'Another Green World'), null);
   assert.equal(pickReleaseGroup([rg('Album', 'Another World')], 'Another Green World'), null);
 });
+
+test('findConfident tolerates hyphens, a leading "The" and "(Complete)" editions', () => {
+  const results = [
+    { id: 'a', artist: 'The Mars Volta', title: 'Deloused in the Comatorium' },
+    { id: 'b', artist: 'MF DOOM', title: 'Operation: Doomsday (Complete)' },
+    { id: 'c', artist: 'The Freestyle Fellowship', title: 'To Whom It May Concern' },
+  ];
+  assert.equal(findConfident(results, 'The Mars Volta', 'De-Loused in the Comatorium')?.id, 'a');
+  assert.equal(findConfident(results, 'MF DOOM', 'Operation: Doomsday')?.id, 'b');
+  assert.equal(findConfident(results, 'Freestyle Fellowship', 'To Whom It May Concern...')?.id, 'c');
+  assert.equal(findConfident(results, 'Mars Volta', 'Frances the Mute'), null);
+});

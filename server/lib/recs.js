@@ -5,7 +5,7 @@ const { stripEdition, toKey } = require('./normalize');
 const { prepareFromName, upsertAlbum, enrichInBackground } = require('./resolver');
 const { PLAYS_JOIN } = require('./shelf-store');
 
-const PROMPT_VERSION = 1;
+const PROMPT_VERSION = 2;
 const CLAUDE_COUNT = 8;
 const LASTFM_ARTISTS = 4;
 const KEEP = 10;
@@ -21,6 +21,7 @@ Rules:
 - Each reason is one or two sentences and concrete: a shared sound, producer, scene, lineage or influence that links it to the seed album. Never generic praise ("a classic", "influential") without saying exactly why.
 - Mix the obvious with the less known: some close neighbours, some deeper cuts.
 - The listener disliked the albums listed as "not my taste": avoid them and albums like them.
+- Every entry is a final pick. If you reconsider one, leave it out: never write placeholders or notes to skip an entry.
 - Plain text only: no markdown.`;
 
 const SCHEMA = {
@@ -44,6 +45,8 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+const JUNK = /\bplaceholder\b|\bskip this\b|\bsee next\b|\bignore this\b|^(tbd|n\/a|none|unknown)$/i;
+
 const keyOf = (artist, title) => `${toKey(artist)}\t${toKey(stripEdition(title))}`;
 
 function cleanText(value, max) {
@@ -57,11 +60,15 @@ function cleanRecs(raw, limit = CLAUDE_COUNT) {
   for (const item of Array.isArray(raw?.recs) ? raw.recs : []) {
     const artist = cleanText(item?.artist, 200);
     const title = cleanText(item?.title, 200);
-    if (!artist || !title) continue;
+    const reason = cleanText(item?.reason, 600);
+    // Every Claude rec needs a reason; placeholders and second thoughts
+    // ("Skip this one") never reach the page.
+    if (!artist || !title || !reason) continue;
+    if (JUNK.test(`${artist} ${title}`) || JUNK.test(reason)) continue;
     const key = keyOf(artist, title);
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ artist, title, reason: cleanText(item?.reason, 600) || null, source: 'claude' });
+    out.push({ artist, title, reason, source: 'claude' });
   }
   return out.slice(0, limit);
 }
@@ -176,25 +183,32 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
     return cleanRecs(raw);
   }
 
-  // Similar artists' most-played album that isn't excluded, trying up to 3 each.
-  async function lastfmCandidates(album, excluded) {
-    try {
-      const seedKey = toKey(album.artist);
-      const similar = (await lastfm.getSimilarArtists(album.artist, LASTFM_ARTISTS + 2))
-        .filter(name => toKey(name) !== seedKey)
-        .slice(0, LASTFM_ARTISTS);
-      const picks = await mapLimit(similar, 2, async artist => {
-        const albums = (await lastfm.getArtistTopAlbums(artist, 6)).sort((a, b) => b.playcount - a.playcount);
-        return albums.slice(0, 3).find(a => !excluded.keys.has(keyOf(a.artist, a.title))) ?? null;
-      });
-      return picks.filter(Boolean).map(a => ({
-        artist: a.artist, title: a.title, source: 'lastfm',
-        reason: `Last.fm lists ${a.artist} among the artists most similar to ${album.artist}.`,
-      }));
-    } catch (error) {
-      console.error('Recs (Last.fm):', error.message);
-      return [];
+  // For each seed artist, the most-played album of up to `perSeed` similar
+  // artists that isn't excluded (trying each artist's top 3 albums).
+  async function similarArtistAlbums(seedArtists, { perSeed, excluded, skipArtists = [] }) {
+    const skip = new Set([...seedArtists, ...skipArtists].map(toKey));
+    const out = [];
+    for (const seed of seedArtists) {
+      try {
+        const similar = (await lastfm.getSimilarArtists(seed, perSeed + 4))
+          .filter(name => !skip.has(toKey(name)))
+          .slice(0, perSeed);
+        const picks = await mapLimit(similar, 2, async artist => {
+          const albums = (await lastfm.getArtistTopAlbums(artist, 6)).sort((a, b) => b.playcount - a.playcount);
+          return albums.slice(0, 3).find(a => !excluded.keys.has(keyOf(a.artist, a.title))) ?? null;
+        });
+        for (const a of picks.filter(Boolean)) {
+          skip.add(toKey(a.artist));
+          out.push({
+            artist: a.artist, title: a.title, source: 'lastfm',
+            reason: `Last.fm lists ${a.artist} among the artists most similar to ${seed}.`,
+          });
+        }
+      } catch (error) {
+        console.error('Recs (Last.fm):', error.message);
+      }
     }
+    return out;
   }
 
   // Deezer match without enrichment: rec albums get MusicBrainz details only
@@ -214,27 +228,23 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
     return rows[0].plays ?? 0;
   }
 
-  async function run(albumId) {
-    const album = await shelf.getAlbum(albumId);
-    if (!album) return null;
-    const excluded = await exclusions();
-    const seedKey = keyOf(album.artist, album.title);
-
-    const [fromClaude, fromLastfm] = await Promise.all([claudeCandidates(album), lastfmCandidates(album, excluded)]);
-    const seen = new Set([seedKey]);
-    const proposed = [...fromClaude, ...fromLastfm].filter(c => {
+  // Resolve → Filter → Rank. proposed: [{ artist, title, reason, source }] in
+  // source order. skipKeys / skipIds: extra albums never to return (the seed).
+  async function resolveAndRank(proposed, { excluded, skipKeys = [], skipIds = [], keep = KEEP }) {
+    const seen = new Set(skipKeys);
+    const fresh = proposed.filter(c => {
       const key = keyOf(c.artist, c.title);
       if (seen.has(key) || excluded.keys.has(key)) return false;
       seen.add(key);
       return true;
     });
 
-    const resolved = await mapLimit(proposed, 3, c => resolve(c).catch(error => {
+    const resolved = await mapLimit(fresh, 3, c => resolve(c).catch(error => {
       console.error('Recs (resolve):', error.message);
       return { ...c, albumId: null };
     }));
 
-    const ids = new Set([albumId]);
+    const ids = new Set(skipIds);
     const kept = [];
     for (const c of resolved) {
       if (c.albumId !== null) {
@@ -250,23 +260,41 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
       c.weight = rankWeight(c);
       if (c.weight !== null) kept.push(c);
     }
-    const ranked = rank(kept).slice(0, KEEP);
+    return { candidates: fresh.length, ranked: rank(kept).slice(0, keep) };
+  }
+
+  // Stores ranked recs for an album page (fromAlbumId) or an inbox batch (batchId).
+  async function store(client, { fromAlbumId = null, batchId = null }, ranked) {
+    for (const [position, c] of ranked.entries()) {
+      await client.query(
+        `INSERT INTO recommendations (from_album_id, inbox_batch_id, to_album_id, artist, title, artist_key, title_key,
+                                      rec_source, reason, rank_weight, position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [fromAlbumId, batchId, c.albumId, c.artist, c.title, toKey(c.artist), toKey(stripEdition(c.title)),
+          c.source, c.reason, c.weight, position],
+      );
+    }
+  }
+
+  async function run(albumId) {
+    const album = await shelf.getAlbum(albumId);
+    if (!album) return null;
+    const excluded = await exclusions();
+    const [fromClaude, fromLastfm] = await Promise.all([
+      claudeCandidates(album),
+      similarArtistAlbums([album.artist], { perSeed: LASTFM_ARTISTS, excluded }),
+    ]);
+    const { candidates, ranked } = await resolveAndRank([...fromClaude, ...fromLastfm], {
+      excluded, skipKeys: [keyOf(album.artist, album.title)], skipIds: [albumId],
+    });
 
     await db.transaction(async client => {
       await client.query(`DELETE FROM recommendations WHERE from_album_id = $1 AND feedback = 'pending'`, [albumId]);
-      for (const [position, c] of ranked.entries()) {
-        await client.query(
-          `INSERT INTO recommendations (from_album_id, to_album_id, artist, title, artist_key, title_key,
-                                        rec_source, reason, rank_weight, position)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [albumId, c.albumId, c.artist, c.title, toKey(c.artist), toKey(stripEdition(c.title)),
-            c.source, c.reason, c.weight, position],
-        );
-      }
+      await store(client, { fromAlbumId: albumId }, ranked);
       await client.query(
         `INSERT INTO rec_runs (album_id, candidates, kept) VALUES ($1, $2, $3)
          ON CONFLICT (album_id) DO UPDATE SET generated_at = now(), candidates = EXCLUDED.candidates, kept = EXCLUDED.kept`,
-        [albumId, proposed.length, ranked.length],
+        [albumId, candidates, ranked.length],
       );
     });
     return list(albumId);
@@ -280,6 +308,14 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
       LEFT JOIN albums a ON a.id = r.to_album_id
       ${PLAYS_JOIN}`;
 
+  // Drops stored recs answered (elsewhere) or shelved since they were stored.
+  async function stillWanted(rows) {
+    const excluded = await exclusions();
+    return rows.filter(row => !(row.to_album_id !== null && excluded.ids.has(Number(row.to_album_id)))
+      && !excluded.keys.has(`${row.artist_key}\t${row.title_key}`)
+      && !(row.full_listens > MAX_FULL_LISTENS));
+  }
+
   // The pending recs to show, best first, re-checked against the shelf and
   // feedback given since they were stored. null if never generated.
   async function list(albumId) {
@@ -291,13 +327,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
        ORDER BY r.position`,
       [albumId],
     );
-    const excluded = await exclusions();
-    const recs = rows
-      .filter(row => !(row.to_album_id !== null && excluded.ids.has(Number(row.to_album_id)))
-        && !excluded.keys.has(`${row.artist_key}\t${row.title_key}`)
-        && !(row.full_listens > MAX_FULL_LISTENS))
-      .slice(0, SHOW)
-      .map(toRec);
+    const recs = (await stillWanted(rows)).slice(0, SHOW).map(toRec);
     return { recs, generatedAt: run.generated_at };
   }
 
@@ -332,9 +362,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
       ? { sourceType, log: { listenedOn: null } }
       : { sourceType, queued: true });
     if (added.created) {
-      const seed = row.from_album_id === null ? null
-        : (await client.query('SELECT title FROM albums WHERE id = $1', [row.from_album_id])).rows[0];
-      const detail = seed ? `rec from ${seed.title}` : 'weekly inbox';
+      const detail = await sourceDetail(client, row);
       await client.query('UPDATE shelf_entries SET source_detail = $2 WHERE id = $1', [added.id, detail.slice(0, 200)]);
       if (matchCandidates?.length) await shelf.setMatchCandidates(client, added.id, matchCandidates);
     }
@@ -349,6 +377,22 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
         prevCollectionPosition: prev?.collection_position ?? null,
       },
     };
+  }
+
+  // "rec from Madvillainy" or "weekly inbox Dec 18, 2026".
+  async function sourceDetail(client, row) {
+    if (row.from_album_id !== null) {
+      const seed = (await client.query('SELECT title FROM albums WHERE id = $1', [row.from_album_id])).rows[0];
+      if (seed) return `rec from ${seed.title}`;
+    }
+    if (row.inbox_batch_id !== null) {
+      const batch = (await client.query('SELECT created_at FROM inbox_batches WHERE id = $1', [row.inbox_batch_id])).rows[0];
+      if (batch) {
+        const date = batch.created_at.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        return `weekly inbox ${date}`;
+      }
+    }
+    return 'recommendation';
   }
 
   async function undoShelf(client, undo) {
@@ -408,7 +452,11 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
     return result;
   }
 
-  return { list, generate, feedback, ACTIONS: [...Object.keys(FEEDBACK), 'undo'] };
+  return {
+    list, generate, feedback, ACTIONS: [...Object.keys(FEEDBACK), 'undo'],
+    // For the weekly inbox (lib/inbox.js), which shares the pipeline.
+    pipeline: { exclusions, negatives, similarArtistAlbums, resolveAndRank, store, stillWanted, REC_SELECT, toRec },
+  };
 }
 
-module.exports = { createRecs, cleanRecs, rankWeight, rank, buildPrompt, PROMPT_VERSION };
+module.exports = { createRecs, cleanRecs, rankWeight, rank, buildPrompt, keyOf, PROMPT_VERSION };

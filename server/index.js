@@ -17,6 +17,8 @@ const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
 const albumPageRouter = require('./routes/album-page');
 const recsRouter = require('./routes/recs');
+const inboxRouter = require('./routes/inbox');
+const { createInbox } = require('./lib/inbox');
 const { createRecs } = require('./lib/recs');
 const { createAlbumContext } = require('./lib/album-context');
 
@@ -41,6 +43,10 @@ const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 const albumContext = db.configured ? createAlbumContext({ db, claude }) : null;
 const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, lastfmSync }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
+// Weekly inbox: checked hourly, built when the last batch is over 7 days old.
+// Off when INBOX_RECS=off (test servers too, since each batch calls Claude).
+const inbox = recs ? createInbox({ db, claude, lastfm, recs }) : null;
+if (inbox && process.env.INBOX_RECS !== 'off') inbox.start();
 
 const app = express();
 // Railway terminates HTTPS at its proxy; trust it so req.secure and req.ip are right.
@@ -78,6 +84,7 @@ app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
 app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, albumContext, recs }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
+app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

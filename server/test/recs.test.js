@@ -25,6 +25,9 @@ test('model output is cleaned defensively', () => {
       { artist: 'MF DOOM', title: 'MM..Food (Remastered)', reason: 'dupe edition' },
       { artist: '', title: 'No artist' },
       { artist: 'Madlib', title: 42 },
+      { artist: 'MF DOOM & Madlib', title: 'Madvillainy 2', reason: 'Skip this one; see next.' },
+      { artist: 'Pakistan Nusrat', title: 'placeholder', reason: 'placeholder' },
+      { artist: 'Real', title: 'No Reason', reason: '  ' },
       'junk',
     ],
   });

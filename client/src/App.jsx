@@ -8,7 +8,38 @@ import ArchivePage from './ArchivePage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
 import LoginPage from './LoginPage'
+import InboxPage from './InboxPage'
+import { INBOX_CHANGED } from './recFeedback'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
+
+// Mailbox icon with the number of recs that arrived since the inbox was last
+// opened. Rechecked on every page change and whenever the inbox changes.
+function InboxLink() {
+  const location = useLocation()
+  const [count, setCount] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const check = () => apiFetch('/inbox/unread-count')
+      .then(data => { if (!cancelled) setCount(data.count) })
+      .catch(() => {})
+    check()
+    window.addEventListener(INBOX_CHANGED, check)
+    return () => { cancelled = true; window.removeEventListener(INBOX_CHANGED, check) }
+  }, [location.pathname])
+
+  const label = count > 0 ? `Inbox, ${count} new` : 'Inbox'
+  return (
+    <NavLink to="/inbox" className="site-nav-link inbox-link" aria-label={label} title={label}>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 13l2.5-7.5A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.9 1.5L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <path d="M3 13h5l1.5 2.5h5L16 13h5" />
+      </svg>
+      {count > 0 && <span className="inbox-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+    </NavLink>
+  )
+}
 
 function App() {
   // 'checking' until /auth/session answers, then 'in' or 'out'.
@@ -67,6 +98,7 @@ function App() {
         <Route path="/diary" element={<DiaryPage />} />
         <Route path="/archive" element={<ArchivePage />} />
         <Route path="/add" element={<AddPage />} />
+        <Route path="/inbox" element={<InboxPage />} />
         <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -87,6 +119,7 @@ function App() {
               <NavLink to="/diary" className="site-nav-link">Diary</NavLink>
               <NavLink to="/history" className="site-nav-link">History</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
+              <InboxLink />
             </nav>
           )}
         </div>

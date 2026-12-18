@@ -3,6 +3,9 @@
 const EDITION_WORDS =
   /\b(remaster(ed)?|deluxe|expanded|anniversary|edition|version|reissue|bonus|mono|stereo|special|collector'?s|legacy|super|definitive)\b/i;
 
+// A bare "(Complete)" is an edition; "(The Complete Soundtrack Recording)" is not.
+const isEdition = text => EDITION_WORDS.test(text) || /^\s*complete\s*$/i.test(text);
+
 // "Trans-Europe Express (2009 Remaster)" -> "Trans-Europe Express"
 // "Heaven or Las Vegas (Remastered)"    -> "Heaven or Las Vegas"
 // "OK Computer - Deluxe Edition"         -> "OK Computer"
@@ -10,12 +13,12 @@ function stripEdition(title) {
   let result = String(title || '').trim();
   for (;;) {
     const bracketed = result.match(/^(.*\S)\s*[([]([^()[\]]*)[)\]]\s*$/);
-    if (bracketed && EDITION_WORDS.test(bracketed[2])) {
+    if (bracketed && isEdition(bracketed[2])) {
       result = bracketed[1].trim();
       continue;
     }
     const dashed = result.match(/^(.*\S)\s+[-–—]\s+([^-–—]+)$/);
-    if (dashed && EDITION_WORDS.test(dashed[2])) {
+    if (dashed && isEdition(dashed[2])) {
       result = dashed[1].trim();
       continue;
     }
