@@ -146,3 +146,4 @@ vite.config.ts.timestamp-*
 music-context-app-brief.md
 v2-app
 server/resolver-check.json
+server/writeups-check.json

@@ -6,9 +6,8 @@ import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
-import ContextCard from './ContextCard'
 import RecsPanel from './RecsPanel'
-import ReviewCheck from './ReviewCheck'
+import WriteupsPanel from './WriteupsPanel'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
@@ -126,7 +125,7 @@ function Tracklist({ tracks }) {
 function AlbumPage({ id }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [data, setData] = useState(null) // { album, entry | null, log, context | null }
+  const [data, setData] = useState(null) // { album, entry | null, log, facts: { genres, scene, isClassical } }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -150,7 +149,8 @@ function AlbumPage({ id }) {
   if (error) return <p className="status status--error" role="alert">{error}</p>
   if (!data) return <p className="status" aria-live="polite">Loading…</p>
 
-  const { album, entry, log, context, reviewCheck } = data
+  const { album, entry, log } = data
+  const genres = data.facts?.genres ?? []
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
 
@@ -234,9 +234,9 @@ function AlbumPage({ id }) {
               ? <span className="badge">verified</span>
               : <span className="badge badge--unverified">unverified</span>}
           </p>
-          {context?.genres?.length > 0 && (
+          {genres.length > 0 && (
             <ul className="chips chips--header" aria-label="Genres">
-              {context.genres.map(g => <li key={g} className="chip">{g}</li>)}
+              {genres.map(g => <li key={g} className="chip">{g}</li>)}
             </ul>
           )}
           {entry?.currentRating != null && (
@@ -341,17 +341,10 @@ function AlbumPage({ id }) {
 
       {tab === 'context' && (
         <TabPanel id="context">
-          <ContextCard
+          <WriteupsPanel
             key={album.id}
             album={album}
-            initial={context}
-            onContext={next => setData(d => ({ ...d, context: next }))}
-          />
-          <ReviewCheck
-            key={`reviews-${album.id}`}
-            album={album}
-            initial={reviewCheck}
-            onCheck={next => setData(d => ({ ...d, reviewCheck: next }))}
+            onFacts={facts => setData(d => ({ ...d, facts }))}
           />
         </TabPanel>
       )}

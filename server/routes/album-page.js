@@ -5,21 +5,9 @@ const { ModelOutputError } = require('../lib/parse-json');
 const ID = /^\d{1,12}$/;
 
 // The album page, by album id: any album the app knows, on your shelf or not.
-// Context is generated lazily (when its tab opens) and stored for good.
-// What a failed Claude call says, by endpoint.
-const CLAUDE_ERRORS = {
-  context: 'Couldn’t write context right now. Try again in a moment.',
-  recs: 'Couldn’t get recommendations right now. Try again in a moment.',
-  reviews: 'Couldn’t check reviews right now. Try again in a moment.',
-};
-
-function claudeErrorFor(path) {
-  if (path.endsWith('/review-check')) return CLAUDE_ERRORS.reviews;
-  if (path.endsWith('/context') || path.endsWith('/context/generate')) return CLAUDE_ERRORS.context;
-  return CLAUDE_ERRORS.recs;
-}
-
-function albumPageRouter({ db, shelf, albumContext, recs, reviewCheck }) {
+// The Context tab shows what's been written about the album (writeups), from
+// sources only; Claude is called here only for recommendations.
+function albumPageRouter({ db, shelf, recs, writeups }) {
   const router = express.Router();
 
   function handle(fn) {
@@ -30,7 +18,7 @@ function albumPageRouter({ db, shelf, albumContext, recs, reviewCheck }) {
       } catch (error) {
         if (error instanceof ModelOutputError || error?.status >= 400) {
           console.error('Album page (Claude):', error.message);
-          return res.status(502).json({ error: claudeErrorFor(req.path) });
+          return res.status(502).json({ error: 'Couldn’t get recommendations right now. Try again in a moment.' });
         }
         console.error('Album page:', error);
         res.status(500).json({ error: 'Something went wrong' });
@@ -38,35 +26,40 @@ function albumPageRouter({ db, shelf, albumContext, recs, reviewCheck }) {
     };
   }
 
-  // { album, entry (null if not on the shelf), log, context and reviewCheck (stored or null) }
+  // { album, entry (null if not on the shelf), log, facts: { genres, scene, isClassical } }.
+  // Each load also starts a quiet fetch for writeups that are missing or failed.
   router.get('/:id', handle(async (id, req, res) => {
     const album = await shelf.getAlbum(id);
     if (!album) return res.status(404).json({ error: 'No such album' });
     const entry = await shelf.getEntryByAlbum(id);
     if (needsEnrichment(album)) enrichInBackground(db, id);
+    writeups.onPageLoad(id).catch(error => console.error(`Writeups for album ${id}:`, error.message));
     res.json({
       album,
       entry,
       log: entry ? await shelf.listLog(entry.id) : [],
-      context: await albumContext.get(id),
-      reviewCheck: await reviewCheck.get(id),
+      facts: await writeups.facts(id),
     });
   }));
 
-  // Stored context; generated on first request for albums on your shelf.
-  // Other albums get { context: null, canGenerate: true } until asked.
-  router.get('/:id/context', handle(async (id, req, res) => {
-    const stored = await albumContext.get(id);
-    if (stored) return res.json({ context: stored });
-    if (!(await shelf.getAlbum(id))) return res.status(404).json({ error: 'No such album' });
-    if (!(await shelf.getEntryByAlbum(id))) return res.json({ context: null, canGenerate: true });
-    res.json({ context: await albumContext.generate(id) });
+  // What's been written about the album. Waits for a fetch already running,
+  // or runs the first one if nothing is stored yet.
+  router.get('/:id/writeups', handle(async (id, req, res) => {
+    const view = await writeups.view(id);
+    if (!view) return res.status(404).json({ error: 'No such album' });
+    res.json({ writeups: view });
   }));
 
-  // Generate for an album not on the shelf, or regenerate.
-  router.post('/:id/context/generate', handle(async (id, req, res) => {
+  // Refetches every source, ok and none rows included.
+  router.post('/:id/writeups/refresh', handle(async (id, req, res) => {
     if (!(await shelf.getAlbum(id))) return res.status(404).json({ error: 'No such album' });
-    res.json({ context: await albumContext.generate(id) });
+    await writeups.ensure(id, { force: true });
+    res.json({ writeups: await writeups.view(id) });
+  }));
+
+  // Discogs, live (its terms cap caching at six hours): { discogs } or { discogs: null }.
+  router.get('/:id/discogs', handle(async (id, req, res) => {
+    res.json({ discogs: await writeups.discogsFor(id) });
   }));
 
   // Stored recs ({ recs, generatedAt }); generated on first request for albums
@@ -84,13 +77,6 @@ function albumPageRouter({ db, shelf, albumContext, recs, reviewCheck }) {
     const result = await recs.generate(id);
     if (!result) return res.status(404).json({ error: 'No such album' });
     res.json(result);
-  }));
-
-  // "Check reviews" (and Re-check): a web search, only ever on this button.
-  router.post('/:id/review-check', handle(async (id, req, res) => {
-    const result = await reviewCheck.check(id);
-    if (!result) return res.status(404).json({ error: 'No such album' });
-    res.json({ reviewCheck: result });
   }));
 
   return router;
