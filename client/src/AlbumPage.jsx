@@ -153,13 +153,6 @@ function AlbumPage({ id }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  function refreshWriteups() {
-    setWriteups(w => ({ ...w, refreshing: true }))
-    apiFetch(`/albums/${encodeURIComponent(id)}/writeups/refresh`, { method: 'POST' })
-      .then(result => setWriteups({ status: 'done', data: result.writeups }))
-      .catch(() => setWriteups(w => ({ ...w, refreshing: false })))
-  }
-
   if (error) return <p className="status status--error" role="alert">{error}</p>
   if (!data) return <p className="status" aria-live="polite">Loading…</p>
 
@@ -356,7 +349,7 @@ function AlbumPage({ id }) {
 
       {tab === 'context' && (
         <TabPanel id="context">
-          <WriteupsPanel album={album} state={writeups} onRefresh={refreshWriteups} />
+          <WriteupsPanel album={album} state={writeups} />
         </TabPanel>
       )}
 

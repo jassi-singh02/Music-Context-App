@@ -1,8 +1,11 @@
 // "What's been written about this album": fetched from MusicBrainz, Wikidata
 // and Wikipedia once, stored in album_writeups and artists, and shown as is.
 // No model is called anywhere in here. Rules:
-// - ok and none rows are never refetched automatically (only by Refresh);
-// - error rows get one quiet retry on the next album page load;
+// - ok rows are never refetched;
+// - none rows are checked again only when the matcher has improved since
+//   (rows record WRITEUPS_VERSION);
+// - error rows get a quiet retry on the next album page load or daily sweep;
+// - every album on the shelf is fetched by the sweep, visited or not;
 // - one fetch per album at a time (concurrent callers share it).
 // Discogs is live only (its terms cap caching at six hours): see discogs.js.
 const { enrichAlbum } = require('../resolver');
@@ -10,6 +13,11 @@ const { collectMusicbrainz, collectWikipedia, collectArtist, findPerformer } = r
 const { deriveFacts } = require('./derive');
 
 const RECS_WAIT_MS = 10_000;
+// Bump when matching improves, so older "none" rows are checked again.
+// 2: MusicBrainz retries without a trailing bracket (reissue labels).
+const WRITEUPS_VERSION = 2;
+const SWEEP_FIRST_MS = 2 * 60 * 1000;
+const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
 function lastfmUrl(artist, title) {
   const part = s => encodeURIComponent(s).replace(/%20/g, '+');
@@ -17,7 +25,8 @@ function lastfmUrl(artist, title) {
 }
 
 function needsRun(row) {
-  return !row || row.status === 'error';
+  if (!row || row.status === 'error') return true;
+  return row.status === 'none' && Number(row.facts?.version ?? 1) < WRITEUPS_VERSION;
 }
 
 function createWriteups({ db, discogs = null }) {
@@ -56,7 +65,7 @@ function createWriteups({ db, discogs = null }) {
       [albumId, source, result.status, result.error ?? null, fields.sourceUrl ?? null, fields.revision ?? null,
         fields.summary ?? null, fields.reception ?? null, fields.receptionHeading ?? null,
         JSON.stringify(fields.ratings ?? []), JSON.stringify(fields.genres ?? []),
-        JSON.stringify(fields.links ?? {}), JSON.stringify(fields.facts ?? {}), fields.licenseNote ?? null],
+        JSON.stringify(fields.links ?? {}), JSON.stringify({ ...fields.facts, version: WRITEUPS_VERSION }), fields.licenseNote ?? null],
     );
   }
 
@@ -276,7 +285,51 @@ function createWriteups({ db, discogs = null }) {
     }
   }
 
-  return { ensure, ensureInBackground, onPageLoad, facts, factsForRecs, view, discogsFor };
+  // Shelf albums (not archived) that need a fetch: nothing stored yet, a
+  // source or artist in error, or a "none" from an older matcher.
+  async function albumsToSweep() {
+    const { rows } = await db.query(
+      `SELECT s.album_id FROM shelf_entries s
+         JOIN albums a ON a.id = s.album_id
+        WHERE s.archived_at IS NULL AND (
+          NOT EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id AND w.source IN ('musicbrainz', 'wikipedia')
+                      GROUP BY w.album_id HAVING count(*) = 2)
+          OR EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id
+                       AND (w.status = 'error' OR (w.status = 'none' AND COALESCE((w.facts->>'version')::int, 1) < $1)))
+          OR EXISTS (SELECT 1 FROM artists ar WHERE ar.mbid = a.artist_mbid AND ar.status = 'error')
+        )
+        ORDER BY s.album_id`,
+      [WRITEUPS_VERSION],
+    );
+    return rows.map(r => Number(r.album_id));
+  }
+
+  // Fetches every shelf album that needs it, one at a time.
+  async function sweep() {
+    const ids = await albumsToSweep();
+    if (!ids.length) return;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await ensure(id);
+      } catch (error) {
+        failed += 1;
+        console.error(`Writeups sweep, album ${id}:`, error.message);
+      }
+    }
+    console.log(`Writeups sweep: ${ids.length} shelf albums checked${failed ? `, ${failed} failed` : ''}.`);
+  }
+
+  // Sweeps shortly after start, then daily.
+  function start() {
+    const run = () => sweep().catch(error => console.error('Writeups sweep:', error.message));
+    setTimeout(() => {
+      run();
+      setInterval(run, SWEEP_EVERY_MS).unref();
+    }, SWEEP_FIRST_MS).unref();
+  }
+
+  return { ensure, ensureInBackground, onPageLoad, facts, factsForRecs, view, discogsFor, sweep, start };
 }
 
-module.exports = { createWriteups, lastfmUrl };
+module.exports = { createWriteups, lastfmUrl, needsRun, WRITEUPS_VERSION };

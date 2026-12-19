@@ -4,7 +4,7 @@ const { albumInfobox, artistOrigin, musicRatings, sectionText, receptionSection,
 const { normalizeGenre, dropContained, genreChain, deriveFacts, decadeOf, buildScene } = require('../lib/writeups/derive');
 const { cleanNotes } = require('../lib/writeups/discogs');
 const { linksFrom, genresFrom } = require('../lib/musicbrainz');
-const { lastfmUrl } = require('../lib/writeups');
+const { lastfmUrl, needsRun, WRITEUPS_VERSION } = require('../lib/writeups');
 const { cleanExtract } = require('../lib/writeups/wikipedia');
 const { articleMatches } = require('../lib/writeups/collect');
 
@@ -152,4 +152,12 @@ test('MusicBrainz links by type, RYM by host; genres by votes', () => {
 
 test('Last.fm album links use + for spaces', () => {
   assert.equal(lastfmUrl('My Bloody Valentine', 'Loveless'), 'https://www.last.fm/music/My+Bloody+Valentine/Loveless');
+});
+
+test('what gets fetched again: missing, error, or none from an older matcher; never ok', () => {
+  assert.equal(needsRun(undefined), true);
+  assert.equal(needsRun({ status: 'error', facts: {} }), true);
+  assert.equal(needsRun({ status: 'none', facts: {} }), true); // before versions existed
+  assert.equal(needsRun({ status: 'none', facts: { version: WRITEUPS_VERSION } }), false);
+  assert.equal(needsRun({ status: 'ok', facts: {} }), false);
 });

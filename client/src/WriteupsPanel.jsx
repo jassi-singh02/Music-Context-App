@@ -114,7 +114,7 @@ function missingNote(w) {
   return 'MusicBrainz has this album, but there’s no English Wikipedia article for it.'
 }
 
-function WriteupsPanel({ album, state, onRefresh }) {
+function WriteupsPanel({ album, state }) {
   const [discogs, setDiscogs] = useState(null)
   const hasDiscogs = state.data?.hasDiscogs
 
@@ -189,12 +189,7 @@ function WriteupsPanel({ album, state, onRefresh }) {
         </ul>
       </section>
 
-      <p className="context-meta" aria-live="polite">
-        {w.fetchedAt ? `Gathered ${formatTimestamp(w.fetchedAt)}` : 'Not gathered yet'}
-        {state.refreshing ? ' · refreshing…' : (
-          <> · <button type="button" className="link-button" onClick={onRefresh}>Refresh</button></>
-        )}
-      </p>
+      {w.fetchedAt && <p className="context-meta">Gathered {formatTimestamp(w.fetchedAt)}</p>}
     </div>
   )
 }
