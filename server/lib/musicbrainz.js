@@ -164,6 +164,7 @@ async function getArtistDetails(mbid) {
     type: artist.type || null,
     area: artist.area?.name || null,
     beginArea: artist['begin-area']?.name || null,
+    country: artist.country || artist.area?.['iso-3166-1-codes']?.[0] || null,
     links: linksFrom(artist.relations),
   };
 }

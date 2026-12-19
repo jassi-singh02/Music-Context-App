@@ -8,19 +8,37 @@ import { formatTimestamp } from './shelf'
 // requests the writeups when it opens and passes them in as `state`;
 // Discogs loads here, when the tab is first shown.
 
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
+
+// "Japanese" for "ja"; the code itself if the browser doesn't know it.
+function languageName(lang) {
+  try {
+    return LANGUAGE_NAMES.of(lang) || lang
+  } catch {
+    return lang
+  }
+}
+
+const isForeign = lang => Boolean(lang) && lang !== 'en'
+
+// The article through Google Translate, in a new tab (no key, nothing stored).
+function translateUrl(url) {
+  return `https://translate.google.com/translate?sl=auto&tl=en&u=${encodeURIComponent(url)}`
+}
+
 function paragraphs(text) {
   return String(text || '').split(/\n{2,}|\n/).map(p => p.trim()).filter(Boolean)
 }
 
 // First paragraph, with the rest behind "Read more".
-function Expandable({ text, id }) {
+function Expandable({ text, id, lang }) {
   const [open, setOpen] = useState(false)
   const parts = paragraphs(text)
   if (parts.length === 0) return null
   const shown = open ? parts : parts.slice(0, 1)
   return (
     <div className="writeup-text">
-      <div id={id}>
+      <div id={id} lang={lang}>
         {shown.map((p, i) => <p key={i} className="notes-prose">{p}</p>)}
       </div>
       {parts.length > 1 && (
@@ -36,11 +54,29 @@ function Attribution({ children }) {
   return <p className="writeup-source">{children}</p>
 }
 
-function WikipediaCredit({ url }) {
+function WikipediaCredit({ url, lang }) {
+  if (isForeign(lang)) {
+    return (
+      <Attribution>
+        From the <a href={url} target="_blank" rel="noopener noreferrer">{languageName(lang)} Wikipedia</a>, CC BY-SA 4.0
+      </Attribution>
+    )
+  }
   return (
     <Attribution>
       From <a href={url} target="_blank" rel="noopener noreferrer">Wikipedia</a>, CC BY-SA 4.0
     </Attribution>
+  )
+}
+
+// No English article: the text is in its own language, with a way to read it in English.
+function ForeignNote({ url, lang }) {
+  if (!isForeign(lang)) return null
+  return (
+    <p className="writeup-foreign">
+      No English article, so this is from the {languageName(lang)} Wikipedia.{' '}
+      <a href={translateUrl(url)} target="_blank" rel="noopener noreferrer">Read in English (Google Translate) ↗</a>
+    </p>
   )
 }
 
@@ -73,8 +109,9 @@ function About({ person, label }) {
   return (
     <section className="writeup-block" aria-labelledby={`${id}-heading`}>
       <h3 className="timeline-group" id={`${id}-heading`}>{label}: {person.name}</h3>
-      <Expandable text={person.summary} id={`${id}-text`} />
-      {person.url && <WikipediaCredit url={person.url} />}
+      {person.url && <ForeignNote url={person.url} lang={person.lang} />}
+      <Expandable text={person.summary} id={`${id}-text`} lang={person.lang} />
+      {person.url && <WikipediaCredit url={person.url} lang={person.lang} />}
     </section>
   )
 }
@@ -111,7 +148,7 @@ function missingNote(w) {
     return `Couldn’t match this album on MusicBrainz, so there’s no Wikipedia or Discogs entry to pull from.${w.verified ? '' : ' Pick the right album on the Album tab to try again.'}`
   }
   if (wikipedia === 'error') return 'Wikipedia didn’t answer. It’ll try again next time you open this album.'
-  return 'MusicBrainz has this album, but there’s no English Wikipedia article for it.'
+  return 'MusicBrainz has this album, but no Wikipedia article (in any language) is linked to it.'
 }
 
 function WriteupsPanel({ album, state }) {
@@ -162,15 +199,18 @@ function WriteupsPanel({ album, state }) {
 
       {hasAlbumText && (
         <section className="writeup-block" aria-labelledby="wiki-heading">
-          <h3 className="timeline-group" id="wiki-heading">From Wikipedia</h3>
-          {wiki.summary && <Expandable text={wiki.summary} id="wiki-summary" />}
+          <h3 className="timeline-group" id="wiki-heading">
+            {isForeign(wiki.lang) ? `From the ${languageName(wiki.lang)} Wikipedia` : 'From Wikipedia'}
+          </h3>
+          <ForeignNote url={wiki.url} lang={wiki.lang} />
+          {wiki.summary && <Expandable text={wiki.summary} id="wiki-summary" lang={wiki.lang} />}
           {wiki.reception && (
             <>
               <h4 className="writeup-subhead">{wiki.receptionHeading || 'Critical reception'}</h4>
               <Expandable text={wiki.reception} id="wiki-reception" />
             </>
           )}
-          <WikipediaCredit url={wiki.url} />
+          <WikipediaCredit url={wiki.url} lang={wiki.lang} />
         </section>
       )}
 
@@ -183,7 +223,9 @@ function WriteupsPanel({ album, state }) {
         <ul className="writeup-links">
           {w.links.map(l => (
             <li key={l.label}>
-              <a href={l.url} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>
+              <a href={l.url} target="_blank" rel="noopener noreferrer">
+                {l.label}{isForeign(l.lang) ? ` (${languageName(l.lang)})` : ''} ↗
+              </a>
             </li>
           ))}
         </ul>

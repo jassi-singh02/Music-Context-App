@@ -14,26 +14,13 @@ const PERIOD_OPTIONS = [
 
 const SKELETON_ROWS = 10
 
-// Context survives the list remounting when the user switches period.
-const contextCache = new Map()
-
 function periodOption(period) {
   return PERIOD_OPTIONS.find(opt => opt.value === period) ?? PERIOD_OPTIONS[0]
-}
-
-function withoutKey(set, key) {
-  const next = new Set(set)
-  next.delete(key)
-  return next
 }
 
 function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError, onGenerateReport }) {
   const [albums, setAlbums] = useState([])
   const [shelf, setShelf] = useState({}) // albumKey -> shelf entry (or lookup state)
-  const [context, setContext] = useState({})
-  const [contextErrors, setContextErrors] = useState({})
-  const [openAlbums, setOpenAlbums] = useState(new Set())
-  const [loadingAlbums, setLoadingAlbums] = useState(new Set())
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -71,45 +58,6 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
     return () => controller.abort()
   }, [period])
 
-  function loadContext(artist, albumName, albumKey) {
-    setContextErrors(prev => {
-      const next = { ...prev }
-      delete next[albumKey]
-      return next
-    })
-    setLoadingAlbums(prev => new Set(prev).add(albumKey))
-
-    apiFetch(`/context?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(albumName)}`)
-      .then(data => {
-        contextCache.set(albumKey, data)
-        setContext(prev => ({ ...prev, [albumKey]: data }))
-      })
-      .catch(err => {
-        setContextErrors(prev => ({ ...prev, [albumKey]: err.message || 'Failed to load context' }))
-      })
-      .finally(() => {
-        setLoadingAlbums(prev => withoutKey(prev, albumKey))
-      })
-  }
-
-  function toggleContext(artist, albumName, albumKey) {
-    if (openAlbums.has(albumKey)) {
-      setOpenAlbums(prev => withoutKey(prev, albumKey))
-      return
-    }
-
-    setOpenAlbums(prev => new Set(prev).add(albumKey))
-
-    if (context[albumKey] || loadingAlbums.has(albumKey)) return
-
-    const cached = contextCache.get(albumKey)
-    if (cached) {
-      setContext(prev => ({ ...prev, [albumKey]: cached }))
-      return
-    }
-    loadContext(artist, albumName, albumKey)
-  }
-
   const { label: periodLabel, phrase: periodPhrase } = periodOption(period)
   const hasAlbums = !isLoading && !error && albums.length > 0
 
@@ -146,14 +94,9 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
         {albums.map((album, i) => {
           const cover = album.image?.find(img => img.size === 'extralarge')?.['#text']
           const albumKey = `${album.artist.name}::${album.name}`
-          const isOpen = openAlbums.has(albumKey)
-          const isContextLoading = loadingAlbums.has(albumKey)
-          const contextError = contextErrors[albumKey]
-          const notes = context[albumKey]
-          const panelId = `album-notes-${i}`
 
           return (
-            <li className={`album-card${isOpen ? ' album-card--open' : ''}`} key={albumKey}>
+            <li className="album-card" key={albumKey}>
               <div className="album-row">
                 <span className="album-rank">{String(i + 1).padStart(2, '0')}</span>
                 {cover ? (
@@ -168,16 +111,6 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                   <p className="album-artist">{album.artist.name}</p>
                   <p className="album-playcount">{Number(album.playcount).toLocaleString()} plays</p>
                 </div>
-                <button
-                  type="button"
-                  className="context-toggle"
-                  aria-expanded={isOpen}
-                  aria-controls={panelId}
-                  onClick={() => toggleContext(album.artist.name, album.name, albumKey)}
-                >
-                  {isOpen ? 'Hide' : 'Context'}
-                  <span className="context-toggle-chevron" aria-hidden="true" />
-                </button>
               </div>
 
               <div className="listening-actions">
@@ -189,34 +122,6 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                   onChange={entry => setShelf(prev => ({ ...prev, [albumKey]: entry }))}
                 />
               </div>
-
-              {isOpen && (
-                <div className="album-notes" id={panelId}>
-                  {isContextLoading ? (
-                    <div className="notes-skeleton" aria-busy="true" aria-label="Loading context">
-                      <span className="skeleton skeleton-line" />
-                      <span className="skeleton skeleton-line" />
-                      <span className="skeleton skeleton-line skeleton-line--short" />
-                    </div>
-                  ) : contextError ? (
-                    <p className="status status--error" role="alert">
-                      {contextError}{' '}
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => loadContext(album.artist.name, album.name, albumKey)}
-                      >
-                        Try again
-                      </button>
-                    </p>
-                  ) : notes && (
-                    <>
-                      <p className="eyebrow">Context</p>
-                      <p className="notes-prose">{notes.context}</p>
-                    </>
-                  )}
-                </div>
-              )}
             </li>
           )
         })}

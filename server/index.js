@@ -8,7 +8,6 @@ const { createDb } = require('./lib/db');
 const { createAuth } = require('./lib/auth');
 
 const albumsRouter = require('./routes/albums');
-const contextRouter = require('./routes/context');
 const reportRouter = require('./routes/report');
 const searchRouter = require('./routes/search');
 const { shelfRouter, logRouter } = require('./routes/shelf');
@@ -75,7 +74,6 @@ app.get('/api/auth/session', (req, res) => {
 // Everything else under /api needs the session cookie.
 app.use('/api', auth.requireAuth);
 app.use('/api/albums', albumsRouter({ lastfm }));
-app.use('/api/context', contextRouter({ claude }));
 app.use('/api/report', reportRouter({ lastfm, claude }));
 
 // Shelf features need the database.

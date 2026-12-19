@@ -90,7 +90,8 @@ function rank(candidates) {
     .map(({ c }) => c);
 }
 
-function buildPrompt(album, context, negatives) {
+// already: albums recommended from this seed before (a top-up must not repeat them).
+function buildPrompt(album, context, negatives, already = []) {
   const lines = [
     `Seed album: ${album.artist} - ${album.title}${album.year ? ` (${album.year})` : ''}`,
   ];
@@ -98,6 +99,9 @@ function buildPrompt(album, context, negatives) {
   if (context?.scene) lines.push(`Scene: ${context.scene}`);
   if (negatives.length) {
     lines.push('', 'Not my taste (avoid these and albums like them):', ...negatives.map(n => `- ${n.artist} - ${n.title}`));
+  }
+  if (already.length) {
+    lines.push('', 'Already recommended from this album (do not repeat these):', ...already.map(a => `- ${a.artist} - ${a.title}`));
   }
   lines.push('', `Recommend ${CLAUDE_COUNT} albums.`);
   return lines.join('\n');
@@ -139,6 +143,7 @@ function toRec(row) {
 
 function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = null }) {
   const inFlight = new Map();
+  const topUps = new Map();
 
   // Albums never to recommend: anything with a shelf entry (archived too) and
   // anything already answered. Keys catch unverified recs and other editions.
@@ -168,7 +173,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     return rows.sort((a, b) => b.acted_at - a.acted_at).slice(0, NEGATIVES);
   }
 
-  async function claudeCandidates(album) {
+  async function claudeCandidates(album, already = []) {
     // Genres and scene come from sources (Wikipedia, MusicBrainz), never from Claude.
     const [negs, ctx] = await Promise.all([
       negatives(),
@@ -176,7 +181,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     ]);
     const raw = await claude.askJson({
       system: SYSTEM,
-      prompt: buildPrompt(album, ctx, negs),
+      prompt: buildPrompt(album, ctx, negs, already),
       schema: SCHEMA,
       effort: 'medium',
       usage: { kind: 'recs', albumId: album.id },
@@ -265,8 +270,9 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   }
 
   // Stores ranked recs for an album page (fromAlbumId) or an inbox batch (batchId).
-  async function store(client, { fromAlbumId = null, batchId = null }, ranked) {
-    for (const [position, c] of ranked.entries()) {
+  async function store(client, { fromAlbumId = null, batchId = null }, ranked, start = 0) {
+    for (const [index, c] of ranked.entries()) {
+      const position = start + index;
       await client.query(
         `INSERT INTO recommendations (from_album_id, inbox_batch_id, to_album_id, artist, title, artist_key, title_key,
                                       rec_source, reason, rank_weight, position)
@@ -317,19 +323,79 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       && !(row.full_listens > MAX_FULL_LISTENS));
   }
 
+  // Artists marked "not my taste" from this seed album: their other recs here
+  // are hidden too (only for this album; Undo brings them back).
+  async function tasteBlockedArtists(albumId) {
+    const { rows } = await db.query(
+      `SELECT DISTINCT artist_key FROM recommendations WHERE from_album_id = $1 AND feedback = 'not_my_taste'`,
+      [albumId],
+    );
+    return new Set(rows.map(r => r.artist_key));
+  }
+
+  // Every pending rec for the album still worth showing, best first.
+  async function pending(albumId) {
+    const [{ rows }, blocked] = await Promise.all([
+      db.query(
+        `${REC_SELECT}
+         WHERE r.from_album_id = $1 AND r.feedback = 'pending'
+         ORDER BY r.position`,
+        [albumId],
+      ),
+      tasteBlockedArtists(albumId),
+    ]);
+    return (await stillWanted(rows)).filter(row => !blocked.has(row.artist_key));
+  }
+
   // The pending recs to show, best first, re-checked against the shelf and
   // feedback given since they were stored. null if never generated.
+  // toppingUp: a replacement is being fetched after Dismiss / Not my taste.
   async function list(albumId) {
     const run = (await db.query('SELECT generated_at FROM rec_runs WHERE album_id = $1', [albumId])).rows[0];
     if (!run) return null;
-    const { rows } = await db.query(
-      `${REC_SELECT}
-       WHERE r.from_album_id = $1 AND r.feedback = 'pending'
-       ORDER BY r.position`,
-      [albumId],
-    );
-    const recs = (await stillWanted(rows)).slice(0, SHOW).map(toRec);
-    return { recs, generatedAt: run.generated_at };
+    const recs = (await pending(albumId)).slice(0, SHOW).map(toRec);
+    return { recs, generatedAt: run.generated_at, toppingUp: topUps.has(albumId) };
+  }
+
+  // After Dismiss / Not my taste leaves fewer than SHOW recs and no spares:
+  // one Claude call, told what this album already recommended, adds new spares
+  // after the existing ones. Never replaces anything.
+  async function topUp(albumId) {
+    const album = await shelf.getAlbum(albumId);
+    if (!album) return;
+    const [excluded, blocked, previous, left] = await Promise.all([
+      exclusions(),
+      tasteBlockedArtists(albumId),
+      db.query(
+        `SELECT artist, title, artist_key, title_key, position FROM recommendations WHERE from_album_id = $1 ORDER BY position`,
+        [albumId],
+      ),
+      pending(albumId),
+    ]);
+    const already = previous.rows;
+    const fromClaude = (await claudeCandidates(album, already.slice(-40)))
+      .filter(c => !blocked.has(toKey(c.artist)));
+    const { ranked } = await resolveAndRank(fromClaude, {
+      excluded,
+      skipKeys: [keyOf(album.artist, album.title), ...already.map(a => `${a.artist_key}\t${a.title_key}`)],
+      skipIds: [albumId, ...left.map(r => Number(r.to_album_id)).filter(Boolean)],
+      keep: KEEP - left.length,
+    });
+    if (!ranked.length) return;
+    const start = already.length ? Math.max(...already.map(a => a.position)) + 1 : 0;
+    await db.transaction(client => store(client, { fromAlbumId: albumId }, ranked, start));
+  }
+
+  function topUpInBackground(albumId) {
+    if (topUps.has(albumId) || inFlight.has(albumId)) return;
+    topUps.set(albumId, topUp(albumId)
+      .catch(error => console.error('Recs (top-up):', error.message))
+      .finally(() => topUps.delete(albumId)));
+  }
+
+  async function maybeTopUp(albumId) {
+    const left = await pending(albumId);
+    if (left.length < SHOW) topUpInBackground(albumId);
   }
 
   function generate(albumId) {
@@ -415,6 +481,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   // Returns { rec, albumId? } or null if there is no such rec.
   async function feedback(id, action) {
     let savedAlbumId = null;
+    let seedAlbumId = null;
     const result = await db.transaction(async client => {
       const row = await getRec(client, id);
       if (!row) return null;
@@ -428,6 +495,9 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       }
       if (row.feedback !== 'pending' && !(row.feedback === 'later' && row.snooze_until <= new Date())) {
         return { rec: toRec(row), unchanged: true };
+      }
+      if (action === 'dismiss' || action === 'not_my_taste') {
+        seedAlbumId = row.from_album_id === null ? null : Number(row.from_album_id);
       }
       let toAlbumId = row.to_album_id;
       let undo = null;
@@ -451,11 +521,20 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       else enrichInBackground(db, savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
     }
+    // A pass on a rec fetches a replacement once the spares run out.
+    if (seedAlbumId !== null) {
+      await maybeTopUp(seedAlbumId).catch(error => console.error('Recs (top-up):', error.message));
+    }
     return result;
   }
 
+  // Resolves when any top-up for the album finishes (for the panel to wait on).
+  function waitForTopUp(albumId) {
+    return topUps.get(albumId) ?? Promise.resolve();
+  }
+
   return {
-    list, generate, feedback, ACTIONS: [...Object.keys(FEEDBACK), 'undo'],
+    list, generate, feedback, waitForTopUp, ACTIONS: [...Object.keys(FEEDBACK), 'undo'],
     // For the weekly inbox (lib/inbox.js), which shares the pipeline.
     pipeline: { exclusions, negatives, similarArtistAlbums, resolveAndRank, store, stillWanted, REC_SELECT, toRec },
   };

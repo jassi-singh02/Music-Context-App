@@ -15,7 +15,8 @@ const { deriveFacts } = require('./derive');
 const RECS_WAIT_MS = 10_000;
 // Bump when matching improves, so older "none" rows are checked again.
 // 2: MusicBrainz retries without a trailing bracket (reissue labels).
-const WRITEUPS_VERSION = 2;
+// 3: another language's Wikipedia intro when there's no English article.
+const WRITEUPS_VERSION = 3;
 const SWEEP_FIRST_MS = 2 * 60 * 1000;
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,6 +28,12 @@ function lastfmUrl(artist, title) {
 function needsRun(row) {
   if (!row || row.status === 'error') return true;
   return row.status === 'none' && Number(row.facts?.version ?? 1) < WRITEUPS_VERSION;
+}
+
+// Artists: an artist with no summary yet is checked again when matching improves.
+function artistNeedsRun(row) {
+  if (!row || row.status === 'error') return true;
+  return !row.summary && Number(row.checked_version ?? 1) < WRITEUPS_VERSION;
 }
 
 function createWriteups({ db, discogs = null }) {
@@ -71,15 +78,18 @@ function createWriteups({ db, discogs = null }) {
 
   async function saveArtist(result) {
     await db.query(
-      `INSERT INTO artists (mbid, name, type, origin, origin_source, summary, source_url, source_revision, status, error, fetched_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+      `INSERT INTO artists (mbid, name, type, origin, origin_source, summary, source_url, source_revision, status, error,
+                            summary_lang, checked_version, fetched_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
        ON CONFLICT (mbid) DO UPDATE SET
          name = COALESCE(EXCLUDED.name, artists.name), type = COALESCE(EXCLUDED.type, artists.type),
          origin = EXCLUDED.origin, origin_source = EXCLUDED.origin_source, summary = EXCLUDED.summary,
          source_url = EXCLUDED.source_url, source_revision = EXCLUDED.source_revision,
-         status = EXCLUDED.status, error = EXCLUDED.error, fetched_at = now()`,
+         status = EXCLUDED.status, error = EXCLUDED.error, summary_lang = EXCLUDED.summary_lang,
+         checked_version = EXCLUDED.checked_version, fetched_at = now()`,
       [result.mbid, result.name ?? null, result.type ?? null, result.origin ?? null, result.originSource ?? null,
-        result.summary ?? null, result.sourceUrl ?? null, result.revision ?? null, result.status, result.error ?? null],
+        result.summary ?? null, result.sourceUrl ?? null, result.revision ?? null, result.status, result.error ?? null,
+        result.summaryLang ?? null, WRITEUPS_VERSION],
     );
   }
 
@@ -131,7 +141,7 @@ function createWriteups({ db, discogs = null }) {
 
     // 2. Wikipedia: the album's article (a MusicBrainz outage stores an error here too, so it's retried).
     if (force || needsRun(rows.wikipedia)) {
-      const wiki = await collectWikipedia({ artist: album.artist, title: album.title }, mb);
+      const wiki = await collectWikipedia({ artist: album.artist, title: album.title, country: album.country }, mb);
       await saveRow(albumId, 'wikipedia', wiki, {
         sourceUrl: wiki.sourceUrl,
         revision: wiki.revision,
@@ -141,7 +151,7 @@ function createWriteups({ db, discogs = null }) {
         ratings: wiki.ratings,
         genres: wiki.genres,
         links: wiki.discogsMasterId ? { discogsMasterId: wiki.discogsMasterId } : {},
-        facts: { matchedBy: wiki.matchedBy ?? null, title: wiki.title ?? null, rejected: wiki.rejected ?? null },
+        facts: { matchedBy: wiki.matchedBy ?? null, title: wiki.title ?? null, lang: wiki.lang ?? null, rejected: wiki.rejected ?? null },
         licenseNote: wiki.licenseNote,
       });
     }
@@ -157,7 +167,7 @@ function createWriteups({ db, discogs = null }) {
     // 4. Artists: the credited artist (composer, for classical) and the performer.
     const artistRows = await loadArtists([album.artist_mbid, performerMbid]);
     for (const mbid of [album.artist_mbid, performerMbid].filter(Boolean)) {
-      if (force || needsRun(artistRows[mbid])) await saveArtist(await collectArtist(mbid));
+      if (force || artistNeedsRun(artistRows[mbid])) await saveArtist(await collectArtist(mbid));
     }
   }
 
@@ -182,7 +192,7 @@ function createWriteups({ db, discogs = null }) {
     const artistRows = await loadArtists([album.artist_mbid, rows.performer?.facts?.mbid]);
     const pending = needsRun(rows.musicbrainz) || needsRun(rows.wikipedia)
       || (album.performers && needsRun(rows.performer))
-      || [album.artist_mbid, rows.performer?.facts?.mbid].filter(Boolean).some(id => needsRun(artistRows[id]));
+      || [album.artist_mbid, rows.performer?.facts?.mbid].filter(Boolean).some(id => artistNeedsRun(artistRows[id]));
     if (pending) ensureInBackground(albumId);
   }
 
@@ -213,7 +223,10 @@ function createWriteups({ db, discogs = null }) {
 
   function artistView(row, role) {
     if (!row || row.status !== 'ok') return null;
-    return { role, name: row.name, origin: row.origin, summary: row.summary, url: row.source_url };
+    return {
+      role, name: row.name, origin: row.origin, summary: row.summary, url: row.source_url,
+      lang: row.summary ? row.summary_lang || 'en' : null,
+    };
   }
 
   // Everything the Context tab shows. Waits for a fetch already running, or
@@ -235,7 +248,8 @@ function createWriteups({ db, discogs = null }) {
     const discogsMasterId = mbLinks.discogsMasterId || rows.wikipedia?.links?.discogsMasterId || null;
 
     const links = [];
-    if (wiki) links.push({ label: 'Wikipedia', url: wiki.source_url });
+    const wikiLang = wiki?.facts?.lang || 'en';
+    if (wiki) links.push({ label: 'Wikipedia', url: wiki.source_url, lang: wikiLang });
     if (discogsMasterId) links.push({ label: 'Discogs', url: `https://www.discogs.com/master/${discogsMasterId}` });
     if (mbLinks.allmusic) links.push({ label: 'AllMusic', url: mbLinks.allmusic });
     if (mbLinks.rym) links.push({ label: 'Rate Your Music', url: mbLinks.rym });
@@ -248,6 +262,7 @@ function createWriteups({ db, discogs = null }) {
       ratings: wiki?.ratings || [],
       wikipedia: wiki && {
         title: wiki.facts?.title ?? null,
+        lang: wikiLang,
         url: wiki.source_url,
         revision: wiki.source_revision,
         summary: wiki.summary,
@@ -296,7 +311,8 @@ function createWriteups({ db, discogs = null }) {
                       GROUP BY w.album_id HAVING count(*) = 2)
           OR EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id
                        AND (w.status = 'error' OR (w.status = 'none' AND COALESCE((w.facts->>'version')::int, 1) < $1)))
-          OR EXISTS (SELECT 1 FROM artists ar WHERE ar.mbid = a.artist_mbid AND ar.status = 'error')
+          OR EXISTS (SELECT 1 FROM artists ar WHERE ar.mbid = a.artist_mbid
+                       AND (ar.status = 'error' OR (ar.summary IS NULL AND ar.checked_version < $1)))
         )
         ORDER BY s.album_id`,
       [WRITEUPS_VERSION],
@@ -332,4 +348,4 @@ function createWriteups({ db, discogs = null }) {
   return { ensure, ensureInBackground, onPageLoad, facts, factsForRecs, view, discogsFor, sweep, start };
 }
 
-module.exports = { createWriteups, lastfmUrl, needsRun, WRITEUPS_VERSION };
+module.exports = { createWriteups, lastfmUrl, needsRun, artistNeedsRun, WRITEUPS_VERSION };

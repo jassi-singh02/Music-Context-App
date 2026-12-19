@@ -4,7 +4,9 @@ const { albumInfobox, artistOrigin, musicRatings, sectionText, receptionSection,
 const { normalizeGenre, dropContained, genreChain, deriveFacts, decadeOf, buildScene } = require('../lib/writeups/derive');
 const { cleanNotes } = require('../lib/writeups/discogs');
 const { linksFrom, genresFrom } = require('../lib/musicbrainz');
-const { lastfmUrl, needsRun, WRITEUPS_VERSION } = require('../lib/writeups');
+const { lastfmUrl, needsRun, artistNeedsRun, WRITEUPS_VERSION } = require('../lib/writeups');
+const { wikipediaSitelinks, pickForeign } = require('../lib/writeups/languages');
+const { articleUrl } = require('../lib/writeups/wikipedia');
 const { cleanExtract } = require('../lib/writeups/wikipedia');
 const { articleMatches } = require('../lib/writeups/collect');
 
@@ -160,4 +162,34 @@ test('what gets fetched again: missing, error, or none from an older matcher; ne
   assert.equal(needsRun({ status: 'none', facts: {} }), true); // before versions existed
   assert.equal(needsRun({ status: 'none', facts: { version: WRITEUPS_VERSION } }), false);
   assert.equal(needsRun({ status: 'ok', facts: {} }), false);
+});
+
+test('artists without a summary are checked again when the matcher improves', () => {
+  assert.equal(artistNeedsRun(undefined), true);
+  assert.equal(artistNeedsRun({ status: 'error' }), true);
+  assert.equal(artistNeedsRun({ status: 'ok', summary: null, checked_version: 1 }), true);
+  assert.equal(artistNeedsRun({ status: 'ok', summary: null, checked_version: WRITEUPS_VERSION }), false);
+  assert.equal(artistNeedsRun({ status: 'ok', summary: 'A band.', checked_version: 1 }), false);
+});
+
+test('Wikidata sitelinks keep language Wikipedias only', () => {
+  assert.deepEqual(wikipediaSitelinks({
+    enwiki: { title: 'A' }, jawiki: { title: 'B' }, zh_yuewiki: { title: 'C' },
+    commonswiki: { title: 'D' }, jawikiquote: { title: 'E' }, specieswiki: { title: 'F' },
+  }), { en: 'A', ja: 'B', 'zh-yue': 'C' });
+});
+
+test('another language: the artist country first, then the biggest Wikipedias', () => {
+  const links = { fr: 'Fr', ja: 'Ja', ru: 'Ru' };
+  assert.deepEqual(pickForeign(links, 'JP'), { lang: 'ja', title: 'Ja' });
+  assert.deepEqual(pickForeign(links, 'BR'), { lang: 'fr', title: 'Fr' }); // no pt article
+  assert.deepEqual(pickForeign(links, null), { lang: 'fr', title: 'Fr' });
+  assert.deepEqual(pickForeign({ xh: 'Xh' }, 'ZA'), { lang: 'xh', title: 'Xh' });
+  assert.equal(pickForeign({ en: 'En' }, 'US'), null);
+  assert.equal(pickForeign({}, 'JP'), null);
+});
+
+test('Wikipedia language codes are checked before they go into a URL', () => {
+  assert.equal(articleUrl('ひこうき雲', 'ja'), `https://ja.wikipedia.org/wiki/${encodeURIComponent('ひこうき雲')}`);
+  assert.throws(() => articleUrl('X', 'evil.com/'), /Invalid Wikipedia language/);
 });
