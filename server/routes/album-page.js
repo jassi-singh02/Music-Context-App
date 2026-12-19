@@ -50,13 +50,6 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
     res.json({ writeups: view });
   }));
 
-  // Refetches every source, ok and none rows included.
-  router.post('/:id/writeups/refresh', handle(async (id, req, res) => {
-    if (!(await shelf.getAlbum(id))) return res.status(404).json({ error: 'No such album' });
-    await writeups.ensure(id, { force: true });
-    res.json({ writeups: await writeups.view(id) });
-  }));
-
   // Discogs, live (its terms cap caching at six hours): { discogs } or { discogs: null }.
   router.get('/:id/discogs', handle(async (id, req, res) => {
     res.json({ discogs: await writeups.discogsFor(id) });

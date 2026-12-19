@@ -4,8 +4,9 @@ import { formatTimestamp } from './shelf'
 
 // The Context tab: what's been written about the album, from Wikipedia and
 // MusicBrainz (stored) and Discogs (live). Nothing here comes from Claude,
-// apart from an old "Start with" pick, labelled as such.
-// onFacts(facts) updates the header's genre chips after a first fetch.
+// apart from an old "Start with" pick, labelled as such. The album page
+// requests the writeups when it opens and passes them in as `state`;
+// Discogs loads here, when the tab is first shown.
 
 function paragraphs(text) {
   return String(text || '').split(/\n{2,}|\n/).map(p => p.trim()).filter(Boolean)
@@ -102,46 +103,36 @@ function DiscogsBlock({ discogs }) {
   )
 }
 
-function WriteupsPanel({ album, onFacts }) {
-  const [state, setState] = useState({ status: 'loading' })
+// Why the album has no article, from what each source answered.
+function missingNote(w) {
+  const { musicbrainz, wikipedia } = w.sources || {}
+  if (musicbrainz === 'error') return 'MusicBrainz didn’t answer. It’ll try again next time you open this album.'
+  if (musicbrainz === 'none' || musicbrainz === null) {
+    return `Couldn’t match this album on MusicBrainz, so there’s no Wikipedia or Discogs entry to pull from.${w.verified ? '' : ' Pick the right album on the Album tab to try again.'}`
+  }
+  if (wikipedia === 'error') return 'Wikipedia didn’t answer. It’ll try again next time you open this album.'
+  return 'MusicBrainz has this album, but there’s no English Wikipedia article for it.'
+}
+
+function WriteupsPanel({ album, state }) {
   const [discogs, setDiscogs] = useState(null)
-
-  function loadDiscogs(writeups) {
-    if (!writeups.hasDiscogs) return setDiscogs(null)
-    apiFetch(`/albums/${album.id}/discogs`)
-      .then(data => setDiscogs(data.discogs))
-      .catch(() => setDiscogs(null)) // a source that fails just doesn't show
-  }
-
-  function show(writeups) {
-    setState({ status: 'done', writeups })
-    onFacts({ genres: writeups.genres, scene: writeups.scene, isClassical: writeups.isClassical })
-    loadDiscogs(writeups)
-  }
+  const hasDiscogs = state.data?.hasDiscogs
 
   useEffect(() => {
+    if (!hasDiscogs) return undefined
     let cancelled = false
-    apiFetch(`/albums/${album.id}/writeups`)
-      .then(data => { if (!cancelled) show(data.writeups) })
-      .catch(err => !cancelled && setState({ status: 'error', error: err.message }))
+    apiFetch(`/albums/${album.id}/discogs`)
+      .then(data => { if (!cancelled) setDiscogs(data.discogs) })
+      .catch(() => {}) // a source that fails just doesn't show
     return () => { cancelled = true }
-    // Runs once per album: the panel is keyed by album id.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  function refresh() {
-    setState(s => ({ ...s, refreshing: true }))
-    apiFetch(`/albums/${album.id}/writeups/refresh`, { method: 'POST' })
-      .then(data => show(data.writeups))
-      .catch(() => setState(s => ({ ...s, refreshing: false })))
-  }
+  }, [album.id, hasDiscogs, state.data])
 
   if (state.status === 'loading') {
     return <p className="status" aria-live="polite">Gathering what’s been written about this album… (the first time can take half a minute)</p>
   }
   if (state.status === 'error') return <p className="status status--error" role="alert">{state.error}</p>
 
-  const w = state.writeups
+  const w = state.data
   const wiki = w.wikipedia
   const hasAlbumText = Boolean(wiki && (wiki.summary || wiki.reception))
   // Classical: composer and performer, each labelled. Otherwise the artist's
@@ -150,10 +141,11 @@ function WriteupsPanel({ album, onFacts }) {
     ? [[w.artist, 'About the composer'], [w.performer, 'About the performer']]
     : hasAlbumText ? [] : [[w.artist, 'About the artist']]
   const shownPeople = people.filter(([p]) => p?.summary)
-  const nothing = !hasAlbumText && w.ratings.length === 0 && shownPeople.length === 0 && !discogs
 
   return (
     <div className="writeups">
+      {!hasAlbumText && <p className="writeup-note">{missingNote(w)}</p>}
+
       {(w.scene || w.startWith) && (
         <dl className="context-facts">
           {w.scene && <div><dt>Scene</dt><dd>{w.scene}</dd></div>}
@@ -186,8 +178,6 @@ function WriteupsPanel({ album, onFacts }) {
 
       {discogs && <DiscogsBlock discogs={discogs} />}
 
-      {nothing && <p className="status">Nothing written about this album yet.</p>}
-
       <section className="writeup-block" aria-labelledby="links-heading">
         <h3 className="timeline-group" id="links-heading">Elsewhere</h3>
         <ul className="writeup-links">
@@ -199,12 +189,7 @@ function WriteupsPanel({ album, onFacts }) {
         </ul>
       </section>
 
-      <p className="context-meta" aria-live="polite">
-        {w.fetchedAt ? `Gathered ${formatTimestamp(w.fetchedAt)}` : 'Not gathered yet'}
-        {state.refreshing ? ' · refreshing…' : (
-          <> · <button type="button" className="link-button" onClick={refresh}>Refresh</button></>
-        )}
-      </p>
+      {w.fetchedAt && <p className="context-meta">Gathered {formatTimestamp(w.fetchedAt)}</p>}
     </div>
   )
 }

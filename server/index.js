@@ -44,6 +44,8 @@ const shelf = db.configured ? createShelfStore(db) : null;
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
+// Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
+if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
 const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, lastfmSync, writeups }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.

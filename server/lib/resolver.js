@@ -203,6 +203,29 @@ async function upsertAlbum(client, data) {
   return inserted.rows[0].id;
 }
 
+// The album's release group on MusicBrainz, or null. If the title as given
+// finds nothing, it tries once more without a trailing bracketed part, for
+// reissue labels the edition rules don't know ("Shahen-Shah (Real World
+// Gold)" → "Shahen-Shah"). Never when that leaves just the artist's name:
+// "Weezer (Blue Album)" must not become "Weezer", a different album.
+// allowEp: false for full-length albums (7+ tracks), so they never link to a same-titled EP.
+async function findAlbumReleaseGroup(artist, title, { allowEp = true } = {}) {
+  const options = { titleKey: t => toKey(stripEdition(t)), allowEp };
+  const bare = stripEdition(title);
+  const found = await musicbrainz.findReleaseGroup(artist, bare, options);
+  if (found) return found;
+  const shorter = shorterTitle(bare, artist);
+  return shorter ? musicbrainz.findReleaseGroup(artist, shorter, options) : null;
+}
+
+// The title without one trailing (…) or […], or null if there's none or
+// what's left is empty or the artist's name.
+function shorterTitle(title, artist) {
+  const shorter = title.replace(/\s*[([][^)\]]*[)\]]\s*$/, '').trim();
+  if (!shorter || shorter === title) return null;
+  return matchKey(shorter) === matchKey(artist) ? null : shorter;
+}
+
 // Albums that need enrichment are retried at most this often (failures are
 // usually MusicBrainz throttling).
 const ENRICH_RETRY_MS = 10 * 60 * 1000;
@@ -233,10 +256,7 @@ async function enrichAlbum(db, albumId) {
 
   const rg = row.musicbrainz_id
     ? await musicbrainz.getReleaseGroup(row.musicbrainz_id)
-    : await musicbrainz.findReleaseGroup(row.artist, stripEdition(row.title), {
-      titleKey: t => toKey(stripEdition(t)),
-      allowEp: row.track_count < 7, // a full-length album shouldn't link to a same-titled EP
-    });
+    : await findAlbumReleaseGroup(row.artist, row.title, { allowEp: row.track_count < 7 });
   if (!rg) return;
 
   const country = row.country || await musicbrainz.getArtistCountry(rg.artistId);
@@ -252,4 +272,4 @@ async function enrichAlbum(db, albumId) {
   );
 }
 
-module.exports = { matchKey, findConfident, rankCandidates, prepareAlbum, prepareFromName, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };
+module.exports = { matchKey, shorterTitle, findAlbumReleaseGroup, findConfident, rankCandidates, prepareAlbum, prepareFromName, upsertAlbum, enrichAlbum, enrichInBackground, needsEnrichment };

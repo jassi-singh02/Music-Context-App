@@ -12,9 +12,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
-const { prepareAlbum } = require('../lib/resolver');
-const musicbrainz = require('../lib/musicbrainz');
-const { stripEdition, toKey } = require('../lib/normalize');
+const { prepareAlbum, findAlbumReleaseGroup } = require('../lib/resolver');
 const { createLastfmClient } = require('../lib/lastfm');
 const { collectMusicbrainz, collectWikipedia, collectArtist, findPerformer } = require('../lib/writeups/collect');
 const { deriveFacts } = require('../lib/writeups/derive');
@@ -44,10 +42,7 @@ async function lastfmList() {
 async function releaseGroupFor(data) {
   if (!data.verified) return { status: 'none', why: 'unverified (enrichment skips these)' };
   try {
-    const rg = await musicbrainz.findReleaseGroup(data.artist, stripEdition(data.title), {
-      titleKey: t => toKey(stripEdition(t)),
-      allowEp: (data.tracklist?.length ?? 0) < 7,
-    });
+    const rg = await findAlbumReleaseGroup(data.artist, data.title, { allowEp: (data.tracklist?.length ?? 0) < 7 });
     return rg ? { status: 'ok', id: rg.id } : { status: 'none', why: 'no confident release group' };
   } catch (error) {
     return { status: 'error', error: error.message };

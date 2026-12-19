@@ -132,6 +132,8 @@ function AlbumPage({ id }) {
   const [notice, setNotice] = useState('')
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  // Requested as soon as the page opens, so the Context tab is ready when you get there.
+  const [writeups, setWriteups] = useState({ status: 'loading' })
 
   const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'album'
 
@@ -143,6 +145,11 @@ function AlbumPage({ id }) {
 
   useEffect(() => {
     load()
+    let cancelled = false
+    apiFetch(`/albums/${encodeURIComponent(id)}/writeups`)
+      .then(result => { if (!cancelled) setWriteups({ status: 'done', data: result.writeups }) })
+      .catch(err => { if (!cancelled) setWriteups({ status: 'error', error: err.message }) })
+    return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
@@ -150,7 +157,8 @@ function AlbumPage({ id }) {
   if (!data) return <p className="status" aria-live="polite">Loading…</p>
 
   const { album, entry, log } = data
-  const genres = data.facts?.genres ?? []
+  // Fresh writeups win over the facts that came with the page (the first visit has none yet).
+  const genres = writeups.data?.genres ?? data.facts?.genres ?? []
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
 
@@ -341,11 +349,7 @@ function AlbumPage({ id }) {
 
       {tab === 'context' && (
         <TabPanel id="context">
-          <WriteupsPanel
-            key={album.id}
-            album={album}
-            onFacts={facts => setData(d => ({ ...d, facts }))}
-          />
+          <WriteupsPanel album={album} state={writeups} />
         </TabPanel>
       )}
 
