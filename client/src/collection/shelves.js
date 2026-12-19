@@ -1,0 +1,113 @@
+// The Collection's shelves: plain functions over the albums from
+// GET /api/collection. No shelf tables; every shelf is computed here.
+// Each shelf: { id, title, subtitle, filter(album, now), sort(a, b),
+// browseQuery, meta?(album) } — meta is the card's one line, when the shelf
+// has its own.
+
+export const TOP_SHELF_MAX = 20
+export const ROW_MAX = 12
+export const RECENT_DAYS = 30
+export const STALE_MIN_PLAYS = 50
+export const STALE_MONTHS = 6
+export const PARTIAL_MIN_PLAYS = 30
+export const PARTIAL_MAX_SHARE = 0.5
+export const STYLE_SHELVES = 2
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const byPlays = (a, b) => (b.plays ?? 0) - (a.plays ?? 0)
+const monthYear = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+
+function monthsAgo(now, months) {
+  const d = new Date(now)
+  d.setMonth(d.getMonth() - months)
+  return d
+}
+
+export const topShelf = {
+  id: 'top',
+  title: 'Top shelf',
+  subtitle: 'Your favorites, in your order',
+  filter: album => album.topShelfPosition !== null,
+  sort: (a, b) => a.topShelfPosition - b.topShelfPosition,
+  browseQuery: { shelf: 'top' },
+}
+
+export const recentlyAdded = {
+  id: 'recent',
+  title: 'Recently added',
+  subtitle: `Added in the last ${RECENT_DAYS} days`,
+  filter: (album, now) => now - new Date(album.addedAt) <= RECENT_DAYS * DAY_MS,
+  sort: (a, b) => new Date(b.addedAt) - new Date(a.addedAt),
+  browseQuery: { shelf: 'recent' },
+}
+
+export const notInAWhile = {
+  id: 'stale',
+  title: 'Haven’t played in a while',
+  subtitle: `${STALE_MIN_PLAYS}+ plays, nothing in ${STALE_MONTHS} months`,
+  needsScrobbles: true,
+  filter: (album, now) => (album.plays ?? 0) >= STALE_MIN_PLAYS
+    && album.lastPlayedAt !== null && new Date(album.lastPlayedAt) < monthsAgo(now, STALE_MONTHS),
+  sort: byPlays,
+  browseQuery: { shelf: 'stale' },
+  meta: album => `Last played ${monthYear(album.lastPlayedAt)}`,
+}
+
+export const heardPart = {
+  id: 'partial',
+  title: 'Only heard part of',
+  subtitle: `${PARTIAL_MIN_PLAYS}+ plays, under half the tracks`,
+  needsScrobbles: true,
+  filter: album => (album.plays ?? 0) >= PARTIAL_MIN_PLAYS
+    && album.trackCount > 0 && album.distinctTracksPlayed !== null
+    && album.distinctTracksPlayed / album.trackCount < PARTIAL_MAX_SHARE,
+  sort: byPlays,
+  browseQuery: { shelf: 'partial' },
+  meta: album => `Heard ${album.distinctTracksPlayed} of ${album.trackCount} tracks`,
+}
+
+// The most common styles, most albums first (ties: A–Z).
+export function topStyles(albums, limit) {
+  const counts = new Map()
+  for (const album of albums) for (const style of album.styles) counts.set(style, (counts.get(style) || 0) + 1)
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+}
+
+function styleShelf(style, count) {
+  return {
+    id: `style:${style}`,
+    title: `${style[0].toUpperCase()}${style.slice(1)} · ${count}`,
+    subtitle: 'One of your most common styles',
+    filter: album => album.styles.includes(style),
+    sort: byPlays,
+    browseQuery: { style: [style] },
+  }
+}
+
+// Every shelf by id, for "See all" (Browse all's shelf filter) and "Only from".
+export function allShelves(albums) {
+  return [
+    topShelf, recentlyAdded, notInAWhile, heardPart,
+    ...topStyles(albums, STYLE_SHELVES).map(([style, count]) => styleShelf(style, count)),
+  ]
+}
+
+export function shelfById(albums, id) {
+  return allShelves(albums).find(s => s.id === id) ?? null
+}
+
+// Shelves with their albums, in order. Empty shelves are left out (the Top
+// shelf is kept so it can be filled), and so are the scrobble shelves until
+// the history has synced.
+export function buildShelves(albums, { scrobblesReady, now = new Date() }) {
+  return allShelves(albums)
+    .filter(shelf => !shelf.needsScrobbles || scrobblesReady)
+    .map(shelf => {
+      const items = albums.filter(a => shelf.filter(a, now)).sort(shelf.sort)
+      return { shelf, items, total: items.length }
+    })
+    .filter(({ shelf, total }) => total > 0 || shelf.id === 'top')
+}

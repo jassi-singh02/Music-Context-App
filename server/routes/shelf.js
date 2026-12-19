@@ -107,14 +107,6 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
     }));
   }));
 
-  router.put('/collection/order', handle(async (req, res) => {
-    const ids = req.body?.ids;
-    if (!Array.isArray(ids) || ids.length > 5000) throw new ValidationError('ids must be a list');
-    const ok = await shelf.reorderCollection(ids.map(parseId));
-    if (!ok) return res.status(409).json({ error: 'Your collection changed since this page loaded. Reload and try again.' });
-    res.status(204).end();
-  }));
-
   // Which Last.fm chart albums are already on the shelf.
   router.post('/lookup', handle(async (req, res) => {
     const albums = req.body?.albums;

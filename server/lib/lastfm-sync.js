@@ -2,6 +2,7 @@
 // counts (album.getInfo) for the variants your shelf albums match. Plays are
 // read from that table by the shelf queries; nothing here touches the shelf.
 const { stripEdition, toKey } = require('./normalize');
+const { createScrobbleSync } = require('./scrobble-sync');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CHECK_EVERY_MS = 60 * 60 * 1000;
@@ -48,6 +49,7 @@ function mergeLibrary(albums) {
 
 function createLastfmSync({ db, lastfm, pauseMs = PAUSE_MS, log = console }) {
   let running = null;
+  const scrobbleSync = createScrobbleSync({ db, lastfm, withRetry, pauseMs, log });
 
   async function status() {
     const { rows } = await db.query('SELECT started_at, finished_at, album_count, error FROM lastfm_sync WHERE id = 1');
@@ -134,12 +136,33 @@ function createLastfmSync({ db, lastfm, pauseMs = PAUSE_MS, log = console }) {
         [albums.length],
       );
       log.info?.(`Last.fm sync: ${albums.length} albums, ${filled} track counts fetched`);
+      // Scrobble history: a failure here leaves plays as synced.
+      await syncScrobbles().catch(() => {});
     } catch (error) {
       // Keep the previous library; plays stay as of the last good sync.
       await db.query('UPDATE lastfm_sync SET error = $1 WHERE id = 1', [String(error.message).slice(0, 500)]).catch(() => {});
       log.error?.('Last.fm sync failed:', error.message);
       throw error;
     }
+  }
+
+  // Scrobbles on their own too, so the first backfill doesn't wait for the
+  // next daily library sync.
+  let scrobblesRunning = null;
+  function syncScrobbles() {
+    if (!scrobblesRunning) {
+      scrobblesRunning = scrobbleSync.sync()
+        .then(added => log.info?.(`Scrobbles: ${added} new`))
+        .catch(error => { log.error?.('Scrobble sync failed:', error.message); throw error; })
+        .finally(() => { scrobblesRunning = null; });
+    }
+    return scrobblesRunning;
+  }
+
+  async function scrobblesStale() {
+    const row = (await db.query('SELECT scrobbles_synced_at FROM lastfm_sync WHERE id = 1')).rows[0];
+    const last = row?.scrobbles_synced_at ? new Date(row.scrobbles_synced_at).getTime() : 0;
+    return Date.now() - last >= DAY_MS;
   }
 
   // Starts a sync unless one is running. Resolves when it finishes.
@@ -153,7 +176,10 @@ function createLastfmSync({ db, lastfm, pauseMs = PAUSE_MS, log = console }) {
     if (running) return;
     // Don't retry a failed sync more than hourly (this check runs hourly).
     const last = syncedAt ? new Date(syncedAt).getTime() : 0;
-    if (Date.now() - last < DAY_MS) return;
+    if (Date.now() - last < DAY_MS) {
+      if (!scrobblesRunning && await scrobblesStale()) await syncScrobbles().catch(() => {});
+      return;
+    }
     if (startedAt && Date.now() - new Date(startedAt).getTime() < CHECK_EVERY_MS / 2) return;
     await sync();
   }

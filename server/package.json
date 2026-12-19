@@ -10,7 +10,8 @@
     "migrate:down": "node-pg-migrate down -m migrations -j sql --envPath .env",
     "migrate:create": "node-pg-migrate create -m migrations -j sql",
     "check-resolver": "node scripts/check-resolver.js",
-    "check-writeups": "node scripts/check-writeups.js"
+    "check-writeups": "node scripts/check-writeups.js",
+    "seed-collection": "node scripts/seed-collection.js"
   },
   "keywords": [],
   "author": "",
