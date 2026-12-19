@@ -1,12 +1,16 @@
 // MusicBrainz web service. Rules: a descriptive User-Agent and at most one
 // request per second, so every call goes through a serial queue.
-const { fetchJson } = require('./http');
+const { fetchJson, USER_AGENT } = require('./http');
 
 const BASE = 'https://musicbrainz.org/ws/2';
-const USER_AGENT = 'MusicConsole/0.1 (personal single-user app)';
 const MIN_INTERVAL_MS = 1100;
 const RETRIES_ON_503 = 4; // MusicBrainz sheds load with 503s; enrichment runs in the background so it can wait
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// 503 is MusicBrainz shedding load; 500/502/504 and timeouts come and go too.
+function isTransient(error) {
+  return error.status === undefined || [500, 502, 503, 504].includes(error.status);
+}
 
 let queue = Promise.resolve();
 let lastRequestAt = 0;
@@ -17,7 +21,7 @@ function mbGet(path, params = {}) {
     if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
     lastRequestAt = Date.now();
     const query = new URLSearchParams({ ...params, fmt: 'json' });
-    // MusicBrainz answers 503 when its rate pool is drained; back off and retry.
+    // MusicBrainz answers 503 when its rate pool is drained; back off and retry (other transient failures too).
     for (let attempt = 0; ; attempt++) {
       try {
         return await fetchJson(`${BASE}${path}?${query}`, {
@@ -25,7 +29,7 @@ function mbGet(path, params = {}) {
           headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
         });
       } catch (error) {
-        if (error.status !== 503 || attempt >= RETRIES_ON_503) throw error;
+        if (!isTransient(error) || attempt >= RETRIES_ON_503) throw error;
         await new Promise(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
         lastRequestAt = Date.now();
       }
@@ -102,4 +106,72 @@ async function getArtistCountry(artistMbid) {
   return artist.country || artist.area?.['iso-3166-1-codes']?.[0] || null;
 }
 
-module.exports = { searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };
+// URL relationships worth keeping, by MusicBrainz relation type. Rate Your
+// Music has no type of its own: it arrives as "other databases".
+function linksFrom(relations) {
+  const links = {};
+  for (const rel of relations || []) {
+    const url = rel.url?.resource;
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) continue;
+    if (rel.type === 'wikidata') {
+      const qid = url.match(/wikidata\.org\/wiki\/(Q\d+)/)?.[1];
+      if (qid && !links.wikidata) links.wikidata = qid;
+    } else if (rel.type === 'wikipedia') {
+      const title = url.match(/^https?:\/\/en\.wikipedia\.org\/wiki\/(.+)$/)?.[1];
+      if (title && !links.wikipediaTitle) links.wikipediaTitle = decodeURIComponent(title).replace(/_/g, ' ');
+    } else if (rel.type === 'discogs') {
+      const master = url.match(/discogs\.com\/master\/(\d+)/)?.[1];
+      if (master && !links.discogsMasterId) links.discogsMasterId = master;
+    } else if (rel.type === 'allmusic') {
+      if (!links.allmusic) links.allmusic = url;
+    } else if (rel.type === 'other databases' && /^https?:\/\/(www\.)?rateyourmusic\.com\//i.test(url)) {
+      if (!links.rym) links.rym = url;
+    }
+  }
+  return links;
+}
+
+// Genres by votes, most voted first, keeping only genres with at least one vote.
+function genresFrom(genres) {
+  return (genres || [])
+    .filter(g => typeof g.name === 'string' && (g.count ?? 0) >= 1)
+    .sort((a, b) => b.count - a.count)
+    .map(g => g.name);
+}
+
+// A release group with its links and genres, for writeups.
+async function getReleaseGroupDetails(mbid) {
+  if (!MBID.test(mbid)) throw new Error('Invalid MBID');
+  const rg = await mbGet(`/release-group/${mbid}`, { inc: 'artist-credits+url-rels+genres' });
+  return {
+    id: rg.id,
+    title: rg.title,
+    firstReleaseDate: rg['first-release-date'] || null,
+    artistMbid: rg['artist-credit']?.[0]?.artist?.id ?? null,
+    artistName: rg['artist-credit']?.[0]?.artist?.name ?? null,
+    genres: genresFrom(rg.genres),
+    links: linksFrom(rg.relations),
+  };
+}
+
+// An artist with its areas and links, for "About the artist" and origin.
+async function getArtistDetails(mbid) {
+  if (!MBID.test(mbid)) throw new Error('Invalid MBID');
+  const artist = await mbGet(`/artist/${mbid}`, { inc: 'url-rels' });
+  return {
+    id: artist.id,
+    name: artist.name,
+    type: artist.type || null,
+    area: artist.area?.name || null,
+    beginArea: artist['begin-area']?.name || null,
+    links: linksFrom(artist.relations),
+  };
+}
+
+// Artist search results by name, best first ({ id, name, score }).
+async function searchArtists(name, limit = 5) {
+  const data = await mbGet('/artist/', { query: `artist:${quote(name)}`, limit: String(limit) });
+  return (data.artists || []).map(a => ({ id: a.id, name: a.name, score: a.score ?? 0 }));
+}
+
+module.exports = { getReleaseGroupDetails, getArtistDetails, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };

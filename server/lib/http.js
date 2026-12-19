@@ -2,6 +2,10 @@
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+// Sent to MusicBrainz, Wikimedia and Discogs, which all ask for a descriptive
+// User-Agent with contact details. A public URL only; no personal email.
+const USER_AGENT = 'MusicConsole/1.0 (+https://github.com/jassi-singh02/Music-Context-App)';
+
 class UpstreamError extends Error {
   constructor(message, { status, body } = {}) {
     super(message);
@@ -38,4 +42,4 @@ async function fetchJson(url, { timeoutMs = DEFAULT_TIMEOUT_MS, ...init } = {}) 
   return body;
 }
 
-module.exports = { fetchJson, UpstreamError };
+module.exports = { fetchJson, UpstreamError, USER_AGENT };

@@ -1,6 +1,6 @@
 # Music Console planning doc
 
-Dec 14, 2026 · @Jaskaran · last updated Dec 15, 2026 (round 5: Queue / Log / Collection model and Last.fm plays; Phase 1a–1c shipped)
+Dec 14, 2026 · @Jaskaran · last updated Dec 18, 2026 (slice 2e: Context tab from sources; Check reviews removed)
 
 ## Vision and guiding principles
 
@@ -15,6 +15,7 @@ The Music Console is a shelf of music to listen through, like a virtual vinyl co
 **Principles**
 
 - Code supplies the facts, the model supplies the judgment. Album metadata, country and year come from Deezer and MusicBrainz, never from Claude's memory.
+- **AI only where judgment is the product.** Right now that's recommendations. Facts, genres, scene and context come from sources, never from Claude.
 - A complement to Spotify's algorithm, not a replacement. Listening happens in Spotify; the console decides what to listen to.
 - Saving an album should take two fields at most (source, optional note).
 - Every phase ends with something usable on its own.
@@ -32,10 +33,10 @@ These come from the whiteboard, the notebook answers to the 15 guiding questions
 | Where it's used | Desk and phone. Phone is for capturing recs from people or things seen online |
 | Database | Postgres on Railway (Hobby), with a nightly `pg_dump` backup job. Hobby has no volume backups or PITR (Pro only) |
 | Album identity | One row per release group (the work, not the edition). Deluxe and remaster editions map onto it; Deezer/Spotify IDs point at the best edition. **Classical:** different recordings (performers/conductor) are separate rows |
-| Album context | Phase 1: today's context, with the rec line removed. Phase 2: structured and scannable (genre, scene, country, era, key tracks, short "why it matters") laid out as chips/cards, not paragraphs |
+| Album context | Phase 1: today's context, with the rec line removed. Phase 2a: Claude-written context card. **Since 2e:** what's already been written about the album (Wikipedia, MusicBrainz, Discogs live), from sources only; genres and scene derived from facts |
 | Recs and vetting | Every rec is checked against Deezer/MusicBrainz. Unmatched recs show as unverified; matched ones get Spotify links |
 | Rec sources | Claude (picks names from memory, never metadata) plus Last.fm similar-artist data |
-| Rec grounding | Optional "check reviews" step: a Claude web search over critical reviews/blogs, run only on demand (button) or when a rec is saved. Never on every rec. Estimated cost below |
+| Rec grounding | Parked. "Check reviews" (a Claude web search, on a button) shipped in 2d and was removed in 2e: Wikipedia's ratings box covers critic scores for well-known albums. See the parking lot |
 | Rec feedback | Saved, dismissed, already heard it, not my taste |
 | Shelf fields | `source_type` (fixed list) + optional `source_detail` + optional capture note (why you saved it) |
 | Rating | 0.5–10 in half steps, optional, lives on log entries. Slider on desktop; decimal-keypad text input on phone |
@@ -107,7 +108,7 @@ Main nav: **Collection** (default) · **Queue** · **Listened** · **Diary** · 
 
 ### 2. Album page
 
-- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, plays / ≈ full listens / times logged / latest rating, the log timeline (undated entries under "Heard before"), source and capture note, queue and collection state, context. Unverified albums show their candidates to pick from.
+- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, plays / ≈ full listens / times logged / latest rating, the log timeline (undated entries under "Heard before"), source and capture note, queue and collection state, what's been written about it (Context tab). Unverified albums show their candidates to pick from.
 - Do: the action row, log a listen (optional date, rating 0.5–10, note), edit or delete an entry, star context (queues it), link Last.fm plays, open in Spotify, archive.
 
 ### 3. Add album (quick capture, phone-first)
@@ -118,7 +119,7 @@ Main nav: **Collection** (default) · **Queue** · **Listened** · **Diary** · 
 ### 4. Recommendations
 
 - See: recs from Claude and Last.fm, each with a reason, a verified or unverified badge and a Spotify link.
-- Do: save, dismiss, mark "already heard it" or "not my taste," or "check reviews" (on-demand web search).
+- Do: save, dismiss, mark "already heard it" or "not my taste", or Later.
 
 ### 5. Diary
 
@@ -135,17 +136,19 @@ Main nav: **Collection** (default) · **Queue** · **Listened** · **Diary** · 
 
 ## Data model
 
-Seven tables by the end of Phase 2, with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
+The core tables by the end of Phase 2 (small support tables like `claude_usage`, `rec_runs`, `inbox_batches` and `settings` aren't listed), with more added only when a feature needs them. Listening history is never copied in: Last.fm stays the source of truth for plays.
 
 | Table | Holds | Key fields | Phase |
 | --- | --- | --- | --- |
-| albums | Every real album (release group) the app knows about, checked once | artist, title, year, cover, country, musicbrainz\_release\_group\_id, deezer\_id, spotify\_id, upc, performers (classical only), verified | 1 |
+| albums | Every real album (release group) the app knows about, checked once | artist, title, year, cover, country, musicbrainz\_id (release group), artist\_mbid (first credited artist, 2e), deezer\_id, spotify\_id, upc, performers (classical only), verified. `review_check` / `review_checked_at` are unused since 2e | 1 |
 | shelf\_entries | Your relationship to an album (one per album) | album, queued\_at (nullable: in the queue), collection\_position (nullable: in the collection), source\_type, source\_detail, capture\_note, added\_at, archived\_at (nullable: soft delete), match\_candidates (JSON, for unverified automatic saves). Replaces status / favorite / deep\_dive in 1d | 1 |
 | log\_entries | The listening timeline: one row per listen or new thought | shelf\_entry, listened\_on (date, nullable: "heard before"), rating (0.5–10 in half steps, nullable), note (nullable), created\_at, updated\_at | 1 |
 | lastfm\_library | Your Last.fm album library, synced daily | artist, title, artist\_key, title\_key (normalized, edition stripped), playcount, track\_count, synced\_at | 1e |
 | lastfm\_aliases | Exact Last.fm names linked to an album, for spellings the keys miss | album, artist, title | 1e |
-| album\_context | Claude's structured context for an album, stored so it loads instantly the second time | album, genres, scene, country, era, key\_tracks, why\_it\_matters, model, starred, created\_at | 2 |
-| recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste), review\_check (nullable JSON: summary + cited sources) | 2 |
+| album\_context | Claude's context from 2a. Kept but hidden since 2e; only `where_to_start` still shows ("Start with … · Claude's pick (earlier)"). No new rows | album, genres, scene, era, key\_tracks, where\_to\_start, why\_it\_matters, model, created\_at | 2a |
+| album\_writeups | What's been written about an album, one row per source (musicbrainz / wikipedia / performer), fetched once | album, source, status (ok / none / error), error, source\_url, source\_revision, summary, reception, ratings (JSON), genres (JSON, source order), links (JSON), facts (JSON), license\_note, fetched\_at | 2e |
+| artists | Artists and classical performers by MusicBrainz id, fetched once per artist | mbid, name, type, origin, origin\_source (wikipedia / musicbrainz), summary, source\_url, source\_revision, status, error | 2e |
+| recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste / later), snooze\_until, undo | 2 |
 | follows | Artists and scenes alongside the Queue | type (artist / scene), name, musicbrainz\_id, note | 4 |
 | playlists | Spotify playlists the console builds and refreshes | spotify\_playlist\_id, source list, mode (first track / full album), last\_refreshed | 3 |
 
@@ -250,31 +253,31 @@ Spec agreed Dec 17 (design round), with these decisions:
 
 - **Album page by album id** (`/album/<albumId>`), for any album the app knows, on the shelf or not. Old entry-id links are not redirected.
 - **Tabs:** Album (log, plays, tracklist, source), Context, Recommendations; `?tab=album|context|recs`, accessible tablist, full-width on phone. Header always shows cover, facts, genre chips, the shelf actions and plays / ≈full listens / times logged / rating. Context and Recs load only when their tab first opens; the album page alone never calls Claude.
-- **Context card:** genres (2–4, normalized so they can filter), scene, era, key tracks (2–4, only titles on the tracklist), where to start (one of the key tracks), why it matters (max 2 sentences). Country comes from MusicBrainz, never Claude. Stored in `album_context` with model and prompt version; generated automatically on first open for shelf albums, behind a "Generate context" button otherwise; never regenerated automatically ("Regenerate" link).
+- **Context card (2a, replaced in 2e):** Claude-written genres, scene, era, key tracks, where to start and why it matters, stored in `album_context`. Since 2e the Context tab shows writeups from sources instead (below) and Claude is never called for context.
 - **Rec pipeline:** Generate → Resolve → Filter → Rank → Store → Show. Claude returns only artist, title and a concrete reason, with the last 20 "not my taste" as negatives; Last.fm adds the top album of similar artists. Filtered out: anything with a shelf entry (archived too), prior dismiss / heard / not my taste, more than 10 ≈full listens, snoozed until its date. Ranked: unheard 1.0, sampled 0.8, 1–10 full listens 0.6 ÷ listens. Album tab shows the top 5 of ~10, stored, "Refresh recs" link.
 - **Unverified recs** keep artist and title on the recommendations row (no album row) until Save or Already heard it; shown greyed with a Search link that prefills Add album. Rec albums skip MusicBrainz enrichment until saved or opened.
 - **Feedback:** Save (to Queue, with "rec from <album>" as the source), Later (snooze 30 days, then back in the inbox), Already heard it (undated log entry), Dismiss, Not my taste (also a negative example). Compact icon buttons with labels on hover, an Undo toast.
 - **Weekly inbox** (`/inbox`, mailbox icon with an unread badge): built from the past 7 days of plays, logs and ratings; Last.fm recs from similar artists of the week's top 3 artists (max 2 each); an empty week skips the batch. `INBOX_RECS=off` disables it; "Generate now" button. Replaces recs on the History report.
-- **Check reviews:** button only, Sonnet 5.5 with web search (max 3 searches), stored on the album, "Re-check".
+- **Check reviews (2d, removed in 2e):** a button that ran Sonnet 5.5 with web search (max 3 searches), stored on the album. Measured about $0.045 a check. Removed in 2e, parked.
 - **Usage:** every Claude call is logged in `claude_usage` (tokens, cache reads/writes). System prompts are marked cacheable.
 - **Dropped:** "starring context queues the album".
 
-Slices: **2a** tabbed album page by album id, stored context card, `claude_usage`. **2b** rec pipeline on the Recs tab, feedback buttons with Undo, Later. **2c** weekly inbox, nav badge, "Generate now". **2d** Check reviews. Then a **design slice**: Up next home (3–5 Queue picks, "played through, not logged", Collection below, Pick one button, batch logging), Queue as a cover grid with a list toggle, no year until MusicBrainz confirms plus a nightly retry, palette A and the fonts kept, phone-first.
+Slices: **2a** tabbed album page by album id, stored context card, `claude_usage`. **2b** rec pipeline on the Recs tab, feedback buttons with Undo, Later. **2c** weekly inbox, nav badge, "Generate now". **2d** Check reviews (shipped Dec 18, then removed). **2e** Context tab from sources (below). Then a **design slice**: Up next home (3–5 Queue picks, "played through, not logged", Collection below, Pick one button, batch logging), Queue as a cover grid with a list toggle, no year until MusicBrainz confirms plus a nightly retry, palette A and the fonts kept, phone-first.
+
+**Slice 2e: Context tab from sources (Dec 18).** The Context tab shows what's already been written about the album. Claude is never called for it (see the principle above).
+
+- **Sources.** MusicBrainz release group (links, genres, first release date, first credited artist) → Wikidata (English Wikipedia title, Discogs master ID P1954) → Wikipedia via the MediaWiki Action API: lead summary, the first "Critical reception / Reception / Critical response / Reviews" section as plain text, the {{Music ratings}} box as a table, infobox genres. Artists come from MusicBrainz (areas, links) and their Wikipedia article (summary, infobox origin).
+- **Matching.** A linked article must still match the album's title (a release group can point at a reissue's page: Pavement's Crooked Rain). Title search runs only when MusicBrainz has no Wikidata or Wikipedia link, never for self-titled albums, and a result counts only if it's an album article whose infobox artist (or its link target) and name match. Missing beats wrong.
+- **Storage.** `album_writeups` (one row per album per source: musicbrainz, wikipedia, performer) and `artists`. ok and none are never refetched automatically; error is retried quietly on the next album page load; Refresh refetches everything. Any album page load starts the fetch in the background; the Context tab waits for it.
+- **Discogs is live only.** Its API terms (May 27, 2025) forbid showing data more than 6 hours older than discogs.com and storing it longer than needed, so styles, community rating and notes are fetched when the Context tab opens and kept in memory for at most 6 hours, with "Data provided by Discogs" linking to the master page. The README carries the non-affiliation notice. Needs `DISCOGS_TOKEN`; without it Discogs is skipped quietly.
+- **Last.fm wiki dropped.** Last.fm's terms allow only temporary caching. The outbound links include the album's Last.fm page instead.
+- **Genres and scene, derived.** Genre chain: Wikipedia infobox, else MusicBrainz genres by votes; the first source with any genres wins, a genre contained as a whole word in another is dropped ("rock" next to "alternative rock"), max 3. Scene: "artist origin · decade · top genre" with whichever parts exist; origin from the artist's infobox (`origin` for groups, `birth_place` for people, first two comma parts), else MusicBrainz areas. Classical albums (performers, or "classical" in the chain) get no scene, and show composer and performer summaries. The rec prompt uses these derived values; the inbox prompt has no genre inputs.
+- **Fallbacks.** No album text: the artist's Wikipedia summary ("About the artist"). Nothing at all: "Nothing written about this album yet" plus links. Old Claude context stays hidden, except a "Start with: <track> · Claude's pick (earlier)" line.
+- **Check:** `npm run check-writeups` (in `server`) runs the pipeline without the database on your top 30 Last.fm albums plus hard cases, prints what each source found and the chips, and flags title-search matches.
 
 **Production note (Dec 17):** Railway ignores `railway.json` for this service; migrations run in `npm start` (`npm run migrate --prefix server && node server/index.js`). The server logs at startup whether the expected tables exist.
 
-**Cost estimate per "check reviews"** (Dec 2026 prices: web search $10 per 1,000 searches; Sonnet 5.5 $2 / $10 per 1M input/output tokens; Haiku 5.5 $0.10 / $0.50):
-
-| Model | Searches (≤3) | Tokens (~25K in, ~800 out) | Total |
-| --- | --- | --- | --- |
-| Sonnet 5.5 | $0.01–0.03 | ~$0.06 | **~$0.07–0.09** |
-| Haiku 5.5 | $0.01–0.03 | ~$0.003 | **~$0.015–0.035** |
-
-At 20 checks a month that is under $2 on Sonnet. The search fee, not tokens, dominates on Haiku.
-
-**Measured (Dec 18, slice 2d):** 3 searches, ~23K input tokens mostly served from cache, ~1K output, ~13 s: about **$0.045** a check. Every review must link to a URL that came back from a search; others are dropped. `claude_usage.web_searches` counts searches for cost checks.
-
-**Done when:** tabs work; the album page loads in under a second on a second visit; Claude is never called twice for one album's context; every rec is verified or marked; the weekly inbox and badge work; recs exclude shelf albums and albums with more than 10 full listens; unheard albums rank first.
+**Done when:** tabs work; the album page loads in under a second on a second visit; Claude is never called for context; every rec is verified or marked; the weekly inbox and badge work; recs exclude shelf albums and albums with more than 10 full listens; unheard albums rank first.
 
 ### Phase 3: Spotify and the playlist builder
 
@@ -311,8 +314,9 @@ Good ideas that aren't in any phase yet.
 - Reading your existing 500 Spotify playlists (the old Spotify Web App's export could be reused).
 - Instagram and TikTok: these stay manual capture with a source tag. No integrations.
 - Long-form reviews on log entries (and the review-blog export below).
-- Track flags with notes (Phase 2, with key tracks in context).
-- Web-search grounding for *every* AI rec (only on-demand checks are planned, in Phase 2).
+- Track flags with notes.
+- Web-search grounding for *every* AI rec.
+- Check reviews, done differently: web search paired with built-in data (e.g. read the reviews linked from Wikipedia's ratings box) instead of a standalone AI search. (A standalone version shipped in 2d and was removed in 2e.)
 - Comparing recordings of the same classical piece.
 - Year in review, Letterboxd-style.
 - Export notes and ratings as drafts for the album review blog.

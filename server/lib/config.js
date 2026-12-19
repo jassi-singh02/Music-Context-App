@@ -20,6 +20,8 @@ function loadConfig(env = process.env) {
     lastfmUsername: env.LASTFM_USERNAME,
     anthropicApiKey: env.ANTHROPIC_API_KEY,
     claudeModel: env.CLAUDE_MODEL || 'claude-sonnet-5-5',
+    // Optional: without it the Context tab skips Discogs quietly.
+    discogsToken: env.DISCOGS_TOKEN || null,
     appPassword: env.APP_PASSWORD,
     sessionSecret: env.SESSION_SECRET,
     // Optional until the database exists; /api/health reports its state.

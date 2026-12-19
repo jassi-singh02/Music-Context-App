@@ -41,4 +41,10 @@ Needs Node 20.11+, a local Postgres (e.g. Postgres.app), a [Last.fm API key](htt
 2. `createdb music_console`, then `npm run migrate` in `server/`.
 3. `npm install && npm run dev` in `server/` (:3001) and `client/` (:5173). Vite proxies `/api` to the server.
 
-`npm test` in `server/` runs the unit tests.
+`npm test` in `server/` runs the unit tests. `npm run check-resolver` and `npm run check-writeups` check album matching and the Context tab's sources against real albums without touching the database.
+
+## Data sources
+
+Album facts come from Deezer and MusicBrainz. The Context tab shows text from Wikipedia (CC BY-SA 4.0, credited and linked next to each excerpt) and live data from Discogs. Claude writes the recommendations only.
+
+This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.

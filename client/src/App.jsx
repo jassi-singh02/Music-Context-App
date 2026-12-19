@@ -139,7 +139,7 @@ function App() {
 
       <footer className="colophon">
         <small>
-          © {new Date().getFullYear()} Jaskaran Singh · Listening data from Last.fm · Context written by Claude
+          © {new Date().getFullYear()} Jaskaran Singh · Listening data from Last.fm · Context from Wikipedia, MusicBrainz and Discogs · Recommendations by Claude
         </small>
       </footer>
     </div>

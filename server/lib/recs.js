@@ -137,7 +137,7 @@ function toRec(row) {
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
+function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = null }) {
   const inFlight = new Map();
 
   // Albums never to recommend: anything with a shelf entry (archived too) and
@@ -169,9 +169,10 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
   }
 
   async function claudeCandidates(album) {
+    // Genres and scene come from sources (Wikipedia, MusicBrainz), never from Claude.
     const [negs, ctx] = await Promise.all([
       negatives(),
-      db.query('SELECT genres, scene FROM album_context WHERE album_id = $1', [album.id]).then(r => r.rows[0]),
+      writeups ? writeups.factsForRecs(album.id).catch(() => null) : null,
     ]);
     const raw = await claude.askJson({
       system: SYSTEM,
@@ -444,9 +445,10 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null }) {
       );
       return { rec: toRec(await getRec(client, id)), albumId: savedAlbumId };
     });
-    // A saved album gets its MusicBrainz details and Last.fm track count now.
+    // A saved album gets its MusicBrainz details, writeups and Last.fm track count now.
     if (savedAlbumId !== null) {
-      enrichInBackground(db, savedAlbumId);
+      if (writeups) writeups.ensureInBackground(savedAlbumId);
+      else enrichInBackground(db, savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
     }
     return result;

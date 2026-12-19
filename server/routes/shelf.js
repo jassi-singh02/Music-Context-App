@@ -45,7 +45,7 @@ function parseQuery(value) {
   return value.trim();
 }
 
-function shelfRouter({ db, shelf, lastfmSync = null }) {
+function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
   const router = express.Router();
 
   // Save from the action row: resolve the pick to an album, then queue it, add
@@ -73,8 +73,9 @@ function shelfRouter({ db, shelf, lastfmSync = null }) {
       return { albumId, ...added };
     });
 
-    // Country and release-group link fill in afterwards (MusicBrainz is slow).
-    enrichInBackground(db, result.albumId);
+    // Country, release-group link and writeups fill in afterwards (MusicBrainz is slow).
+    if (writeups) writeups.ensureInBackground(result.albumId);
+    else enrichInBackground(db, result.albumId);
     // Last.fm track count for ≈full listens, likewise.
     if (result.created && lastfmSync) {
       lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
@@ -175,7 +176,9 @@ function shelfRouter({ db, shelf, lastfmSync = null }) {
     if (result.outcome.conflictEntryId) {
       return res.status(409).json({ error: 'That album is already on your shelf.', entryId: result.outcome.conflictEntryId, albumId: result.albumId });
     }
-    enrichInBackground(db, result.albumId);
+    // A rematch is a different album: refetch its writeups from scratch.
+    if (writeups) writeups.ensure(result.albumId, { force: true }).catch(error => console.error('Writeups:', error.message));
+    else enrichInBackground(db, result.albumId);
     if (lastfmSync) await lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
     res.json({ entry: await shelf.getEntry(id), log: await shelf.listLog(id) });
   }));
