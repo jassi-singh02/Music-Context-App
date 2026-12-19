@@ -77,3 +77,12 @@ test('findConfident tolerates hyphens, a leading "The" and "(Complete)" editions
   assert.equal(findConfident(results, 'Freestyle Fellowship', 'To Whom It May Concern...')?.id, 'c');
   assert.equal(findConfident(results, 'Mars Volta', 'Frances the Mute'), null);
 });
+
+test('shorter title: one trailing bracket dropped, never down to the artist name', () => {
+  const { shorterTitle } = require('../lib/resolver');
+  assert.equal(shorterTitle('Shahen-Shah (Real World Gold)', 'Nusrat Fateh Ali Khan'), 'Shahen-Shah');
+  assert.equal(shorterTitle('Weezer (Blue Album)', 'Weezer'), null);
+  assert.equal(shorterTitle('Peter Gabriel [Melt]', 'Peter Gabriel'), null);
+  assert.equal(shorterTitle('Loveless', 'My Bloody Valentine'), null);
+  assert.equal(shorterTitle('(What’s the Story)', 'Oasis'), null);
+});

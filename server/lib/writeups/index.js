@@ -252,6 +252,12 @@ function createWriteups({ db, discogs = null }) {
       links,
       startWith: start?.where_to_start ?? null,
       fetchedAt: rows.musicbrainz?.fetched_at ?? null,
+      // Why the album might have no article: shown on the page as a short note.
+      sources: {
+        musicbrainz: rows.musicbrainz?.status ?? null,
+        wikipedia: rows.wikipedia?.status ?? null,
+      },
+      verified: Boolean(album.verified),
     };
   }
 

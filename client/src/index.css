@@ -2052,6 +2052,15 @@ select.text-input {
   font-weight: 500;
 }
 
+.writeup-note {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 2px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 .writeup-source,
 .writeup-aside {
   font-family: var(--font-ui);
