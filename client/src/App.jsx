@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
-import CollectionPage from './CollectionPage'
+import CollectionPage from './collection/CollectionPage'
 import ListPage from './ListPage'
 import DiaryPage from './DiaryPage'
 import ArchivePage from './ArchivePage'
@@ -85,13 +85,13 @@ function App() {
     content = (
       <Routes>
         <Route path="/" element={<CollectionPage />} />
-        <Route path="/collection/all" element={<ListPage view="collection" />} />
+        <Route path="/collection/all" element={<Navigate to="/?view=browse" replace />} />
         <Route path="/queue" element={<ListPage view="queue" />} />
         <Route path="/listened" element={<ListPage view="listened" />} />
         <Route path="/history" element={<HomePage />} />
         {/* Old addresses (before the Queue / Log / Collection model). */}
         <Route path="/listening" element={<Navigate to="/history" replace />} />
-        <Route path="/collection/favorites" element={<Navigate to="/collection/all" replace />} />
+        <Route path="/collection/favorites" element={<Navigate to="/?view=browse" replace />} />
         <Route path="/collection/to-listen" element={<Navigate to="/queue" replace />} />
         <Route path="/collection/deep-dive" element={<Navigate to="/queue" replace />} />
         <Route path="/collection/done" element={<Navigate to="/listened" replace />} />

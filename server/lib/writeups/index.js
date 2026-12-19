@@ -9,6 +9,7 @@
 // - one fetch per album at a time (concurrent callers share it).
 // Discogs is live only (its terms cap caching at six hours): see discogs.js.
 const { enrichAlbum } = require('../resolver');
+const musicbrainz = require('../musicbrainz');
 const { collectMusicbrainz, collectWikipedia, collectArtist, findPerformer } = require('./collect');
 const { deriveFacts } = require('./derive');
 
@@ -41,7 +42,8 @@ function createWriteups({ db, discogs = null }) {
 
   async function loadAlbum(albumId) {
     const { rows } = await db.query(
-      `SELECT id, artist, title, musicbrainz_id, country, performers, verified, artist_mbid FROM albums WHERE id = $1`,
+      `SELECT id, artist, title, musicbrainz_id, country, performers, verified, artist_mbid, label_checked_at
+         FROM albums WHERE id = $1`,
       [albumId],
     );
     return rows[0] || null;
@@ -136,6 +138,16 @@ function createWriteups({ db, discogs = null }) {
       if (mb.status === 'ok' && mb.artistMbid && mb.artistMbid !== album.artist_mbid) {
         await db.query('UPDATE albums SET artist_mbid = $2 WHERE id = $1', [albumId, mb.artistMbid]);
         album.artist_mbid = mb.artistMbid;
+      }
+    }
+
+    // 1b. Label, from the earliest official release (checked once; errors retry).
+    if (album.musicbrainz_id && (force || !album.label_checked_at)) {
+      try {
+        const label = await musicbrainz.getReleaseGroupLabel(album.musicbrainz_id);
+        await db.query('UPDATE albums SET label = $2, label_checked_at = now() WHERE id = $1', [albumId, label]);
+      } catch (error) {
+        console.error(`Label for album ${albumId}:`, error.message);
       }
     }
 
@@ -311,6 +323,7 @@ function createWriteups({ db, discogs = null }) {
                       GROUP BY w.album_id HAVING count(*) = 2)
           OR EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id
                        AND (w.status = 'error' OR (w.status = 'none' AND COALESCE((w.facts->>'version')::int, 1) < $1)))
+          OR (a.musicbrainz_id IS NOT NULL AND a.label_checked_at IS NULL)
           OR EXISTS (SELECT 1 FROM artists ar WHERE ar.mbid = a.artist_mbid
                        AND (ar.status = 'error' OR (ar.summary IS NULL AND ar.checked_version < $1)))
         )

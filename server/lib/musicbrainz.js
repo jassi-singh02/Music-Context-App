@@ -169,10 +169,30 @@ async function getArtistDetails(mbid) {
   };
 }
 
+// Sortable release date where a full date beats a partial one in the same
+// year or month ("2004-03-23" before "2004"); undated releases go last.
+function releaseDateKey(date) {
+  const [y, m, d] = String(date || '').split('-');
+  if (!/^\d{4}$/.test(y || '')) return '9999-99-99';
+  return `${y}-${m || '99'}-${d || '99'}`;
+}
+
+// The label of the release group's earliest official release, or null.
+// "[no label]" and similar placeholders count as none.
+async function getReleaseGroupLabel(mbid) {
+  if (!MBID.test(mbid)) throw new Error('Invalid MBID');
+  const data = await mbGet('/release', { 'release-group': mbid, status: 'official', inc: 'labels', limit: '50' });
+  const releases = (data.releases || [])
+    .filter(r => (r['label-info'] || []).some(li => li.label?.name))
+    .sort((a, b) => releaseDateKey(a.date).localeCompare(releaseDateKey(b.date)));
+  const name = releases[0]?.['label-info'].find(li => li.label?.name)?.label.name ?? null;
+  return name && !/^\[no label\]$|^not on label/i.test(name) ? name.slice(0, 200) : null;
+}
+
 // Artist search results by name, best first ({ id, name, score }).
 async function searchArtists(name, limit = 5) {
   const data = await mbGet('/artist/', { query: `artist:${quote(name)}`, limit: String(limit) });
   return (data.artists || []).map(a => ({ id: a.id, name: a.name, score: a.score ?? 0 }));
 }
 
-module.exports = { getReleaseGroupDetails, getArtistDetails, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };
+module.exports = { releaseDateKey, getReleaseGroupDetails, getReleaseGroupLabel, getArtistDetails, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };

@@ -56,6 +56,27 @@ function createLastfmClient({ apiKey, username }) {
     return { albums, totalPages: Number(data.topalbums?.['@attr']?.totalPages) || 1 };
   }
 
+  // One page (up to 200) of your scrobbles, newest first, optionally between
+  // two times (unix seconds). Skips the "now playing" row, which has no date.
+  // Returns { scrobbles: [{ artist, album, track, playedAt }], totalPages }.
+  async function getRecentTracksPage({ page = 1, from = null, to = null } = {}) {
+    const params = { method: 'user.getrecenttracks', user: username, limit: '200', page: String(page) };
+    if (from !== null) params.from = String(from);
+    if (to !== null) params.to = String(to);
+    const data = await call(params, { timeoutMs: 30_000 });
+    const scrobbles = asArray(data.recenttracks?.track)
+      .filter(t => !t?.['@attr']?.nowplaying && t?.date?.uts)
+      .map(t => ({
+        artist: t.artist?.['#text'] || t.artist?.name,
+        album: t.album?.['#text'] || '',
+        track: t.name,
+        playedAt: new Date(Number(t.date.uts) * 1000),
+      }))
+      .filter(t => typeof t.artist === 'string' && t.artist && typeof t.track === 'string' && t.track
+        && !Number.isNaN(t.playedAt.getTime()));
+    return { scrobbles, totalPages: Number(data.recenttracks?.['@attr']?.totalPages) || 0 };
+  }
+
   // Track count of an album as Last.fm lists it; 0 when Last.fm doesn't know.
   async function getTrackCount(artist, title) {
     try {
@@ -92,7 +113,7 @@ function createLastfmClient({ apiKey, username }) {
     }
   }
 
-  return { getTopAlbums, getLibraryPage, getTrackCount, getSimilarArtists, getArtistTopAlbums };
+  return { getTopAlbums, getLibraryPage, getRecentTracksPage, getTrackCount, getSimilarArtists, getArtistTopAlbums };
 }
 
 module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS, PERIOD_LABELS };

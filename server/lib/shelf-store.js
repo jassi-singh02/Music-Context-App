@@ -10,7 +10,9 @@ const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
 // Latest rating: newest dated rated entry, else an undated one.
 // Plays: the sum over every Last.fm library row whose normalized name matches
 // the album or one of its aliases; NULL until the first sync finishes. Track
-// count for ≈full listens: Last.fm's for the most-played variant, else Deezer's.
+// count for ≈full listens: the album's own tracklist (from its Deezer match),
+// else Last.fm's for the most-played variant. (Last.fm's album pages can be
+// wrong: it lists 2 tracks for Selected Ambient Works Volume II.)
 // PLAYS_JOIN needs an albums row aliased "a"; it adds pc.plays,
 // pc.track_count and pc.full_listens.
 const PLAYS_JOIN = `
@@ -27,8 +29,8 @@ const PLAYS_JOIN = `
     SELECT p.plays, p.track_count, p.plays / NULLIF(p.track_count, 0) AS full_listens
     FROM (SELECT
       CASE WHEN ls.finished_at IS NULL THEN NULL ELSE COALESCE(lp.plays, 0) END AS plays,
-      COALESCE(NULLIF(lp.track_count, 0),
-               CASE WHEN jsonb_typeof(a.tracklist) = 'array' THEN NULLIF(jsonb_array_length(a.tracklist), 0) END) AS track_count
+      COALESCE(CASE WHEN jsonb_typeof(a.tracklist) = 'array' THEN NULLIF(jsonb_array_length(a.tracklist), 0) END,
+               NULLIF(lp.track_count, 0)) AS track_count
     ) p
   ) pc ON true`;
 
@@ -236,6 +238,8 @@ function createShelfStore(db) {
   async function writeState(client, id, next) {
     await client.query(
       `UPDATE shelf_entries SET queued_at = $2, collection_position = $3,
+         -- Leaving the Collection takes an album off the Top shelf too.
+         top_shelf_position = CASE WHEN $3::integer IS NULL THEN NULL ELSE top_shelf_position END,
          source_type = $4, source_detail = $5, capture_note = $6, updated_at = now()
        WHERE id = $1`,
       [id, next.queuedAt, next.collectionPosition, next.sourceType, next.sourceDetail, next.captureNote],
@@ -311,7 +315,7 @@ function createShelfStore(db) {
   }
 
   async function archiveEntry(id) {
-    await db.query('UPDATE shelf_entries SET archived_at = now(), updated_at = now() WHERE id = $1 AND archived_at IS NULL', [id]);
+    await db.query('UPDATE shelf_entries SET archived_at = now(), top_shelf_position = NULL, updated_at = now() WHERE id = $1 AND archived_at IS NULL', [id]);
     return getEntry(id);
   }
 
@@ -447,26 +451,6 @@ function createShelfStore(db) {
       })),
       total: count.rows[0].n,
     };
-  }
-
-  // Sets the collection to the given order (1..n). Ids must be exactly the
-  // current non-archived collection, so a stale page can't scramble the order.
-  async function reorderCollection(ids) {
-    return db.transaction(async client => {
-      const { rows } = await client.query(
-        'SELECT id FROM shelf_entries WHERE collection_position IS NOT NULL AND archived_at IS NULL FOR UPDATE',
-      );
-      const current = new Set(rows.map(r => Number(r.id)));
-      if (ids.length !== current.size || !ids.every(id => current.has(id)) || new Set(ids).size !== ids.length) {
-        return false;
-      }
-      await client.query(
-        `UPDATE shelf_entries s SET collection_position = o.position, updated_at = now()
-         FROM unnest($1::bigint[]) WITH ORDINALITY AS o(id, position) WHERE s.id = o.id`,
-        [ids],
-      );
-      return true;
-    });
   }
 
   // Shelf state for Last.fm chart albums, matched by normalized artist + title.
@@ -623,7 +607,7 @@ function createShelfStore(db) {
   }
 
   return {
-    VIEWS, listView, archivedEntries, deleteArchived, diary, reorderCollection, lookupByName, setMatchCandidates, rematch,
+    VIEWS, listView, archivedEntries, deleteArchived, diary, lookupByName, setMatchCandidates, rematch,
     rememberLastfmName, playsDetail, playsCandidates, linkPlays, unlinkPlays,
     getEntry, getEntryByAlbum, getAlbum, saveAction, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,

@@ -11,6 +11,7 @@ const albumsRouter = require('./routes/albums');
 const reportRouter = require('./routes/report');
 const searchRouter = require('./routes/search');
 const { shelfRouter, logRouter } = require('./routes/shelf');
+const collectionRouter = require('./routes/collection');
 const { createShelfStore } = require('./lib/shelf-store');
 const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
@@ -83,6 +84,7 @@ function requireDb(req, res, next) {
 }
 app.use('/api/search', requireDb, searchRouter({ shelf }));
 app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, lastfmSync, writeups }));
+app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
 app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, recs, writeups }));
