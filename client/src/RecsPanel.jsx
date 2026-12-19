@@ -9,9 +9,19 @@ import { formatAgo } from './shelf'
 function RecsPanel({ album }) {
   const [state, setState] = useState({ status: 'loading' })
 
+  function show(data) {
+    setState(data.recs ? { status: 'done', ...data } : { status: 'empty' })
+    // A Dismiss or Not my taste used the last spare: wait for the replacement.
+    if (data.toppingUp) {
+      apiFetch(`/albums/${album.id}/recs/top-up`)
+        .then(next => setState({ status: 'done', ...next, toppingUp: false }))
+        .catch(() => setState(s => ({ ...s, toppingUp: false })))
+    }
+  }
+
   function load() {
     return apiFetch(`/albums/${album.id}/recs`)
-      .then(data => setState(data.recs ? { status: 'done', ...data } : { status: 'empty' }))
+      .then(show)
       .catch(err => setState({ status: 'error', error: err.message }))
   }
 
@@ -52,22 +62,54 @@ function RecsPanel({ album }) {
   const { recs } = state
   return (
     <div className="recs">
-      {recs.length === 0 ? (
+      {recs.length === 0 && !state.toppingUp ? (
         <p className="status">Nothing new to recommend from here: everything found is on your shelf or already answered.</p>
       ) : (
         <ul className="rec-list">
           {recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={act} />)}
+          {state.toppingUp && <FetchingCard />}
         </ul>
       )}
       {state.error && <p className="status status--error" role="alert">{state.error}</p>}
-      <p className="context-meta">
-        {state.status === 'refreshing' ? 'Finding new recommendations…' : <>Found {formatAgo(state.generatedAt)}</>}
-        {state.status !== 'refreshing' && (
-          <> · <button type="button" className="link-button" onClick={refresh}>Refresh recs</button></>
+      <div className="recs-refresh">
+        {state.status === 'refreshing' ? (
+          <p className="status" aria-live="polite">Asking Claude for a new set…</p>
+        ) : (
+          <button type="button" className="button recs-refresh-button" onClick={refresh}>
+            <RefreshIcon /> Generate new AI recommendations
+          </button>
         )}
-      </p>
+        <p className="recs-refresh-help">
+          Replaces these with a whole new set from a fresh Claude call. Albums you’ve answered stay answered.
+          {state.generatedAt && <> This set was found {formatAgo(state.generatedAt)}.</>}
+        </p>
+      </div>
       <UndoToast toast={toast} onUndo={undo} />
     </div>
+  )
+}
+
+// Stands in for the replacement while it's fetched.
+function FetchingCard() {
+  return (
+    <li className="rec rec--fetching" aria-live="polite">
+      <div className="fetching-cover" aria-hidden="true">
+        <span className="fetching-disc" />
+      </div>
+      <div className="rec-info">
+        <p className="result-title">Digging through the crates…</p>
+        <p className="rec-reason">Fetching another album to take that one’s place.</p>
+      </div>
+    </li>
+  )
+}
+
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />
+    </svg>
   )
 }
 

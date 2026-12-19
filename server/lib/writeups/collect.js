@@ -7,6 +7,7 @@ const wikipedia = require('./wikipedia');
 const wikidata = require('./wikidata');
 const { albumInfobox, artistOrigin, musicRatings, sectionText, receptionSection, shortPlace } = require('./wikitext');
 const { matchKey } = require('../resolver');
+const { pickForeign } = require('./languages');
 const { stripEdition } = require('../normalize');
 
 const LICENSE = 'CC BY-SA 4.0';
@@ -70,8 +71,18 @@ async function searchAlbumArticle(album) {
   return null;
 }
 
+// Another language's intro, when the Wikidata entry links no English article
+// but does link one in another language. Intro only: infoboxes and section
+// names differ per language, so genres and ratings stay English-only.
+async function foreignIntro(sitelinks, country) {
+  const pick = pickForeign(sitelinks, country);
+  if (!pick) return null;
+  const intro = await wikipedia.getIntro(pick.title, { lang: pick.lang });
+  return intro?.extract ? intro : null;
+}
+
 // The album's article: lead summary, reception section, ratings box, infobox
-// genres. `mb` is collectMusicbrainz's result, or { status: 'none' } when the
+// genres. album.country (ISO code) picks the language when there's no English article. `mb` is collectMusicbrainz's result, or { status: 'none' } when the
 // album has no release group, or { status: 'error' } when MusicBrainz didn't answer.
 async function collectWikipedia(album, mb) {
   if (mb.status === 'error') return { status: 'error', error: 'MusicBrainz didn’t answer, so the article couldn’t be found' };
@@ -81,11 +92,13 @@ async function collectWikipedia(album, mb) {
     let matchedBy = null;
     let discogsMasterId = null;
     let page = null;
+    let sitelinks = {};
 
     if (links.wikidata) {
       const entity = await wikidata.getEntity(links.wikidata);
       discogsMasterId = entity.discogsMasterId;
       title = entity.enwikiTitle;
+      sitelinks = entity.sitelinks;
       matchedBy = 'wikidata';
     } else if (links.wikipediaTitle) {
       title = links.wikipediaTitle;
@@ -95,7 +108,25 @@ async function collectWikipedia(album, mb) {
       title = page?.title ?? null;
       matchedBy = 'search';
     }
-    if (!title) return { status: 'none', discogsMasterId };
+    if (!title) {
+      const intro = await foreignIntro(sitelinks, album.country);
+      if (!intro) return { status: 'none', discogsMasterId };
+      return {
+        status: 'ok',
+        title: intro.title,
+        lang: intro.lang,
+        sourceUrl: intro.url,
+        revision: intro.revision,
+        summary: intro.extract,
+        reception: null,
+        receptionHeading: null,
+        ratings: [],
+        genres: [],
+        matchedBy: 'wikidata',
+        discogsMasterId,
+        licenseNote: LICENSE,
+      };
+    }
 
     page = page || await wikipedia.getPage(title);
     if (!page) return { status: 'none', discogsMasterId };
@@ -109,6 +140,7 @@ async function collectWikipedia(album, mb) {
     const result = {
       status: 'ok',
       title: page.title,
+      lang: 'en',
       sourceUrl: wikipedia.articleUrl(page.title),
       revision: page.revision,
       summary: intro?.extract || null,
@@ -141,8 +173,14 @@ async function collectArtist(mbid) {
   try {
     const artist = await musicbrainz.getArtistDetails(mbid);
     let title = artist.links.wikipediaTitle || null;
-    if (artist.links.wikidata) title = (await wikidata.getEntity(artist.links.wikidata)).enwikiTitle || title;
+    let sitelinks = {};
+    if (artist.links.wikidata) {
+      const entity = await wikidata.getEntity(artist.links.wikidata);
+      title = entity.enwikiTitle || title;
+      sitelinks = entity.sitelinks;
+    }
     let summary = null;
+    let summaryLang = null;
     let sourceUrl = null;
     let revision = null;
     let origin = null;
@@ -151,11 +189,20 @@ async function collectArtist(mbid) {
       const [intro, page] = [await wikipedia.getIntro(title), await wikipedia.getPage(title)];
       if (intro?.extract) {
         summary = intro.extract;
+        summaryLang = 'en';
         sourceUrl = intro.url;
         revision = intro.revision;
       }
       origin = page ? artistOrigin(page.wikitext, { isPerson: artist.type === 'Person' }) : null;
       if (origin) originSource = 'wikipedia';
+    } else {
+      const intro = await foreignIntro(sitelinks, artist.country);
+      if (intro) {
+        summary = intro.extract;
+        summaryLang = intro.lang;
+        sourceUrl = intro.url;
+        revision = intro.revision;
+      }
     }
     if (!origin) {
       origin = mbOrigin(artist.beginArea, artist.area);
@@ -169,6 +216,7 @@ async function collectArtist(mbid) {
       origin,
       originSource,
       summary,
+      summaryLang,
       sourceUrl,
       revision,
     };
@@ -191,4 +239,4 @@ async function findPerformer(performers) {
   }
 }
 
-module.exports = { articleMatches, collectMusicbrainz, collectWikipedia, collectArtist, findPerformer, searchAlbumArticle, mbOrigin };
+module.exports = { foreignIntro, articleMatches, collectMusicbrainz, collectWikipedia, collectArtist, findPerformer, searchAlbumArticle, mbOrigin };

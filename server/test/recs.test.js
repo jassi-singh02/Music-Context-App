@@ -41,3 +41,9 @@ test('prompt lists not-my-taste albums as negatives', () => {
   assert.match(prompt, /Seed album: Madvillain - Madvillainy \(2004\)/);
   assert.match(prompt, /- X - Y/);
 });
+
+test('a top-up prompt lists what this album already recommended', () => {
+  const prompt = buildPrompt({ artist: 'Madvillain', title: 'Madvillainy' }, null, [], [{ artist: 'MF DOOM', title: 'Mm..Food' }]);
+  assert.match(prompt, /Already recommended from this album \(do not repeat these\):\n- MF DOOM - Mm\.\.Food/);
+  assert.doesNotMatch(buildPrompt({ artist: 'A', title: 'B' }, null, []), /Already recommended/);
+});

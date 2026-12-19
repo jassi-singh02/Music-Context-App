@@ -1,9 +1,15 @@
-// English Wikipedia through the MediaWiki Action API (the REST summary
-// endpoint is being retired). Wikimedia asks for one request at a time and a
+// Wikipedia through the MediaWiki Action API (the REST summary endpoint is
+// being retired): English for everything, other languages for intros only.
+// Wikimedia asks for one request at a time and a
 // descriptive User-Agent; 429/503 get one wait-and-retry.
 const { fetchJson, USER_AGENT } = require('../http');
+const { LANG } = require('./languages');
 
-const API = 'https://en.wikipedia.org/w/api.php';
+// Language codes are checked against a strict pattern before they go into a host name.
+function apiFor(lang) {
+  if (!LANG.test(lang)) throw new Error('Invalid Wikipedia language');
+  return `https://${lang}.wikipedia.org/w/api.php`;
+}
 const MIN_INTERVAL_MS = 300;
 const MAX_RETRY_WAIT_MS = 10_000;
 
@@ -11,7 +17,8 @@ let queue = Promise.resolve();
 let lastRequestAt = 0;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function wikiGet(params) {
+function wikiGet(params, lang = 'en') {
+  const api = apiFor(lang);
   const run = async () => {
     const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
     if (wait > 0) await sleep(wait);
@@ -19,7 +26,7 @@ function wikiGet(params) {
     for (let attempt = 0; ; attempt++) {
       lastRequestAt = Date.now();
       try {
-        const data = await fetchJson(`${API}?${query}`, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } });
+        const data = await fetchJson(`${api}?${query}`, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } });
         if (data.error) {
           const error = new Error(`Wikipedia: ${data.error.code}`);
           error.code = data.error.code;
@@ -46,24 +53,26 @@ function cleanExtract(text) {
     .trim();
 }
 
-function articleUrl(title) {
-  return `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+function articleUrl(title, lang = 'en') {
+  if (!LANG.test(lang)) throw new Error('Invalid Wikipedia language');
+  return `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
 }
 
 // The lead section as plain text, with the revision and canonical title.
 // Null if the page doesn't exist.
-async function getIntro(title) {
+async function getIntro(title, { lang = 'en' } = {}) {
   const data = await wikiGet({
     action: 'query', prop: 'extracts|revisions', exintro: '1', explaintext: '1',
     rvprop: 'ids', titles: title,
-  });
+  }, lang);
   const page = data.query?.pages?.[0];
   if (!page || page.missing || page.invalid) return null;
   return {
     title: page.title,
     extract: cleanExtract(page.extract),
     revision: page.revisions?.[0]?.revid ? String(page.revisions[0].revid) : null,
-    url: articleUrl(page.title),
+    url: articleUrl(page.title, lang),
+    lang,
   };
 }
 

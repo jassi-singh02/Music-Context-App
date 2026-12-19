@@ -65,6 +65,15 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
     res.json(await recs.generate(id));
   }));
 
+  // Waits for a replacement being fetched (after Dismiss / Not my taste), then
+  // returns the list like GET /:id/recs.
+  router.get('/:id/recs/top-up', handle(async (id, req, res) => {
+    await recs.waitForTopUp(id);
+    const stored = await recs.list(id);
+    if (!stored) return res.status(404).json({ error: 'No recommendations for this album' });
+    res.json(stored);
+  }));
+
   // Replaces the pending recs; answered ones stay answered.
   router.post('/:id/recs/refresh', handle(async (id, req, res) => {
     const result = await recs.generate(id);

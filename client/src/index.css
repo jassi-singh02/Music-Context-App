@@ -425,14 +425,9 @@ input {
   transition: background-color var(--duration) var(--ease);
 }
 
-.album-card--open {
-  background: var(--surface);
-  box-shadow: inset 2px 0 0 var(--mahogany);
-}
-
 .album-row {
   display: grid;
-  grid-template-columns: var(--rank-width) var(--cover-size) minmax(0, 1fr) auto;
+  grid-template-columns: var(--rank-width) var(--cover-size) minmax(0, 1fr);
   align-items: center;
   gap: var(--row-gap);
   padding: clamp(0.85rem, 2vw, 1.1rem) 0.5rem clamp(0.85rem, 2vw, 1.1rem) 0;
@@ -496,77 +491,12 @@ input {
   color: var(--muted);
 }
 
-.context-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: var(--tap);
-  padding: 0 0.1rem;
-  border: 0;
-  background: none;
-  font-family: var(--font-ui);
-  color: var(--gold);
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--gold) 40%, transparent);
-  text-underline-offset: 0.2em;
-  transition: color var(--duration) var(--ease),
-              text-decoration-color var(--duration) var(--ease);
-}
-
-.context-toggle:hover {
-  color: var(--gold-hover);
-  text-decoration-color: currentColor;
-}
-
-/* No arrows or chevrons on link text. */
-.context-toggle-chevron {
-  display: none;
-}
-
-/* Notes panel, under the row, aligned with the album info column */
-
-.album-notes {
-  padding: 0.25rem 1.5rem 1.5rem calc(var(--rank-width) + var(--cover-size) + var(--row-gap) * 2);
-  animation: rise var(--duration) var(--ease);
-}
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: none; }
-}
-
 .notes-prose {
   font-family: var(--font-serif);
   font-size: clamp(1rem, 1.3vw, 1.1rem);
   line-height: 1.6;
   max-width: var(--measure);
   color: var(--ink);
-}
-
-.notes-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-  max-width: var(--measure);
-  padding-top: 0.5rem;
-}
-
-.notes-skeleton .skeleton-line {
-  width: 100%;
-}
-
-.notes-skeleton .skeleton-line--short {
-  width: 45%;
-}
-
-.album-notes .status {
-  padding: 0.5rem 0 0;
-  text-align: left;
-  font-size: 0.875rem;
 }
 
 .album-list--skeleton .album-info {
@@ -645,10 +575,6 @@ input {
     flex-direction: column;
     align-items: stretch;
     gap: 0.5rem;
-  }
-
-  .album-notes {
-    padding: 0.25rem 0.5rem 1.25rem 0.75rem;
   }
 }
 
@@ -2052,6 +1978,17 @@ select.text-input {
   font-weight: 500;
 }
 
+.writeup-foreign {
+  margin-bottom: 0.6rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.writeup-foreign a {
+  color: var(--gold);
+}
+
 .writeup-note {
   margin: 0;
   padding: 0.6rem 0.9rem;
@@ -2166,6 +2103,56 @@ select.text-input {
 .rec--unverified .result-title,
 .rec--unverified .result-artist,
 .rec--unverified .rec-reason {
+  color: var(--muted);
+}
+
+.rec--fetching .result-title {
+  color: var(--gold);
+}
+
+.rec--fetching .rec-reason {
+  color: var(--muted);
+}
+
+.fetching-cover {
+  display: grid;
+  place-items: center;
+  width: var(--cover-size);
+  aspect-ratio: 1;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+/* A little record spinning while the replacement is fetched. */
+.fetching-disc {
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--gold) 0 14%, transparent 15%),
+    repeating-radial-gradient(circle, #1a1712 0 2px, #2a251d 2px 4px);
+  animation: spin 2.4s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.recs-refresh {
+  margin-top: 1.5rem;
+}
+
+.recs-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.recs-refresh-help {
+  margin-top: 0.5rem;
+  max-width: var(--measure);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
   color: var(--muted);
 }
 

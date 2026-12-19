@@ -59,7 +59,7 @@ async function checkOne([artist, title, tag]) {
     const lookup = await releaseGroupFor(data);
     const mb = lookup.status === 'ok' ? await collectMusicbrainz(lookup.id) : lookup;
     row.musicbrainz = mb;
-    row.wikipedia = await collectWikipedia({ artist: data.artist, title: data.title }, mb);
+    row.wikipedia = await collectWikipedia({ artist: data.artist, title: data.title, country: data.country }, mb);
     row.artistInfo = mb.artistMbid ? await collectArtist(mb.artistMbid) : null;
     if (data.performers) {
       const performer = await findPerformer(data.performers);
@@ -113,7 +113,7 @@ function short(text, n = 70) {
       (mb.status === 'ok' ? `  links: ${Object.keys(mb.links).join(', ') || 'none'}; date ${mb.firstReleaseDate || '?'}` : ''));
     const w = r.wikipedia;
     const flag = w.matchedBy === 'search' ? '  <<< TITLE SEARCH: check this article' : '';
-    console.log(`   Wikipedia:   ${w.status}${w.error ? ` (${w.error})` : ''}${w.rejected ? ` (rejected: ${w.rejected})` : ''}${w.status === 'ok' ? `  "${w.title}" via ${w.matchedBy}${flag}` : ''}`);
+    console.log(`   Wikipedia:   ${w.status}${w.error ? ` (${w.error})` : ''}${w.rejected ? ` (rejected: ${w.rejected})` : ''}${w.status === 'ok' ? `  "${w.title}"${w.lang && w.lang !== 'en' ? ` [${w.lang}]` : ''} via ${w.matchedBy}${flag}` : ''}`);
     if (w.status === 'ok') {
       console.log(`      summary ${w.summary?.length ?? 0} chars, reception ${w.reception?.length ?? 0} chars${w.receptionHeading ? ` ("${w.receptionHeading}")` : ''}, ${w.ratings.length} ratings`);
       if (w.ratings.length) console.log(`      ratings: ${w.ratings.slice(0, 5).map(x => `${x.publication} ${x.score_text}${x.score_value === null ? '' : ` [${x.score_value}/${x.score_max}]`}${x.url ? ' ↗' : ''}`).join(' · ')}`);
