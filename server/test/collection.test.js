@@ -29,4 +29,6 @@ test('collection albums: styles from the genre chain, tracks heard capped at the
   assert.equal(album.distinctTracksPlayed, 24);
   assert.equal(album.rating, 8.5);
   assert.equal(album.id, 7);
+  assert.equal(album.reviewed, false);
+  assert.equal(album.lastLoggedOn, null);
 });

@@ -8,10 +8,10 @@ const { genreChain } = require('./writeups/derive');
 const TOP_SHELF_MAX = 20;
 
 const COLLECTION_SELECT = `
-  SELECT s.id AS entry_id, s.added_at, s.queued_at, s.top_shelf_position,
+  SELECT s.id AS entry_id, s.added_at, s.queued_at, s.top_shelf_position, s.source_type,
          a.id, a.artist, a.title, a.year, a.cover_url, a.country, a.label, a.verified,
          pc.plays, pc.track_count, pc.full_listens,
-         r.rating, st.log_count,
+         r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
          w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres
   FROM shelf_entries s
@@ -23,7 +23,12 @@ const COLLECTION_SELECT = `
     ORDER BY l.listened_on DESC NULLS LAST, l.created_at DESC LIMIT 1
   ) r ON true
   LEFT JOIN LATERAL (
-    SELECT count(*)::int AS log_count FROM log_entries l WHERE l.shelf_entry_id = s.id
+    -- A review is an entry with a note; its date is the listen date, else when it was written.
+    SELECT count(*)::int AS log_count,
+           max(l.listened_on) AS last_logged_on,
+           COALESCE(bool_or(l.note IS NOT NULL), false) AS reviewed,
+           max(COALESCE(l.listened_on, l.created_at::date)) FILTER (WHERE l.note IS NOT NULL) AS last_reviewed_on
+    FROM log_entries l WHERE l.shelf_entry_id = s.id
   ) st ON true
   LEFT JOIN LATERAL (
     SELECT max(x.played_at) AS last_played_at, count(DISTINCT x.track_key)::int AS distinct_tracks
@@ -61,6 +66,12 @@ function toCollectionAlbum(row) {
     topShelfPosition: row.top_shelf_position,
     rating: row.rating === null ? null : Number(row.rating),
     logCount: row.log_count ?? 0,
+    // Newest dated log entry (YYYY-MM-DD); "Last listened" is the later of
+    // this and the last scrobble.
+    lastLoggedOn: row.last_logged_on ?? null,
+    reviewed: Boolean(row.reviewed),
+    lastReviewedOn: row.last_reviewed_on ?? null,
+    sourceType: row.source_type,
     verified: row.verified,
   };
 }

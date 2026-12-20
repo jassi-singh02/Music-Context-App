@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlbumCard, AlbumRow } from './cards'
 import {
-  FACETS, GROUPS, SORTS, applyFacets, artistLetter, baseResults, facetCounts, facetLabel, groupAlbums,
+  FACETS, GROUPS, NO_FILTERS, SORTS, applyFacets, artistLetter, baseResults, facetCounts, facetLabel, groupAlbums,
   searchIndex, sortAlbums,
 } from './browse'
 import { shelfById } from './shelves'
@@ -74,7 +74,7 @@ function ActiveChips({ state, shelf, update }) {
       ))}
       {chips.length > 1 && (
         <li>
-          <button type="button" className="link-button" onClick={() => update({ shelf: null, style: [], decade: [], country: [] })}>
+          <button type="button" className="link-button" onClick={() => update({ shelf: null, ...NO_FILTERS })}>
             Clear all
           </button>
         </li>

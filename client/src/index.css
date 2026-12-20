@@ -2442,6 +2442,33 @@ select.text-input {
   color: var(--gold);
 }
 
+/* Queued albums carry a small marker on the cover (Browse all, shelves). */
+.album-tile-cover {
+  position: relative;
+  display: block;
+}
+
+.queued-mark {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.queued-mark--inline {
+  position: static;
+  margin-left: 0.45rem;
+  vertical-align: 0.1em;
+}
+
 .album-tile-artist {
   font-family: var(--font-serif);
   font-size: 0.9rem;
