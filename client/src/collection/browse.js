@@ -1,14 +1,36 @@
 // Browse all: search, filters, grouping and sorting over the whole
 // Collection, all in the browser. State lives in the URL query string.
 import Fuse from 'fuse.js'
-import { countryName } from '../shelf'
+import { countryName, sourceLabel } from '../shelf'
 import { shelfById } from './shelves'
 
+// Rating bands: 9 means 9–9.5; 10 is its own.
+export const ratingBand = rating => (rating === null || rating === undefined ? null : String(Math.floor(rating)))
+
+// Filters. The first five are yours (queue, ratings, reviews, source), the
+// rest describe the music. order: 'fixed' keeps `options` order, 'desc'
+// sorts values high to low, otherwise most albums first.
 export const FACETS = [
+  { key: 'queue', label: 'Queue', order: 'fixed', options: ['queued', 'not-queued'],
+    values: a => [a.queuedAt ? 'queued' : 'not-queued'] },
+  { key: 'rated', label: 'Rated', order: 'fixed', options: ['rated', 'unrated'],
+    values: a => [a.rating !== null ? 'rated' : 'unrated'] },
+  { key: 'rating', label: 'Rating', order: 'desc', values: a => (a.rating !== null ? [ratingBand(a.rating)] : []) },
+  { key: 'reviewed', label: 'Reviewed', order: 'fixed', options: ['reviewed', 'not-reviewed'],
+    values: a => [a.reviewed ? 'reviewed' : 'not-reviewed'] },
+  { key: 'source', label: 'Source', values: a => (a.sourceType ? [a.sourceType] : []) },
   { key: 'style', label: 'Style', values: a => a.styles },
-  { key: 'decade', label: 'Decade', values: a => (decadeOf(a.year) ? [decadeOf(a.year)] : []) },
+  { key: 'decade', label: 'Decade', order: 'desc', values: a => (decadeOf(a.year) ? [decadeOf(a.year)] : []) },
   { key: 'country', label: 'Country', values: a => (a.country ? [a.country] : []) },
+  { key: 'artist', label: 'Artist', values: a => (a.artist ? [a.artist] : []) },
+  { key: 'label', label: 'Label', values: a => (a.label ? [a.label] : []) },
 ]
+const FACET_KEYS = FACETS.map(f => f.key)
+
+const FIXED_LABELS = {
+  queued: 'Queued', 'not-queued': 'Not queued', rated: 'Rated', unrated: 'Not rated',
+  reviewed: 'Reviewed', 'not-reviewed': 'Not reviewed',
+}
 
 export const GROUPS = [
   ['none', 'None'], ['style', 'Style'], ['decade', 'Decade'], ['country', 'Country'], ['artist', 'Artist A–Z'],
@@ -16,8 +38,16 @@ export const GROUPS = [
 
 export const SORTS = [
   ['plays', 'Most played'], ['added', 'Recently added'], ['year', 'Year'], ['artist', 'Artist A–Z'],
-  ['rating', 'Your rating'], ['logged', 'Times logged'],
+  ['rating', 'Your rating'], ['logged', 'Times logged'], ['lastListened', 'Last listened'],
 ]
+
+// The later of the newest dated log entry and the last scrobble, as a time
+// (0 when neither exists).
+export function lastListenedTime(album) {
+  const logged = album.lastLoggedOn ? new Date(`${album.lastLoggedOn}T12:00:00`).getTime() : 0
+  const played = album.lastPlayedAt ? new Date(album.lastPlayedAt).getTime() : 0
+  return Math.max(logged, played)
+}
 
 export function decadeOf(year) {
   return Number.isInteger(year) && year > 1000 ? `${Math.floor(year / 10) * 10}s` : null
@@ -26,6 +56,9 @@ export function decadeOf(year) {
 export function facetLabel(key, value) {
   if (key === 'country') return countryName(value) || value
   if (key === 'style') return value[0].toUpperCase() + value.slice(1)
+  if (key === 'source') return sourceLabel(value)
+  if (key === 'rating') return value === '10' ? '10' : `${value}–${value}.5`
+  if (key === 'queue' || key === 'rated' || key === 'reviewed') return FIXED_LABELS[value] ?? value
   return value
 }
 
@@ -52,6 +85,7 @@ const SORTERS = {
   artist: byArtist,
   rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || byArtist(a, b),
   logged: (a, b) => b.logCount - a.logCount || byArtist(a, b),
+  lastListened: (a, b) => lastListenedTime(b) - lastListenedTime(a) || byArtist(a, b),
 }
 
 // ---- URL state ----------------------------------------------------------
@@ -71,9 +105,7 @@ export function readState(params) {
   }
   return {
     q: (params.get('q') || '').slice(0, 100),
-    style: params.getAll('style'),
-    decade: params.getAll('decade'),
-    country: params.getAll('country'),
+    ...Object.fromEntries(FACET_KEYS.map(key => [key, params.getAll(key).slice(0, 50)])),
     shelf: params.get('shelf') || null,
     group: pick('group', GROUPS, 'none'),
     sort: pick('sort', SORTS, d.sort),
@@ -87,7 +119,7 @@ export function readState(params) {
 export function browseSearch(state = {}) {
   const params = new URLSearchParams({ view: 'browse' })
   if (state.q) params.set('q', state.q)
-  for (const key of ['style', 'decade', 'country']) for (const v of state[key] || []) params.append(key, v)
+  for (const key of FACET_KEYS) for (const v of state[key] || []) params.append(key, v)
   if (state.shelf) params.set('shelf', state.shelf)
   const d = defaults()
   if (state.group && state.group !== 'none') params.set('group', state.group)
@@ -136,6 +168,9 @@ export function baseResults(albums, index, state, now = new Date()) {
   return list
 }
 
+// Every filter cleared (for "Clear all").
+export const NO_FILTERS = Object.fromEntries(FACET_KEYS.map(key => [key, []]))
+
 export function applyFacets(list, state) {
   return list.filter(a => matchesFacets(a, state))
 }
@@ -151,7 +186,8 @@ export function facetCounts(list, state) {
       for (const v of f.values(album)) counts.set(v, (counts.get(v) || 0) + 1)
     }
     const sorted = [...counts.entries()]
-    if (f.key === 'decade') sorted.sort((a, b) => b[0].localeCompare(a[0]))
+    if (f.order === 'fixed') sorted.sort((a, b) => f.options.indexOf(a[0]) - f.options.indexOf(b[0]))
+    else if (f.order === 'desc') sorted.sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true }))
     else sorted.sort((a, b) => b[1] - a[1] || facetLabel(f.key, a[0]).localeCompare(facetLabel(f.key, b[0])))
     out[f.key] = sorted
   }

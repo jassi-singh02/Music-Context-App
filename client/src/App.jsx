@@ -89,7 +89,7 @@ function App() {
         <Route path="/reviews" element={<ReviewsPage />} />
         {/* Old addresses: the Queue and Listened pages (round 6), the Diary, older lists. */}
         <Route path="/queue" element={<Navigate to="/?view=browse&shelf=queue" replace />} />
-        <Route path="/listened" element={<Navigate to="/?view=browse" replace />} />
+        <Route path="/listened" element={<Navigate to="/?view=browse&sort=lastListened" replace />} />
         <Route path="/diary" element={<Navigate to="/reviews" replace />} />
         <Route path="/listening" element={<Navigate to="/history" replace />} />
         <Route path="/collection/favorites" element={<Navigate to="/?view=browse" replace />} />

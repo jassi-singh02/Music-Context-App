@@ -42,6 +42,30 @@ export const queueShelf = {
   browseQuery: { shelf: 'queue' },
 }
 
+// "9.5", "8" (whole numbers without ".0").
+const ratingText = r => Number(r).toFixed(1).replace(/\.0$/, '')
+const dayMonthYear = iso => monthYear(`${iso}T12:00:00`)
+
+export const rated = {
+  id: 'rated',
+  title: 'Rated',
+  subtitle: 'Your ratings, highest first',
+  filter: album => album.rating !== null,
+  sort: (a, b) => b.rating - a.rating || (b.plays ?? 0) - (a.plays ?? 0),
+  browseQuery: { shelf: 'rated' },
+  meta: album => `Rated ${ratingText(album.rating)}`,
+}
+
+export const reviewed = {
+  id: 'reviewed',
+  title: 'Reviewed',
+  subtitle: 'Albums you wrote about, newest first',
+  filter: album => album.reviewed,
+  sort: (a, b) => String(b.lastReviewedOn ?? '').localeCompare(String(a.lastReviewedOn ?? '')),
+  browseQuery: { shelf: 'reviewed' },
+  meta: album => (album.lastReviewedOn ? `Reviewed ${dayMonthYear(album.lastReviewedOn)}` : 'Reviewed'),
+}
+
 export const recentlyAdded = {
   id: 'recent',
   title: 'Recently added',
@@ -99,7 +123,7 @@ function styleShelf(style, count) {
 // Every shelf by id, for "See all" (Browse all's shelf filter) and "Only from".
 export function allShelves(albums) {
   return [
-    topShelf, queueShelf, recentlyAdded, notInAWhile, heardPart,
+    topShelf, queueShelf, recentlyAdded, rated, reviewed, notInAWhile, heardPart,
     ...topStyles(albums, STYLE_SHELVES).map(([style, count]) => styleShelf(style, count)),
   ]
 }
