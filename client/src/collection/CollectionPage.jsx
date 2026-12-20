@@ -12,6 +12,7 @@ function CollectionPage() {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState(null) // { albums, scrobblesReady }
   const [error, setError] = useState('')
+  const [pileCount, setPileCount] = useState(null)
   const view = params.get('view') === 'browse' ? 'browse' : 'shelves'
   const state = useMemo(() => readState(params), [params])
 
@@ -20,6 +21,11 @@ function CollectionPage() {
     .catch(err => setError(err.message)), [])
 
   useEffect(() => { load() }, [load])
+
+  // The Listened pile's size, for its link. Quiet if it fails.
+  useEffect(() => {
+    apiFetch('/pile/count').then(d => setPileCount(d.total)).catch(() => {})
+  }, [])
 
   // Browse all's settings: typing replaces the history entry, everything else
   // adds one. Built from the latest URL, not this render's.
@@ -77,6 +83,11 @@ function CollectionPage() {
               Browse all
             </Link>
           </nav>
+          {pileCount > 0 && (
+            <Link to="/pile" className="pile-link" title="Albums you've played a lot that aren't in your Collection">
+              Listened pile <span className="pile-link-count">{pileCount.toLocaleString()}</span>
+            </Link>
+          )}
         </div>
       </header>
 

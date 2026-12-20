@@ -18,6 +18,8 @@ const lastfmRouter = require('./routes/lastfm');
 const albumPageRouter = require('./routes/album-page');
 const recsRouter = require('./routes/recs');
 const inboxRouter = require('./routes/inbox');
+const pileRouter = require('./routes/pile');
+const { createPile } = require('./lib/pile');
 const { createInbox } = require('./lib/inbox');
 const { createRecs } = require('./lib/recs');
 const { createWriteups } = require('./lib/writeups');
@@ -41,6 +43,7 @@ const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: confi
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 const shelf = db.configured ? createShelfStore(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
+const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPlays }) : null;
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
@@ -91,6 +94,7 @@ app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, recs, writeups })
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
+app.use('/api/pile', requireDb, pileRouter({ pile }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the React client build in production. The bundle holds no data; the

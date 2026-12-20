@@ -310,13 +310,28 @@ function createShelfStore(db) {
   }
 
   // Permanent delete, archived entries only: removes the album row, which
-  // cascades to the entry and its log. Returns false if not archived/not found.
+  // cascades to the entry and its log. Its names (the album's and any
+  // remembered Last.fm spellings) are dismissed first, so it can't come back
+  // through the Listened pile. Returns false if not archived/not found.
   async function deleteArchived(id) {
-    const { rowCount } = await db.query(
-      'DELETE FROM albums WHERE id = (SELECT album_id FROM shelf_entries WHERE id = $1 AND archived_at IS NOT NULL)',
-      [id],
-    );
-    return rowCount > 0;
+    return db.transaction(async client => {
+      const { rows } = await client.query(
+        'SELECT album_id FROM shelf_entries WHERE id = $1 AND archived_at IS NOT NULL FOR UPDATE', [id],
+      );
+      if (!rows.length) return false;
+      const albumId = rows[0].album_id;
+      await client.query(
+        `INSERT INTO pile_dismissals (artist_key, title_key, artist, title)
+         SELECT a.artist_key, a.title_key, a.artist, a.title FROM albums a WHERE a.id = $1
+         UNION
+         SELECT x.artist_key, x.title_key, a.artist, a.title
+           FROM lastfm_aliases x JOIN albums a ON a.id = x.album_id WHERE x.album_id = $1
+         ON CONFLICT (artist_key, title_key) DO NOTHING`,
+        [albumId],
+      );
+      const { rowCount } = await client.query('DELETE FROM albums WHERE id = $1', [albumId]);
+      return rowCount > 0;
+    });
   }
 
   // Reviews: dated log entries on non-archived albums, newest first; with

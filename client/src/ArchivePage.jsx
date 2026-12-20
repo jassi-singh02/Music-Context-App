@@ -29,7 +29,7 @@ function ArchivedRow({ entry, onGone }) {
         <div className="archive-actions">
           {confirming ? (
             <>
-              <span className="archive-confirm">Delete it and its log for good?</span>
+              <span className="archive-confirm">Delete it and its log for good? It won’t come back through the Listened pile.</span>
               <button
                 type="button"
                 className="button button--danger"
@@ -59,6 +59,63 @@ function ArchivedRow({ entry, onGone }) {
       </div>
       {error && <p className="status status--error" role="alert">{error}</p>}
     </li>
+  )
+}
+
+function DismissedRow({ item, onGone }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function restore() {
+    setBusy(true)
+    setError('')
+    apiFetch(`/pile/dismissals/${item.id}`, { method: 'DELETE' })
+      .then(() => onGone(item.id))
+      .catch(err => { setError(err.message); setBusy(false) })
+  }
+
+  return (
+    <li className="dismissed-row">
+      <div className="dismissed-text">
+        <span className="dismissed-title">{item.title}</span>
+        <span className="dismissed-artist">{item.artist}</span>
+      </div>
+      <span className="dismissed-date">{formatTimestamp(item.dismissedAt)}</span>
+      <button type="button" className="button" disabled={busy} onClick={restore}>Restore</button>
+      {error && <p className="status status--error" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+// Names dismissed from the Listened pile (or permanently deleted): Restore
+// puts one back in the pile, if it still has enough plays.
+function DismissedSection() {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    apiFetch('/pile/dismissals').then(setData).catch(err => setError(err.message))
+  }, [])
+
+  function remove(id) {
+    setData(d => ({ items: d.items.filter(i => i.id !== id), total: d.total - 1 }))
+  }
+
+  if (error) return <p className="status status--error" role="alert">{error}</p>
+  if (!data || data.total === 0) return null
+  return (
+    <section className="dismissed" aria-labelledby="dismissed-title">
+      <h3 className="album-section-title" id="dismissed-title">
+        Dismissed from the Listened pile <span className="section-count">{data.total}</span>
+      </h3>
+      <p className="archive-lead">
+        Kept out of the <Link to="/pile">Listened pile</Link> and out of recommendations. Restore puts one back.
+      </p>
+      <ul className="dismissed-list">
+        {data.items.map(item => <DismissedRow key={item.id} item={item} onGone={remove} />)}
+      </ul>
+      {data.items.length < data.total && <p className="see-all">Showing the {data.items.length} most recent.</p>}
+    </section>
   )
 }
 
@@ -98,6 +155,7 @@ function ArchivePage() {
       {data && data.entries.length < data.total && (
         <p className="see-all">Showing the {data.entries.length} most recent.</p>
       )}
+      <DismissedSection />
     </section>
   )
 }
