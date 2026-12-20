@@ -18,7 +18,7 @@ function formatDuration(seconds) {
 }
 
 // Dated entries newest first, then undated ones under "Heard before".
-// onChange({ autoArchived }) after an edit or delete.
+// onChange() after an edit or delete.
 function LogTimeline({ log, onChange }) {
   const [error, setError] = useState('')
 
@@ -76,7 +76,7 @@ function TimelineList({ items, onChange, onError }) {
                           className="link-button link-button--danger"
                           onClick={() =>
                             apiFetch(`/log/${item.id}`, { method: 'DELETE' })
-                              .then(result => { setConfirmDeleteId(null); onChange(result) })
+                              .then(() => { setConfirmDeleteId(null); onChange() })
                               .catch(err => onError(err.message))
                           }
                         >
@@ -129,7 +129,6 @@ function AlbumPage({ id }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
-  const [notice, setNotice] = useState('')
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   // Requested as soon as the page opens, so the Context tab is ready when you get there.
@@ -140,7 +139,7 @@ function AlbumPage({ id }) {
   function load() {
     return apiFetch(`/albums/${encodeURIComponent(id)}`)
       .then(setData)
-      .catch(err => setError(err.status === 404 ? 'This album isn’t in the app. Old links used shelf numbers; find it from Collection or Queue.' : err.message))
+      .catch(err => setError(err.status === 404 ? 'This album isn’t in the app. Old links used shelf numbers; find it from the Collection.' : err.message))
   }
 
   useEffect(() => {
@@ -166,13 +165,12 @@ function AlbumPage({ id }) {
     setSearchParams(next === 'album' ? {} : { tab: next }, { replace: true })
   }
 
-  function handleChange(updated, { created, autoArchived }) {
-    if (created || !entry) {
+  function handleChange(updated, { created, logged }) {
+    if (created || !entry || logged) {
       load()
     } else {
       setEntry(updated)
     }
-    setNotice(autoArchived ? 'Moved to the Archive: it isn’t queued, in your collection, or listened.' : '')
   }
 
   function openLog() {
@@ -181,9 +179,8 @@ function AlbumPage({ id }) {
     requestAnimationFrame(() => document.getElementById('log-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
-  // After a log edit or delete: reload, and say so if the album left everything.
-  function handleLogChange(result = {}) {
-    setNotice(result.autoArchived ? 'That was the last listen, so the album moved to the Archive.' : '')
+  // After a log edit or delete.
+  function handleLogChange() {
     return load()
   }
 
@@ -203,7 +200,7 @@ function AlbumPage({ id }) {
   function handleRestore() {
     setBusy(true)
     apiFetch(`/shelf/${entry.id}/restore`, { method: 'POST' })
-      .then(updated => { setEntry(updated); setNotice('') })
+      .then(updated => setEntry(updated))
       .catch(err => setError(err.message))
       .finally(() => setBusy(false))
   }
@@ -211,7 +208,7 @@ function AlbumPage({ id }) {
   // Plays come with the album, so they show for albums off the shelf too.
   const stats = [
     entry?.queued && `Queued ${formatTimestamp(entry.queuedAt)}`,
-    entry?.inCollection && '★ In your collection',
+    entry && !archived && 'In your Collection',
     formatPlays(album),
     entry?.logCount > 0 && `Logged ${entry.logCount}×`,
     entry?.lastListenedOn && `last listened ${formatDate(entry.lastListenedOn)}`,
@@ -224,8 +221,7 @@ function AlbumPage({ id }) {
 
       {archived && (
         <div className="archived-banner" role="status">
-          {notice && <>{notice} </>}
-          This album is archived: hidden from every list, with everything kept. <Link to="/archive">Archive</Link>
+          Removed from your Collection: hidden from every list, with everything kept. <Link to="/archive">Archive</Link>
           <button type="button" className="button" onClick={handleRestore} disabled={busy}>Restore</button>
         </div>
       )}
@@ -270,7 +266,7 @@ function AlbumPage({ id }) {
           onLog={entry ? openLog : undefined}
         />
       )}
-      {!entry && <p className="shelf-note">Not on your shelf yet.</p>}
+      {!entry && <p className="shelf-note">Not in your Collection yet.</p>}
 
       <TabList tabs={TABS} current={tab} onSelect={selectTab} label="Album sections" />
 
@@ -335,12 +331,12 @@ function AlbumPage({ id }) {
             <section className="album-section album-section--quiet">
               {confirmArchive ? (
                 <p className="status">
-                  Archive this album? It disappears from every list; ratings, notes and log stay, and you can restore it.{' '}
-                  <button type="button" className="link-button link-button--danger" onClick={handleArchive} disabled={busy}>Archive</button>{' '}
+                  Remove this album from your Collection? It goes to the Archive: ratings, notes and log stay, and you can restore it.{' '}
+                  <button type="button" className="link-button link-button--danger" onClick={handleArchive} disabled={busy}>Remove</button>{' '}
                   <button type="button" className="link-button" onClick={() => setConfirmArchive(false)}>Cancel</button>
                 </p>
               ) : (
-                <button type="button" className="link-button" onClick={() => setConfirmArchive(true)}>Archive album</button>
+                <button type="button" className="link-button link-button--quiet" onClick={() => setConfirmArchive(true)}>Remove from collection</button>
               )}
             </section>
           )}

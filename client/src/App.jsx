@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
 import CollectionPage from './collection/CollectionPage'
-import ListPage from './ListPage'
-import DiaryPage from './DiaryPage'
+import ReviewsPage from './ReviewsPage'
 import ArchivePage from './ArchivePage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
@@ -86,16 +85,14 @@ function App() {
       <Routes>
         <Route path="/" element={<CollectionPage />} />
         <Route path="/collection/all" element={<Navigate to="/?view=browse" replace />} />
-        <Route path="/queue" element={<ListPage view="queue" />} />
-        <Route path="/listened" element={<ListPage view="listened" />} />
         <Route path="/history" element={<HomePage />} />
-        {/* Old addresses (before the Queue / Log / Collection model). */}
+        <Route path="/reviews" element={<ReviewsPage />} />
+        {/* Old addresses: the Queue and Listened pages (round 6), the Diary, older lists. */}
+        <Route path="/queue" element={<Navigate to="/?view=browse&shelf=queue" replace />} />
+        <Route path="/listened" element={<Navigate to="/?view=browse" replace />} />
+        <Route path="/diary" element={<Navigate to="/reviews" replace />} />
         <Route path="/listening" element={<Navigate to="/history" replace />} />
         <Route path="/collection/favorites" element={<Navigate to="/?view=browse" replace />} />
-        <Route path="/collection/to-listen" element={<Navigate to="/queue" replace />} />
-        <Route path="/collection/deep-dive" element={<Navigate to="/queue" replace />} />
-        <Route path="/collection/done" element={<Navigate to="/listened" replace />} />
-        <Route path="/diary" element={<DiaryPage />} />
         <Route path="/archive" element={<ArchivePage />} />
         <Route path="/add" element={<AddPage />} />
         <Route path="/inbox" element={<InboxPage />} />
@@ -114,9 +111,7 @@ function App() {
           {auth.status === 'in' && (
             <nav className="site-nav" aria-label="Main">
               <NavLink to="/" end className="site-nav-link">Collection</NavLink>
-              <NavLink to="/queue" className="site-nav-link">Queue</NavLink>
-              <NavLink to="/listened" className="site-nav-link">Listened</NavLink>
-              <NavLink to="/diary" className="site-nav-link">Diary</NavLink>
+              <NavLink to="/reviews" className="site-nav-link">Reviews</NavLink>
               <NavLink to="/history" className="site-nav-link">History</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
               <InboxLink />

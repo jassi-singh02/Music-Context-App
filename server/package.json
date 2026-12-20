@@ -11,7 +11,8 @@
     "migrate:create": "node-pg-migrate create -m migrations -j sql",
     "check-resolver": "node scripts/check-resolver.js",
     "check-writeups": "node scripts/check-writeups.js",
-    "seed-collection": "node scripts/seed-collection.js"
+    "seed-collection": "node scripts/seed-collection.js",
+    "round6-counts": "node scripts/round6-counts.js"
   },
   "keywords": [],
   "author": "",

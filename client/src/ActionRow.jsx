@@ -1,37 +1,31 @@
-// The same three actions on every album card: [+ Queue] [Log] [Add to collection].
-// Queue and collection toggle; Log opens the log form. Unsaved albums highlight
-// the screen's default action, if it has one.
-function ActionRow({ entry, defaultAction = null, busy = false, onAction, label }) {
-  const saved = Boolean(entry)
-  const queued = saved && entry.queued
-  const inCollection = saved && entry.inCollection
-  const buttons = [
-    { action: 'queue', text: queued ? 'Queued ✓' : '+ Queue', pressed: queued, toggle: true },
-    { action: 'log', text: 'Log', toggle: false },
-    { action: 'collection', text: inCollection ? 'In collection' : 'Add to collection', star: true, pressed: inCollection, toggle: true },
-  ]
+// The shelf actions on every album card (round 6). Not in the Collection:
+// one [Add] button (Queue or Collect comes next). In the Collection:
+// [+ Queue] / [Queue ✓] toggles the queue tag, and [Log] opens the log form.
+function ActionRow({ entry, busy = false, adding = false, onAction, label }) {
+  const inCollection = Boolean(entry) && !entry.archived && entry.inCollection !== false
+  const buttons = inCollection
+    ? [
+        { action: 'queue', text: entry.queued ? 'Queue ✓' : '+ Queue', pressed: Boolean(entry.queued) },
+        { action: 'log', text: 'Log' },
+      ]
+    : [{ action: 'add', text: 'Add', expanded: adding }]
 
   return (
     <div className="action-row" role="group" aria-label={label ? `Shelf actions for ${label}` : 'Shelf actions'}>
-      {buttons.map(b => {
-        const isDefault = !saved && b.action === defaultAction
-        const className = ['action-button', b.pressed && 'action-button--on', isDefault && 'action-button--default']
-          .filter(Boolean)
-          .join(' ')
-        return (
-          <button
-            key={b.action}
-            type="button"
-            className={className}
-            aria-pressed={b.toggle ? Boolean(b.pressed) : undefined}
-            disabled={busy}
-            onClick={() => onAction(b.action)}
-          >
-            {b.star && <span className="action-star" aria-hidden="true">★</span>}
-            {b.text}
-          </button>
-        )
-      })}
+      {buttons.map(b => (
+        <button
+          key={b.action}
+          type="button"
+          className={['action-button', b.pressed && 'action-button--on', b.action === 'add' && 'action-button--default']
+            .filter(Boolean).join(' ')}
+          aria-pressed={b.pressed === undefined ? undefined : b.pressed}
+          aria-expanded={b.expanded === undefined ? undefined : b.expanded}
+          disabled={busy}
+          onClick={() => onAction(b.action)}
+        >
+          {b.text}
+        </button>
+      ))}
     </div>
   )
 }

@@ -900,8 +900,25 @@ select.text-input {
   cursor: default;
 }
 
-.action-star {
-  color: var(--mahogany);
+/* Add's choice: Queue or Collect. */
+.add-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+.add-choice-hint {
+  margin-left: 0.35rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Rare actions, kept low-key ("Remove from collection"). */
+.link-button--quiet {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 /* ------------------------------------------------------------------
@@ -1241,10 +1258,6 @@ select.text-input {
   text-underline-offset: 0.18em;
 }
 
-.shelf-section {
-  margin-top: clamp(2rem, 5vw, 3rem);
-}
-
 .section-count {
   margin-left: 0.4rem;
   font-family: var(--font-ui);
@@ -1266,21 +1279,11 @@ select.text-input {
   font-size: 0.9rem;
 }
 
-.badge--rating {
-  border-color: var(--gold);
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
-
 .cover--tile {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
   margin-bottom: 0.45rem;
-}
-
-/* Drag needs a mouse for now; phone reordering comes in Phase 4. */
-@media (pointer: coarse) {
 }
 
 /* ------------------------------------------------------------------
@@ -1393,10 +1396,6 @@ select.text-input {
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--ink);
-}
-
-.diary-star {
-  color: var(--mahogany);
 }
 
 .diary-year {
@@ -1534,15 +1533,6 @@ select.text-input {
   color: var(--muted);
 }
 
-.badge--star {
-  border-color: var(--mahogany);
-  color: var(--mahogany);
-}
-
-.badge--tag {
-  margin: 0 0.5rem 0 0;
-}
-
 /* The heading already draws a rule above the list. */
 .section-head + .result-list {
   border-top: 0;
@@ -1551,11 +1541,6 @@ select.text-input {
 .badge--new {
   border-color: var(--gold);
   color: var(--gold);
-}
-
-.badge--revisit {
-  border-color: var(--muted);
-  color: var(--ink);
 }
 
 /* View heading with sort / filter controls. */
@@ -1573,13 +1558,6 @@ select.text-input {
     grid-column: 1 / -1;
     justify-items: start;
   }
-}
-
-.view-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  align-items: center;
 }
 
 .choices {
@@ -2377,7 +2355,7 @@ select.text-input {
   color: var(--muted);
 }
 
-.shelf-actions {
+.shelf-head-actions {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -2936,7 +2914,7 @@ select.text-input {
     align-items: flex-start;
   }
 
-  .shelf-actions {
+  .shelf-head-actions {
     flex-direction: column;
     align-items: flex-end;
     gap: 0.35rem;

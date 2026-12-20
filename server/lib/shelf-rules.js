@@ -33,13 +33,11 @@ function optionalBool(value, field) {
 }
 
 // Validates a PATCH body for a shelf entry. Returns only the fields present.
-// queued / inCollection toggle the queue and the collection.
+// queued toggles the queue tag.
 function parseEntryPatch(body = {}) {
   const patch = {};
   const queued = optionalBool(body.queued, 'queued');
   if (queued !== undefined) patch.queued = queued;
-  const inCollection = optionalBool(body.inCollection, 'inCollection');
-  if (inCollection !== undefined) patch.inCollection = inCollection;
   if (body.sourceType !== undefined) {
     if (!SOURCE_TYPES.includes(body.sourceType)) throw new ValidationError('Unknown source type');
     patch.sourceType = body.sourceType;
@@ -52,38 +50,28 @@ function parseEntryPatch(body = {}) {
   return patch;
 }
 
-// Applies a validated patch to { queuedAt, collectionPosition, source fields }.
-// Queueing an album already queued keeps its date; adding one already in the
-// collection keeps its position. `nextCollectionPosition` is the end of the collection.
-function applyEntryPatch(current, patch, { now = new Date(), nextCollectionPosition } = {}) {
+// Applies a validated patch to { queuedAt, source fields }. Queueing an
+// album already queued keeps its date.
+function applyEntryPatch(current, patch, { now = new Date() } = {}) {
   const next = { ...current };
   if (patch.queued === true && !current.queuedAt) next.queuedAt = now;
   if (patch.queued === false) next.queuedAt = null;
-  if (patch.inCollection === true && current.collectionPosition == null) next.collectionPosition = nextCollectionPosition;
-  if (patch.inCollection === false) next.collectionPosition = null;
   for (const field of ['sourceType', 'sourceDetail', 'captureNote']) {
     if (patch[field] !== undefined) next[field] = patch[field];
   }
   return next;
 }
 
-// An album that is in nothing (not queued, not in the collection, not
-// listened) goes to the Archive. `listened` comes from the log (and, from
-// slice 1e, Last.fm plays).
-function shouldAutoArchive({ queuedAt, collectionPosition, listened }) {
-  return !queuedAt && collectionPosition == null && !listened;
-}
-
-// Validates the action for a new save: { queued, inCollection, log }.
-// At least one is needed, or the album would belong nowhere.
+// Validates Add (round 6): every save puts the album in the Collection.
+// queued: true is Queue; otherwise Collect, optionally with a first log
+// entry (rating, note, date). Collecting never queues.
 function parseNewEntry(body = {}) {
   const queued = optionalBool(body.queued, 'queued') ?? false;
-  const inCollection = optionalBool(body.inCollection, 'inCollection') ?? false;
   const sourceType = body.sourceType ?? 'manual';
   if (!SOURCE_TYPES.includes(sourceType)) throw new ValidationError('Unknown source type');
   const log = body.log === undefined || body.log === null ? null : parseLogEntry(body.log);
-  if (!queued && !inCollection && !log) throw new ValidationError('Queue it, log it, or add it to your collection');
-  return { queued, inCollection, sourceType, log, keepInQueue: body.keepInQueue === true };
+  if (queued && log) throw new ValidationError('Queue it or collect it, not both');
+  return { queued, sourceType, log };
 }
 
 function parseRating(value) {
@@ -125,5 +113,5 @@ function parseLogEntry(body = {}, { partial = false } = {}) {
 
 module.exports = {
   SOURCE_TYPES, ValidationError,
-  parseEntryPatch, applyEntryPatch, shouldAutoArchive, parseNewEntry, parseRating, parseListenedOn, parseLogEntry,
+  parseEntryPatch, applyEntryPatch, parseNewEntry, parseRating, parseListenedOn, parseLogEntry,
 };

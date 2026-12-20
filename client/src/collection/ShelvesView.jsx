@@ -21,7 +21,7 @@ function ShelfRow({ shelf, items, total, action }) {
           </h3>
           <p className="shelf-subtitle">{shelf.subtitle}</p>
         </div>
-        <div className="shelf-actions">
+        <div className="shelf-head-actions">
           {action}
           {total > 0 && <Link className="shelf-see-all" to={`/${browseSearch(shelf.browseQuery)}`}>See all →</Link>}
         </div>

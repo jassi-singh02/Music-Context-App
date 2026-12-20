@@ -1,10 +1,8 @@
 // Database access for the shelf: entries, their albums, and log entries.
 //
-// Model (round 5): an entry can be queued (queued_at), in the collection
-// (collection_position) and listened, independently. Listened = a log entry
-// or at least one ≈full listen on Last.fm (plays ÷ track count ≥ 1).
-// An entry in none of the three is archived automatically.
-const { applyEntryPatch, shouldAutoArchive } = require('./shelf-rules');
+// Model (round 6): an album is in the Collection when its entry isn't
+// archived. queued_at is the queue tag. Nothing is archived automatically.
+const { applyEntryPatch } = require('./shelf-rules');
 const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
 
 // Latest rating: newest dated rated entry, else an undated one.
@@ -52,30 +50,22 @@ const ENTRY_SELECT = `
     FROM log_entries l WHERE l.shelf_entry_id = s.id
   ) st ON true`;
 
-// SQL form of "listened", for list filters.
-const LISTENED = '(st.log_count > 0 OR COALESCE(pc.full_listens, 0) >= 1)';
-
 function toEntry(row, { withTracklist = false } = {}) {
   const logCount = row.log_count ?? 0;
   const plays = row.plays ?? null;
   const fullListens = row.full_listens ?? null;
-  const listened = logCount > 0 || (fullListens ?? 0) >= 1;
   return {
     id: Number(row.id),
     queued: row.queued_at !== null,
     queuedAt: row.queued_at,
-    inCollection: row.collection_position !== null,
-    collectionPosition: row.collection_position,
+    inCollection: row.archived_at === null,
     logCount,
-    listened,
     lastListenedOn: row.last_listened_on,
     // Last.fm. plays is null until the first sync; fullListens is null when
     // the track count is unknown.
     plays,
     fullListens,
     playsTrackCount: row.plays_track_count ?? null,
-    // Queue tag.
-    tag: listened ? 'revisit' : 'new',
     matchCandidates: row.match_candidates || null,
     sourceType: row.source_type,
     sourceDetail: row.source_detail,
@@ -147,46 +137,10 @@ function toState(row) {
     id: Number(row.id),
     albumId: Number(row.album_id),
     queued: row.queued_at !== null,
-    inCollection: row.collection_position !== null,
+    inCollection: row.archived_at === null,
     archived: row.archived_at !== null,
   };
 }
-
-async function nextCollectionPosition(client) {
-  const { rows } = await client.query(
-    'SELECT COALESCE(MAX(collection_position), 0) + 1 AS next FROM shelf_entries WHERE collection_position IS NOT NULL',
-  );
-  return rows[0].next;
-}
-
-// Lists and their allowed sorts/filters. Everything here is a fixed SQL
-// fragment; request values only ever pick a key. The first sort is the default.
-const VIEWS = {
-  collection: {
-    where: 's.collection_position IS NOT NULL',
-    sorts: {
-      order: 's.collection_position ASC, s.added_at',
-      rating: 'r.rating DESC NULLS LAST, s.collection_position',
-      logged: 'st.log_count DESC, s.collection_position',
-      plays: 'pc.plays DESC NULLS LAST, s.collection_position',
-    },
-  },
-  queue: {
-    where: 's.queued_at IS NOT NULL',
-    sorts: { newest: 's.queued_at DESC', oldest: 's.queued_at ASC' },
-    tags: { new: `NOT ${LISTENED}`, revisit: LISTENED },
-  },
-  listened: {
-    where: LISTENED,
-    sorts: {
-      // Dated listens first; then undated-only entries; then plays-only albums.
-      latest: 'st.last_listened_on DESC NULLS LAST, (st.log_count > 0) DESC, pc.plays DESC NULLS LAST, s.added_at DESC',
-      rating: 'r.rating DESC NULLS LAST, st.last_listened_on DESC NULLS LAST',
-      logged: 'st.log_count DESC, st.last_listened_on DESC NULLS LAST',
-      plays: 'pc.plays DESC NULLS LAST, st.last_listened_on DESC NULLS LAST',
-    },
-  },
-};
 
 function createShelfStore(db) {
   async function getEntry(id, client = db) {
@@ -204,31 +158,11 @@ function createShelfStore(db) {
     return rows[0] ? toAlbumWithPlays(rows[0]) : null;
   }
 
-  async function isListened(client, id) {
-    const { rows } = await client.query(`SELECT x.log_count, x.full_listens FROM (${ENTRY_SELECT} WHERE s.id = $1) x`, [id]);
-    const row = rows[0];
-    return Boolean(row) && (row.log_count > 0 || (row.full_listens ?? 0) >= 1);
-  }
-
-  // Archives the entry if it now belongs nowhere. Returns true if it did.
-  async function archiveIfEmpty(client, id) {
-    const row = (await client.query('SELECT queued_at, collection_position, archived_at FROM shelf_entries WHERE id = $1', [id])).rows[0];
-    if (!row || row.archived_at) return false;
-    const empty = shouldAutoArchive({
-      queuedAt: row.queued_at,
-      collectionPosition: row.collection_position,
-      listened: await isListened(client, id),
-    });
-    if (empty) await client.query('UPDATE shelf_entries SET archived_at = now(), updated_at = now() WHERE id = $1', [id]);
-    return empty;
-  }
-
   async function readState(client, id) {
     const row = (await client.query('SELECT * FROM shelf_entries WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (!row) return null;
     return {
       queuedAt: row.queued_at,
-      collectionPosition: row.collection_position,
       sourceType: row.source_type,
       sourceDetail: row.source_detail,
       captureNote: row.capture_note,
@@ -237,12 +171,9 @@ function createShelfStore(db) {
 
   async function writeState(client, id, next) {
     await client.query(
-      `UPDATE shelf_entries SET queued_at = $2, collection_position = $3,
-         -- Leaving the Collection takes an album off the Top shelf too.
-         top_shelf_position = CASE WHEN $3::integer IS NULL THEN NULL ELSE top_shelf_position END,
-         source_type = $4, source_detail = $5, capture_note = $6, updated_at = now()
+      `UPDATE shelf_entries SET queued_at = $2, source_type = $3, source_detail = $4, capture_note = $5, updated_at = now()
        WHERE id = $1`,
-      [id, next.queuedAt, next.collectionPosition, next.sourceType, next.sourceDetail, next.captureNote],
+      [id, next.queuedAt, next.sourceType, next.sourceDetail, next.captureNote],
     );
   }
 
@@ -258,20 +189,13 @@ function createShelfStore(db) {
     return toLogEntry(rows[0]);
   }
 
-  // A restored collection album goes to the end (others may have been reordered meanwhile).
   async function restoreIn(client, id) {
-    const position = await nextCollectionPosition(client);
-    await client.query(
-      `UPDATE shelf_entries SET archived_at = NULL,
-         collection_position = CASE WHEN collection_position IS NOT NULL THEN $2::integer END, updated_at = now()
-       WHERE id = $1 AND archived_at IS NOT NULL`,
-      [id, position],
-    );
+    await client.query('UPDATE shelf_entries SET archived_at = NULL, updated_at = now() WHERE id = $1 AND archived_at IS NOT NULL', [id]);
   }
 
-  // Saves an album from an action: creates its entry, or applies the action to
-  // the existing one (bringing it back from the Archive if needed).
-  // action: { queued, inCollection, sourceType, log, keepInQueue } from parseNewEntry.
+  // Add: puts the album in the Collection (creating its entry, or bringing it
+  // back from the Archive), queued or with an optional first log entry.
+  // action: { queued, sourceType, log } from parseNewEntry.
   async function saveAction(client, albumId, action) {
     const existing = (await client.query('SELECT id, archived_at FROM shelf_entries WHERE album_id = $1', [albumId])).rows[0];
     let id;
@@ -287,30 +211,19 @@ function createShelfStore(db) {
       id = Number(rows[0].id);
       created = true;
     }
-    const state = await readState(client, id);
-    const patch = { queued: action.queued || undefined, inCollection: action.inCollection || undefined };
-    const next = applyEntryPatch(state, patch, {
-      nextCollectionPosition: action.inCollection ? await nextCollectionPosition(client) : undefined,
-    });
-    await writeState(client, id, next);
-    const logEntry = action.log
-      ? await insertLog(client, id, action.log, { keepInQueue: action.keepInQueue || action.queued })
-      : null;
+    // Collect never queues, even an album that was queued before it was removed.
+    await writeState(client, id, applyEntryPatch(await readState(client, id), { queued: action.queued }));
+    const logEntry = action.log ? await insertLog(client, id, action.log) : null;
     return { id, created, logId: logEntry?.id ?? null };
   }
 
-  // Applies a validated patch. Returns { entry, autoArchived } or null.
+  // Applies a validated patch. Returns { entry } or null.
   async function updateEntry(id, patch) {
     return db.transaction(async client => {
       const state = await readState(client, id);
       if (!state) return null;
-      const next = applyEntryPatch(state, patch, {
-        nextCollectionPosition: patch.inCollection && state.collectionPosition == null
-          ? await nextCollectionPosition(client) : undefined,
-      });
-      await writeState(client, id, next);
-      const autoArchived = await archiveIfEmpty(client, id);
-      return { entry: await getEntry(id, client), autoArchived };
+      await writeState(client, id, applyEntryPatch(state, patch));
+      return { entry: await getEntry(id, client) };
     });
   }
 
@@ -337,7 +250,7 @@ function createShelfStore(db) {
     const mbids = candidates.filter(c => c.source === 'musicbrainz').map(c => c.id);
     if (deezerIds.length === 0 && mbids.length === 0) return {};
     const { rows } = await db.query(
-      `SELECT a.deezer_id, a.musicbrainz_id, s.id, s.album_id, s.queued_at, s.collection_position, s.archived_at
+      `SELECT a.deezer_id, a.musicbrainz_id, s.id, s.album_id, s.queued_at, s.archived_at
        FROM albums a JOIN shelf_entries s ON s.album_id = a.id
        WHERE a.deezer_id = ANY($1::bigint[]) OR a.musicbrainz_id = ANY($2::uuid[])`,
       [deezerIds, mbids],
@@ -382,28 +295,10 @@ function createShelfStore(db) {
     return rows[0] ? toLogEntry(rows[0]) : null;
   }
 
-  // Deleting the last log entry of an album in nothing else archives it.
-  // Returns { deleted, autoArchived }.
+  // Returns true if the entry existed.
   async function deleteLogEntry(logId) {
-    return db.transaction(async client => {
-      const { rows } = await client.query('DELETE FROM log_entries WHERE id = $1 RETURNING shelf_entry_id', [logId]);
-      if (!rows[0]) return { deleted: false, autoArchived: false };
-      return { deleted: true, autoArchived: await archiveIfEmpty(client, rows[0].shelf_entry_id) };
-    });
-  }
-
-  async function listView(view, { limit = 50, offset = 0, sort, tag } = {}) {
-    const spec = VIEWS[view];
-    if (!spec) throw new Error(`Unknown view: ${view}`);
-    const order = spec.sorts[sort] ?? Object.values(spec.sorts)[0];
-    const conditions = ['s.archived_at IS NULL', spec.where];
-    if (tag && spec.tags?.[tag]) conditions.push(spec.tags[tag]);
-    const where = conditions.join(' AND ');
-    const [rows, count] = await Promise.all([
-      db.query(`${ENTRY_SELECT} WHERE ${where} ORDER BY ${order} LIMIT $1 OFFSET $2`, [limit, offset]),
-      db.query(`SELECT count(*)::int AS n FROM (${ENTRY_SELECT} WHERE ${where}) x`),
-    ]);
-    return { entries: rows.rows.map(row => toEntry(row)), total: count.rows[0].n };
+    const { rowCount } = await db.query('DELETE FROM log_entries WHERE id = $1', [logId]);
+    return rowCount > 0;
   }
 
   async function archivedEntries({ limit = 100, offset = 0 } = {}) {
@@ -424,13 +319,14 @@ function createShelfStore(db) {
     return rowCount > 0;
   }
 
-  // The Diary: dated log entries on non-archived albums, newest first.
-  // Undated entries ("heard before") stay on the album page.
-  async function diary({ limit = 100, offset = 0 } = {}) {
-    const where = 's.archived_at IS NULL AND l.listened_on IS NOT NULL';
+  // Reviews: dated log entries on non-archived albums, newest first; with
+  // notesOnly, just the ones with a note. Undated entries ("heard before")
+  // stay on the album page.
+  async function reviews({ limit = 100, offset = 0, notesOnly = false } = {}) {
+    const where = `s.archived_at IS NULL AND l.listened_on IS NOT NULL${notesOnly ? ' AND l.note IS NOT NULL' : ''}`;
     const [rows, count] = await Promise.all([
       db.query(
-        `SELECT l.*, s.id AS entry_id, s.album_id, s.collection_position, a.artist, a.title, a.year, a.cover_url
+        `SELECT l.*, s.id AS entry_id, s.album_id, a.artist, a.title, a.year, a.cover_url
          FROM log_entries l
          JOIN shelf_entries s ON s.id = l.shelf_entry_id
          JOIN albums a ON a.id = s.album_id
@@ -446,7 +342,6 @@ function createShelfStore(db) {
         ...toLogEntry(row),
         entryId: Number(row.entry_id),
         albumId: Number(row.album_id),
-        inCollection: row.collection_position !== null,
         album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
       })),
       total: count.rows[0].n,
@@ -457,7 +352,7 @@ function createShelfStore(db) {
   async function lookupByName(albums) {
     const keys = albums.map(a => `${toKey(a.artist)}::${toKey(stripEdition(a.title))}`);
     const { rows } = await db.query(
-      `SELECT a.artist_key || '::' || a.title_key AS key, s.id, s.album_id, s.queued_at, s.collection_position, s.archived_at
+      `SELECT a.artist_key || '::' || a.title_key AS key, s.id, s.album_id, s.queued_at, s.archived_at
        FROM albums a JOIN shelf_entries s ON s.album_id = a.id
        WHERE a.artist_key || '::' || a.title_key = ANY($1::text[])`,
       [keys],
@@ -607,7 +502,7 @@ function createShelfStore(db) {
   }
 
   return {
-    VIEWS, listView, archivedEntries, deleteArchived, diary, lookupByName, setMatchCandidates, rematch,
+    archivedEntries, deleteArchived, reviews, lookupByName, setMatchCandidates, rematch,
     rememberLastfmName, playsDetail, playsCandidates, linkPlays, unlinkPlays,
     getEntry, getEntryByAlbum, getAlbum, saveAction, updateEntry, archiveEntry, restoreEntry, recentEntries, shelfStateFor,
     listLog, addLogEntry, updateLogEntry, deleteLogEntry,

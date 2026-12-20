@@ -33,6 +33,15 @@ export const topShelf = {
   browseQuery: { shelf: 'top' },
 }
 
+export const queueShelf = {
+  id: 'queue',
+  title: 'Queue',
+  subtitle: 'To listen to, newest first',
+  filter: album => album.queuedAt !== null,
+  sort: (a, b) => new Date(b.queuedAt) - new Date(a.queuedAt),
+  browseQuery: { shelf: 'queue' },
+}
+
 export const recentlyAdded = {
   id: 'recent',
   title: 'Recently added',
@@ -90,7 +99,7 @@ function styleShelf(style, count) {
 // Every shelf by id, for "See all" (Browse all's shelf filter) and "Only from".
 export function allShelves(albums) {
   return [
-    topShelf, recentlyAdded, notInAWhile, heardPart,
+    topShelf, queueShelf, recentlyAdded, notInAWhile, heardPart,
     ...topStyles(albums, STYLE_SHELVES).map(([style, count]) => styleShelf(style, count)),
   ]
 }

@@ -33,30 +33,31 @@ export function rememberSource(source) {
   localStorage.setItem(LAST_SOURCE_KEY, JSON.stringify(source))
 }
 
-// Toggles the queue or the collection ('queue' | 'collection'). `entry` is the
-// current shelf state, or null when the album isn't saved yet, in which case
-// `pick` identifies it. Returns { entry, created, autoArchived }.
-export async function toggleAction(action, { entry, pick, sourceType }) {
-  if (!entry) {
-    const body = { pick, sourceType, queued: action === 'queue', inCollection: action === 'collection' }
-    const result = await apiFetch('/shelf', { method: 'POST', body })
-    return { entry: result.entry, created: result.created, autoArchived: false }
-  }
-  const patch = action === 'queue' ? { queued: !entry.queued } : { inCollection: !entry.inCollection }
-  const result = await apiFetch(`/shelf/${entry.id}`, { method: 'PATCH', body: patch })
-  return { entry: result.entry, created: false, autoArchived: result.autoArchived }
+// Add (round 6): puts an album in the Collection, queued ({ queued: true })
+// or collected with an optional first log entry ({ log }). `pick` identifies
+// an album not saved yet. Returns { entry, created }.
+export async function addAlbum({ pick, sourceType, queued = false, log = null }) {
+  const body = { pick, sourceType, ...(queued ? { queued: true } : {}), ...(log ? { log } : {}) }
+  const result = await apiFetch('/shelf', { method: 'POST', body })
+  return { entry: result.entry, created: result.created }
 }
 
-// Saves a log entry (fields: { listenedOn | null, rating, note }), creating the
-// shelf entry first if needed. Logging takes the album out of the queue unless
-// keepInQueue. Returns { entry, created }.
-export async function saveLog(fields, { entry, pick, sourceType, keepInQueue = false }) {
-  if (!entry) {
-    const result = await apiFetch('/shelf', { method: 'POST', body: { pick, sourceType, log: fields } })
-    return { entry: result.entry, created: result.created }
-  }
+// Toggles the queue tag on an album in the Collection. Returns { entry }.
+export async function toggleQueue(entry) {
+  const result = await apiFetch(`/shelf/${entry.id}`, { method: 'PATCH', body: { queued: !entry.queued } })
+  return { entry: result.entry }
+}
+
+// Logs a listen (fields: { listenedOn | null, rating, note }). Logging takes
+// the album out of the queue unless keepInQueue. Returns { entry }.
+export async function logListen(entry, fields, { keepInQueue = false } = {}) {
   const result = await apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } })
-  return { entry: result.entry, created: false }
+  return { entry: result.entry }
+}
+
+// A log form left empty (undated, no rating, no note) adds nothing.
+export function isEmptyLog(fields) {
+  return fields.listenedOn === null && fields.rating === null && !fields.note
 }
 
 export function todayLocal() {
@@ -109,10 +110,6 @@ export function formatAgo(iso) {
   if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
   return formatTimestamp(iso)
 }
-
-// Queue tags, derived on the server: Revisit = listened (a log entry or a
-// ≈full listen on Last.fm).
-export const TAG_LABELS = { new: 'New to you', revisit: 'Revisit' }
 
 // "1991 · Album · 12 tracks" for a search or match candidate.
 export function candidateMeta(c) {

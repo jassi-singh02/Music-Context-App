@@ -16,12 +16,6 @@ function parseOffset(value) {
   return offset;
 }
 
-function parseLimit(value, max = 100) {
-  const limit = Number(value ?? max);
-  if (!Number.isInteger(limit) || limit < 1 || limit > max) throw new ValidationError(`limit must be 1-${max}`);
-  return limit;
-}
-
 // Maps known error types to responses; everything else is a 500.
 function handle(fn) {
   return async (req, res) => {
@@ -48,9 +42,9 @@ function parseQuery(value) {
 function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
   const router = express.Router();
 
-  // Save from the action row: resolve the pick to an album, then queue it, add
-  // it to the collection, or log it ({ pick, queued, inCollection, log, sourceType }).
-  // An album already on the shelf gets the action applied to its entry.
+  // Add: resolve the pick to an album and put it in the Collection, queued
+  // ({ pick, queued: true, sourceType }) or collected with an optional first
+  // log entry ({ pick, log, sourceType }). An archived album comes back.
   router.post('/', handle(async (req, res) => {
     const action = parseNewEntry(req.body);
     // { source: 'album', id }: an album the app already has (its own page, a rec).
@@ -95,18 +89,6 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
     res.json(await shelf.archivedEntries({ limit: 100, offset: parseOffset(req.query.offset) }));
   }));
 
-  // Collection, Queue, Listened. sort and tag must be ones the view defines.
-  router.get('/list', handle(async (req, res) => {
-    const { view, sort, tag } = req.query;
-    const spec = shelf.VIEWS[view];
-    if (!spec || !Object.hasOwn(shelf.VIEWS, view)) throw new ValidationError(`view must be one of: ${Object.keys(shelf.VIEWS).join(', ')}`);
-    if (sort !== undefined && !Object.hasOwn(spec.sorts, sort)) throw new ValidationError(`sort must be one of: ${Object.keys(spec.sorts).join(', ')}`);
-    if (tag !== undefined && !(spec.tags && Object.hasOwn(spec.tags, tag))) throw new ValidationError('Unknown tag for this view');
-    res.json(await shelf.listView(view, {
-      limit: parseLimit(req.query.limit), offset: parseOffset(req.query.offset), sort, tag,
-    }));
-  }));
-
   // Which Last.fm chart albums are already on the shelf.
   router.post('/lookup', handle(async (req, res) => {
     const albums = req.body?.albums;
@@ -127,7 +109,7 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
     res.json({ entry, log: await shelf.listLog(id) });
   }));
 
-  // Returns { entry, autoArchived }: an album left in nothing goes to the Archive.
+  // Toggles the queue tag or edits the source. Returns { entry }.
   router.patch('/:id', handle(async (req, res) => {
     const result = await shelf.updateEntry(parseId(req.params.id), parseEntryPatch(req.body));
     if (!result) return res.status(404).json({ error: 'Not on the shelf' });
@@ -220,8 +202,9 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
 function logRouter({ shelf }) {
   const router = express.Router();
 
+  // Reviews tab: ?notes=1 keeps only entries with a note.
   router.get('/', handle(async (req, res) => {
-    res.json(await shelf.diary({ limit: 100, offset: parseOffset(req.query.offset) }));
+    res.json(await shelf.reviews({ limit: 100, offset: parseOffset(req.query.offset), notesOnly: req.query.notes === '1' }));
   }));
 
   router.patch('/:id', handle(async (req, res) => {
@@ -230,11 +213,10 @@ function logRouter({ shelf }) {
     res.json(logEntry);
   }));
 
-  // Returns { autoArchived }: deleting an album's last entry can leave it in nothing.
   router.delete('/:id', handle(async (req, res) => {
-    const { deleted, autoArchived } = await shelf.deleteLogEntry(parseId(req.params.id));
+    const deleted = await shelf.deleteLogEntry(parseId(req.params.id));
     if (!deleted) return res.status(404).json({ error: 'Log entry not found' });
-    res.json({ autoArchived });
+    res.status(204).end();
   }));
 
   return router;
