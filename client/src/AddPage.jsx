@@ -8,8 +8,8 @@ import { candidateMeta, sourceLabel } from './shelf'
 
 const DEBOUNCE_MS = 350
 
-// One search result: the action row saves it (+ Queue is the suggested action);
-// a source picker follows a new save.
+// One search result: [Add] saves it (Queue or Collect); a source picker
+// follows a new save.
 function CandidateRow({ candidate, onSaved }) {
   const [entry, setEntry] = useState(candidate.shelf ?? null)
   const [pickingSource, setPickingSource] = useState(false)
@@ -39,7 +39,6 @@ function CandidateRow({ candidate, onSaved }) {
       <ShelfActions
         entry={entry}
         pick={{ source: candidate.source, id: candidate.id }}
-        defaultAction="queue"
         label={candidate.title}
         onChange={handleChange}
       />
@@ -62,12 +61,16 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [entry, setEntry] = useState(null)
+  const [queued, setQueued] = useState(true)
 
+  // The submit button pressed says Queue or Collect.
   function handleSubmit(e) {
     e.preventDefault()
+    const queue = e.nativeEvent.submitter?.value !== 'collect'
+    setQueued(queue)
     setSaving(true)
     setError('')
-    apiFetch('/shelf', { method: 'POST', body: { pick: { source: 'manual', artist, title }, queued: true } })
+    apiFetch('/shelf', { method: 'POST', body: { pick: { source: 'manual', artist, title }, ...(queue ? { queued: true } : {}) } })
       .then(result => { setEntry(result.entry); onSaved() })
       .catch(err => setError(err.message))
       .finally(() => setSaving(false))
@@ -77,7 +80,7 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
     return (
       <div className="add-anyway">
         <p className="status">
-          Queued <Link to={`/album/${entry.album.id}`}>{entry.album.title}</Link> as unverified.
+          {queued ? 'Queued' : 'Collected'} <Link to={`/album/${entry.album.id}`}>{entry.album.title}</Link> as unverified.
         </p>
         <SourcePicker entry={entry} onSaved={setEntry} onSkip={() => {}} skipLabel="Skip" />
       </div>
@@ -109,7 +112,8 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
       </div>
       {error && <p className="status status--error" role="alert">{error}</p>}
       <div className="form-actions">
-        <button type="submit" className="button" disabled={saving}>{saving ? 'Saving…' : 'Add anyway'}</button>
+        <button type="submit" name="as" value="queue" className="button" disabled={saving}>{saving ? 'Saving…' : 'Add anyway: Queue'}</button>
+        <button type="submit" name="as" value="collect" className="button" disabled={saving}>Add anyway: Collect</button>
       </div>
     </form>
   )
@@ -125,7 +129,7 @@ function RecentlyAdded({ refreshKey }) {
   if (entries.length === 0) return null
   return (
     <section className="recent" aria-labelledby="recent-title">
-      <p className="eyebrow">Your shelf</p>
+      <p className="eyebrow">Your Collection</p>
       <h2 className="section-title" id="recent-title">Recently added</h2>
       <ul className="recent-list">
         {entries.map(e => (
@@ -138,7 +142,6 @@ function RecentlyAdded({ refreshKey }) {
                 <span className="result-meta">
                   {[
                     e.queued && 'Queued',
-                    e.inCollection && '★ In collection',
                     e.logCount > 0 && `Logged ${e.logCount}×`,
                     e.sourceType !== 'manual' && sourceLabel(e.sourceType),
                   ].filter(Boolean).join(' · ')}

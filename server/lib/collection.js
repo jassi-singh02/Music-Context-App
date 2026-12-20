@@ -1,4 +1,4 @@
-// The whole Collection in one response (a few hundred albums), for the
+// The whole Collection (every shelf entry that isn't archived) in one response (a few hundred albums), for the
 // client to search, filter, group and build shelves from. Styles are the
 // genre chain from stored sources (Wikipedia, else MusicBrainz): never
 // Discogs (its terms forbid storing its data) and never Claude.
@@ -8,7 +8,7 @@ const { genreChain } = require('./writeups/derive');
 const TOP_SHELF_MAX = 20;
 
 const COLLECTION_SELECT = `
-  SELECT s.id AS entry_id, s.added_at, s.top_shelf_position, s.collection_position,
+  SELECT s.id AS entry_id, s.added_at, s.queued_at, s.top_shelf_position,
          a.id, a.artist, a.title, a.year, a.cover_url, a.country, a.label, a.verified,
          pc.plays, pc.track_count, pc.full_listens,
          r.rating, st.log_count,
@@ -34,7 +34,7 @@ const COLLECTION_SELECT = `
   ) sc ON true
   LEFT JOIN album_writeups w ON w.album_id = a.id AND w.source = 'wikipedia' AND w.status = 'ok'
   LEFT JOIN album_writeups m ON m.album_id = a.id AND m.source = 'musicbrainz' AND m.status = 'ok'
-  WHERE s.collection_position IS NOT NULL AND s.archived_at IS NULL`;
+  WHERE s.archived_at IS NULL`;
 
 function toCollectionAlbum(row) {
   const trackCount = row.track_count ?? null;
@@ -57,6 +57,7 @@ function toCollectionAlbum(row) {
     distinctTracksPlayed: row.distinct_tracks === null ? null
       : trackCount ? Math.min(row.distinct_tracks, trackCount) : row.distinct_tracks,
     addedAt: row.added_at,
+    queuedAt: row.queued_at,
     topShelfPosition: row.top_shelf_position,
     rating: row.rating === null ? null : Number(row.rating),
     logCount: row.log_count ?? 0,
@@ -66,7 +67,7 @@ function toCollectionAlbum(row) {
 
 async function listCollection(db) {
   const [{ rows }, sync] = await Promise.all([
-    db.query(`${COLLECTION_SELECT} ORDER BY s.collection_position`),
+    db.query(`${COLLECTION_SELECT} ORDER BY s.added_at DESC, s.id DESC`),
     db.query('SELECT scrobbles_backfilled_at FROM lastfm_sync WHERE id = 1'),
   ]);
   return {
@@ -83,7 +84,7 @@ async function setTopShelf(db, albumIds) {
   return db.transaction(async client => {
     const { rows } = await client.query(
       `SELECT album_id FROM shelf_entries
-        WHERE album_id = ANY($1::bigint[]) AND collection_position IS NOT NULL AND archived_at IS NULL`,
+        WHERE album_id = ANY($1::bigint[]) AND archived_at IS NULL`,
       [albumIds],
     );
     if (rows.length !== albumIds.length) return false;

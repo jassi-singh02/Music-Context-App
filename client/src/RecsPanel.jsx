@@ -63,7 +63,7 @@ function RecsPanel({ album }) {
   return (
     <div className="recs">
       {recs.length === 0 && !state.toppingUp ? (
-        <p className="status">Nothing new to recommend from here: everything found is on your shelf or already answered.</p>
+        <p className="status">Nothing new to recommend from here: everything found is in your Collection or already answered.</p>
       ) : (
         <ul className="rec-list">
           {recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={act} />)}

@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  parseEntryPatch, applyEntryPatch, shouldAutoArchive, parseNewEntry, parseRating, parseListenedOn, parseLogEntry, ValidationError,
+  parseEntryPatch, applyEntryPatch, parseNewEntry, parseRating, parseListenedOn, parseLogEntry, ValidationError,
 } = require('../lib/shelf-rules');
 
 const NOW = new Date('2026-12-14T12:00:00Z');
-const base = { queuedAt: null, collectionPosition: null, sourceType: 'manual', sourceDetail: null, captureNote: null };
+const base = { queuedAt: null, sourceType: 'manual', sourceDetail: null, captureNote: null };
 
 test('queueing sets the queue date; queueing again keeps it', () => {
   const queued = applyEntryPatch(base, { queued: true }, { now: NOW });
@@ -15,32 +15,12 @@ test('queueing sets the queue date; queueing again keeps it', () => {
   assert.equal(applyEntryPatch(queued, { queued: false }).queuedAt, null);
 });
 
-test('adding to the collection puts it at the end; removing clears the position', () => {
-  const added = applyEntryPatch(base, { inCollection: true }, { nextCollectionPosition: 7 });
-  assert.equal(added.collectionPosition, 7);
-  assert.equal(applyEntryPatch(added, { inCollection: true }, { nextCollectionPosition: 9 }).collectionPosition, 7);
-  assert.equal(applyEntryPatch(added, { inCollection: false }).collectionPosition, null);
-});
-
-test('queue and collection are independent', () => {
-  const both = applyEntryPatch(applyEntryPatch(base, { queued: true }, { now: NOW }), { inCollection: true }, { nextCollectionPosition: 1 });
-  assert.deepEqual([both.queuedAt, both.collectionPosition], [NOW, 1]);
-  const unqueued = applyEntryPatch(both, { queued: false });
-  assert.equal(unqueued.collectionPosition, 1);
-});
-
-test('auto-archive only when in nothing and not listened', () => {
-  assert.equal(shouldAutoArchive({ queuedAt: null, collectionPosition: null, listened: false }), true);
-  assert.equal(shouldAutoArchive({ queuedAt: null, collectionPosition: null, listened: true }), false);
-  assert.equal(shouldAutoArchive({ queuedAt: NOW, collectionPosition: null, listened: false }), false);
-  assert.equal(shouldAutoArchive({ queuedAt: null, collectionPosition: 0, listened: false }), false);
-});
-
-test('new saves need an action', () => {
-  assert.deepEqual(parseNewEntry({ queued: true }), { queued: true, inCollection: false, sourceType: 'manual', log: null, keepInQueue: false });
-  const logged = parseNewEntry({ log: { listenedOn: null, rating: 8 }, sourceType: 'lastfm' });
-  assert.deepEqual(logged.log, { listenedOn: null, rating: 8 });
-  assert.throws(() => parseNewEntry({}), ValidationError);
+test('Add: Queue, or Collect with an optional first log entry', () => {
+  assert.deepEqual(parseNewEntry({ queued: true }), { queued: true, sourceType: 'manual', log: null });
+  assert.deepEqual(parseNewEntry({}), { queued: false, sourceType: 'manual', log: null });
+  const collected = parseNewEntry({ log: { listenedOn: null, rating: 8 }, sourceType: 'lastfm' });
+  assert.deepEqual(collected.log, { listenedOn: null, rating: 8 });
+  assert.throws(() => parseNewEntry({ queued: true, log: { rating: 8 } }), ValidationError);
   assert.throws(() => parseNewEntry({ queued: true, sourceType: 'myspace' }), ValidationError);
   assert.throws(() => parseNewEntry({ queued: 'yes' }), ValidationError);
 });
@@ -48,7 +28,7 @@ test('new saves need an action', () => {
 test('parseEntryPatch validates and keeps only known fields', () => {
   assert.deepEqual(parseEntryPatch({ queued: false, sourceType: 'friend', sourceDetail: ' Maya ', bogus: 1 }),
     { queued: false, sourceType: 'friend', sourceDetail: 'Maya' });
-  assert.throws(() => parseEntryPatch({ inCollection: 'yes' }), ValidationError);
+  assert.throws(() => parseEntryPatch({ inCollection: true }), ValidationError);
   assert.throws(() => parseEntryPatch({ status: 'done' }), ValidationError);
   assert.throws(() => parseEntryPatch({}), ValidationError);
 });

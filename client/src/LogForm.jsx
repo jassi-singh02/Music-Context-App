@@ -4,11 +4,12 @@ import { todayLocal } from './shelf'
 
 // Add or edit one log entry: a date (or none: "heard before"), optional rating,
 // optional note. `queued` shows a "keep in queue" choice, since logging takes
-// an album out of the queue by default.
-function LogForm({ initial, title, submitLabel = 'Save', queued = false, onSubmit, onCancel }) {
+// an album out of the queue by default. `startUndated` starts with no date
+// (Collect: you've usually heard it before).
+function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUndated = false, onSubmit, onCancel }) {
   const id = useId()
   const editing = Boolean(initial)
-  const [undated, setUndated] = useState(editing ? initial.listenedOn === null : false)
+  const [undated, setUndated] = useState(editing ? initial.listenedOn === null : startUndated)
   const [listenedOn, setListenedOn] = useState(initial?.listenedOn ?? todayLocal())
   const [rating, setRating] = useState(initial?.rating ?? null)
   const [note, setNote] = useState(initial?.note ?? '')

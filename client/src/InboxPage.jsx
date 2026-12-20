@@ -81,7 +81,7 @@ function InboxPage() {
       </div>
       <p className="inbox-lead">
         A new batch arrives once a week, built from what you played and logged in the past 7 days.
-        Saved albums go to your Queue; “Later” brings one back here in 30 days.
+        Add one to your Queue or Collection; “Later” brings it back here in 30 days.
       </p>
       {error && <p className="status status--error" role="alert">{error}</p>}
 

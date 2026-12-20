@@ -3,6 +3,7 @@ import Cover from './Cover'
 
 const ICONS = {
   save: <path d="M12 5v14M5 12h14" />,
+  collect: <><rect x="4" y="4" width="16" height="16" rx="2" /><circle cx="12" cy="12" r="3.2" /></>,
   later: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
   heard: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   dismiss: <path d="M6 6l12 12M18 6L6 18" />,
@@ -10,9 +11,10 @@ const ICONS = {
 }
 
 const ACTIONS = [
-  { action: 'save', label: 'Save to Queue', done: 'Saved to your Queue' },
+  { action: 'save', label: 'Add to Queue', done: 'Added to your Queue' },
+  { action: 'collect', label: 'Collect (heard it, keep it)', done: 'Added to your Collection' },
   { action: 'later', label: 'Later (back in 30 days)', done: 'Snoozed for 30 days' },
-  { action: 'heard', label: 'Already heard it', done: 'Logged as heard before' },
+  { action: 'heard', label: 'Already heard it', done: 'Marked as heard' },
   { action: 'dismiss', label: 'Dismiss', done: 'Dismissed' },
   { action: 'not_my_taste', label: 'Not my taste', done: 'Marked not my taste' },
 ]

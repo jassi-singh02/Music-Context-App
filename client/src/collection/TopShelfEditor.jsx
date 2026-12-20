@@ -79,7 +79,7 @@ function TopShelfEditor({ albums, pinned, onCancel, onSaved }) {
           <h3 className="shelf-title" id="shelf-top-edit">Top shelf <span className="shelf-count">· {ids.length} of {TOP_SHELF_MAX}</span></h3>
           <p className="shelf-subtitle">Drag covers to reorder. On a keyboard, focus a cover, press space, then use the arrow keys.</p>
         </div>
-        <div className="shelf-actions">
+        <div className="shelf-head-actions">
           <button type="button" className="button" onClick={onCancel} disabled={saving}>Cancel</button>
           <button type="button" className="button button--primary" onClick={save} disabled={saving}>
             {saving ? 'Saving…' : 'Save'}

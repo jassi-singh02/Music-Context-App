@@ -410,10 +410,9 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     return rows[0] ?? null;
   }
 
-  // Save (to the Queue) or Already heard it (an undated log entry). Creates the
-  // album row for an unverified rec and the shelf entry if needed; returns what
-  // Undo needs to put things back.
-  async function addToShelf(client, row, { heard }) {
+  // Add: Queue or Collect (round 6). Creates the album row for an unverified
+  // rec and the shelf entry if needed; returns what Undo needs to put things back.
+  async function addToShelf(client, row, { queued }) {
     let albumId = row.to_album_id === null ? null : Number(row.to_album_id);
     let matchCandidates = null;
     if (albumId === null) {
@@ -422,12 +421,10 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       matchCandidates = data.verified ? null : data.matchCandidates;
     }
     const prev = (await client.query(
-      'SELECT id, queued_at, archived_at, collection_position FROM shelf_entries WHERE album_id = $1', [albumId],
+      'SELECT id, queued_at, archived_at FROM shelf_entries WHERE album_id = $1', [albumId],
     )).rows[0];
     const sourceType = row.rec_source === 'claude' ? 'ai_rec' : 'lastfm';
-    const added = await shelf.saveAction(client, albumId, heard
-      ? { sourceType, log: { listenedOn: null } }
-      : { sourceType, queued: true });
+    const added = await shelf.saveAction(client, albumId, { sourceType, queued, log: null });
     if (added.created) {
       const detail = await sourceDetail(client, row);
       await client.query('UPDATE shelf_entries SET source_detail = $2 WHERE id = $1', [added.id, detail.slice(0, 200)]);
@@ -441,7 +438,6 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
         logId: added.logId,
         prevQueuedAt: prev?.queued_at ?? null,
         prevArchivedAt: prev?.archived_at ?? null,
-        prevCollectionPosition: prev?.collection_position ?? null,
       },
     };
   }
@@ -468,16 +464,21 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       await client.query('DELETE FROM shelf_entries WHERE id = $1', [undo.entryId]);
       return;
     }
+    // logId: "Already heard it" logged before round 6; those can still be undone.
     if (undo.logId) await client.query('DELETE FROM log_entries WHERE id = $1', [undo.logId]);
     await client.query(
-      `UPDATE shelf_entries SET queued_at = $2, archived_at = $3, collection_position = $4, updated_at = now() WHERE id = $1`,
-      [undo.entryId, undo.prevQueuedAt, undo.prevArchivedAt, undo.prevCollectionPosition],
+      'UPDATE shelf_entries SET queued_at = $2, archived_at = $3, updated_at = now() WHERE id = $1',
+      [undo.entryId, undo.prevQueuedAt, undo.prevArchivedAt],
     );
   }
 
-  const FEEDBACK = { save: 'saved', heard: 'heard', later: 'later', dismiss: 'dismissed', not_my_taste: 'not_my_taste' };
+  // save = Add → Queue, collect = Add → Collect. Already heard it records the
+  // feedback only (round 6): the album stays off the shelf.
+  const FEEDBACK = {
+    save: 'saved', collect: 'saved', heard: 'heard', later: 'later', dismiss: 'dismissed', not_my_taste: 'not_my_taste',
+  };
 
-  // action: save | heard | later | dismiss | not_my_taste | undo.
+  // action: save | collect | heard | later | dismiss | not_my_taste | undo.
   // Returns { rec, albumId? } or null if there is no such rec.
   async function feedback(id, action) {
     let savedAlbumId = null;
@@ -501,8 +502,8 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       }
       let toAlbumId = row.to_album_id;
       let undo = null;
-      if (action === 'save' || action === 'heard') {
-        const added = await addToShelf(client, row, { heard: action === 'heard' });
+      if (action === 'save' || action === 'collect') {
+        const added = await addToShelf(client, row, { queued: action === 'save' });
         toAlbumId = added.albumId;
         undo = added.undo;
         savedAlbumId = added.albumId;

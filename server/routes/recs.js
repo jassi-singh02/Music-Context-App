@@ -2,7 +2,7 @@ const express = require('express');
 
 const ID = /^\d{1,12}$/;
 
-// Feedback on one rec: save | heard | later | dismiss | not_my_taste | undo.
+// Feedback on one rec: save (Queue) | collect | heard | later | dismiss | not_my_taste | undo.
 function recsRouter({ recs }) {
   const router = express.Router();
 

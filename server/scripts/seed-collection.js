@@ -55,9 +55,8 @@ async function main() {
           if (existing.rows.length) return false;
           const daysAgo = Math.random() * 180;
           await client.query(
-            `INSERT INTO shelf_entries (album_id, collection_position, source_type, source_detail, added_at)
-             VALUES ($1, (SELECT COALESCE(MAX(collection_position), 0) + 1 FROM shelf_entries), 'lastfm', $2,
-                     now() - make_interval(secs => $3))`,
+            `INSERT INTO shelf_entries (album_id, source_type, source_detail, added_at)
+             VALUES ($1, 'lastfm', $2, now() - make_interval(secs => $3))`,
             [albumId, SEED, Math.round(daysAgo * 86400)],
           );
           return true;

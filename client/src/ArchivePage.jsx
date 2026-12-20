@@ -89,7 +89,7 @@ function ArchivePage() {
       </p>
       {error && <p className="status status--error" role="alert">{error}</p>}
       {!data && !error && <p className="status" aria-live="polite">Loading…</p>}
-      {data?.total === 0 && <p className="status shelf-empty">Nothing archived. Archive an album from its page.</p>}
+      {data?.total === 0 && <p className="status shelf-empty">Nothing archived. “Remove from collection” on an album’s page puts it here.</p>}
       {data?.entries.length > 0 && (
         <ul className="result-list">
           {data.entries.map(entry => <ArchivedRow key={entry.id} entry={entry} onGone={remove} />)}
