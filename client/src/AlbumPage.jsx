@@ -7,7 +7,7 @@ import Cover from './Cover'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import RecsPanel from './RecsPanel'
-import WriteupsPanel from './WriteupsPanel'
+import WriteupsPanel, { ReviewsPanel } from './WriteupsPanel'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
@@ -103,6 +103,7 @@ function TimelineList({ items, onChange, onError }) {
 const TABS = [
   { id: 'album', label: 'Album' },
   { id: 'log', label: 'Listening log', needsEntry: true },
+  { id: 'reviews', label: 'Reviews' },
   { id: 'context', label: 'Context' },
   { id: 'recs', label: 'Recommendations' },
 ]
@@ -134,7 +135,7 @@ function AlbumPage({ id }) {
   const [logOpen, setLogOpen] = useState(false)
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
-  // Requested as soon as the page opens, so the Context tab is ready when you get there.
+  // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
   const [writeups, setWriteups] = useState({ status: 'loading' })
 
   const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'album'
@@ -348,6 +349,12 @@ function AlbumPage({ id }) {
               )}
             </section>
           )}
+        </TabPanel>
+      )}
+
+      {tab === 'reviews' && (
+        <TabPanel id="reviews">
+          <ReviewsPanel album={album} state={writeups} />
         </TabPanel>
       )}
 
