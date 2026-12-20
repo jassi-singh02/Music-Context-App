@@ -7,7 +7,7 @@ import Cover from './Cover'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import RecsPanel from './RecsPanel'
-import WriteupsPanel from './WriteupsPanel'
+import WriteupsPanel, { ReviewsPanel } from './WriteupsPanel'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
 import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
@@ -98,8 +98,12 @@ function TimelineList({ items, onChange, onError }) {
   )
 }
 
+// The Listening log tab shows only for albums in the Collection (or archived
+// ones, whose log is kept).
 const TABS = [
   { id: 'album', label: 'Album' },
+  { id: 'log', label: 'Listening log', needsEntry: true },
+  { id: 'reviews', label: 'Reviews' },
   { id: 'context', label: 'Context' },
   { id: 'recs', label: 'Recommendations' },
 ]
@@ -131,7 +135,7 @@ function AlbumPage({ id }) {
   const [logOpen, setLogOpen] = useState(false)
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
-  // Requested as soon as the page opens, so the Context tab is ready when you get there.
+  // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
   const [writeups, setWriteups] = useState({ status: 'loading' })
 
   const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'album'
@@ -160,6 +164,9 @@ function AlbumPage({ id }) {
   const genres = writeups.data?.genres ?? data.facts?.genres ?? []
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
+  const tabs = TABS.filter(t => !t.needsEntry || entry)
+  // ?tab=log on an album that isn't in the Collection falls back to Album.
+  const shownTab = tabs.some(t => t.id === tab) ? tab : 'album'
 
   function selectTab(next) {
     setSearchParams(next === 'album' ? {} : { tab: next }, { replace: true })
@@ -174,7 +181,7 @@ function AlbumPage({ id }) {
   }
 
   function openLog() {
-    if (tab !== 'album') selectTab('album')
+    if (tab !== 'log') selectTab('log')
     setLogOpen(true)
     requestAnimationFrame(() => document.getElementById('log-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
@@ -268,39 +275,41 @@ function AlbumPage({ id }) {
       )}
       {!entry && <p className="shelf-note">Not in your Collection yet.</p>}
 
-      <TabList tabs={TABS} current={tab} onSelect={selectTab} label="Album sections" />
+      <TabList tabs={tabs} current={shownTab} onSelect={selectTab} label="Album sections" />
 
-      {tab === 'album' && (
+      {tab === 'log' && entry && (
+        <TabPanel id="log">
+          <section className="album-section album-section--first" aria-labelledby="log-title">
+            <div className="album-section-head">
+              <h3 className="album-section-title" id="log-title">Listening log</h3>
+              {!logOpen && (
+                <button type="button" className="button" onClick={openLog}>
+                  {log.length > 0 ? 'Add new thoughts' : 'Log a listen'}
+                </button>
+              )}
+            </div>
+            {logOpen && (
+              <LogForm
+                title={log.length > 0 ? 'New entry (earlier ones stay)' : null}
+                submitLabel="Log it"
+                queued={entry.queued}
+                onCancel={() => setLogOpen(false)}
+                onSubmit={(fields, { keepInQueue }) =>
+                  apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
+                    setLogOpen(false)
+                    return load()
+                  })
+                }
+              />
+            )}
+            <LogTimeline log={log} onChange={handleLogChange} />
+          </section>
+        </TabPanel>
+      )}
+
+      {shownTab === 'album' && (
         <TabPanel id="album">
           {entry && !album.verified && !archived && <MatchPanel key={entry.id} entry={entry} onMatched={handleMatched} />}
-
-          {entry && (
-            <section className="album-section album-section--first" aria-labelledby="log-title">
-              <div className="album-section-head">
-                <h3 className="album-section-title" id="log-title">Listening log</h3>
-                {!logOpen && (
-                  <button type="button" className="button" onClick={openLog}>
-                    {log.length > 0 ? 'Add new thoughts' : 'Log a listen'}
-                  </button>
-                )}
-              </div>
-              {logOpen && (
-                <LogForm
-                  title={log.length > 0 ? 'New entry (earlier ones stay)' : null}
-                  submitLabel="Log it"
-                  queued={entry.queued}
-                  onCancel={() => setLogOpen(false)}
-                  onSubmit={(fields, { keepInQueue }) =>
-                    apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
-                      setLogOpen(false)
-                      return load()
-                    })
-                  }
-                />
-              )}
-              <LogTimeline log={log} onChange={handleLogChange} />
-            </section>
-          )}
 
           {entry && <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />}
 
@@ -340,6 +349,12 @@ function AlbumPage({ id }) {
               )}
             </section>
           )}
+        </TabPanel>
+      )}
+
+      {tab === 'reviews' && (
+        <TabPanel id="reviews">
+          <ReviewsPanel album={album} state={writeups} />
         </TabPanel>
       )}
 
