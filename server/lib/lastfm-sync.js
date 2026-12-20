@@ -41,7 +41,10 @@ function mergeLibrary(albums) {
   for (const album of albums) {
     const key = `${album.artist}\u0000${album.title}`;
     const seen = byName.get(key);
-    if (seen) seen.playcount = Math.max(seen.playcount, album.playcount);
+    if (seen) {
+      seen.playcount = Math.max(seen.playcount, album.playcount);
+      seen.imageUrl = seen.imageUrl || album.imageUrl || null;
+    }
     else byName.set(key, { ...album });
   }
   return [...byName.values()];
@@ -77,7 +80,7 @@ function createLastfmSync({ db, lastfm, pauseMs = PAUSE_MS, log = console }) {
 
   async function storeLibrary(albums, syncedAt) {
     await db.transaction(async client => {
-      const cols = { artist: [], title: [], artistKey: [], titleKey: [], playcount: [] };
+      const cols = { artist: [], title: [], artistKey: [], titleKey: [], playcount: [], imageUrl: [] };
       for (const a of albums) {
         const keys = libraryKeys(a.artist, a.title);
         cols.artist.push(a.artist);
@@ -85,15 +88,16 @@ function createLastfmSync({ db, lastfm, pauseMs = PAUSE_MS, log = console }) {
         cols.artistKey.push(keys.artistKey);
         cols.titleKey.push(keys.titleKey);
         cols.playcount.push(a.playcount);
+        cols.imageUrl.push(a.imageUrl || null);
       }
       // Upsert keeps ids (links point at them) and cached track counts.
       await client.query(
-        `INSERT INTO lastfm_library (artist, title, artist_key, title_key, playcount, synced_at)
-         SELECT *, $6::timestamptz FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::int[])
+        `INSERT INTO lastfm_library (artist, title, artist_key, title_key, playcount, image_url, synced_at)
+         SELECT *, $7::timestamptz FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::int[], $6::text[])
          ON CONFLICT (artist, title) DO UPDATE
            SET playcount = EXCLUDED.playcount, artist_key = EXCLUDED.artist_key,
-               title_key = EXCLUDED.title_key, synced_at = EXCLUDED.synced_at`,
-        [cols.artist, cols.title, cols.artistKey, cols.titleKey, cols.playcount, syncedAt],
+               title_key = EXCLUDED.title_key, image_url = EXCLUDED.image_url, synced_at = EXCLUDED.synced_at`,
+        [cols.artist, cols.title, cols.artistKey, cols.titleKey, cols.playcount, cols.imageUrl, syncedAt],
       );
       await client.query('DELETE FROM lastfm_library WHERE synced_at < $1', [syncedAt]);
     });

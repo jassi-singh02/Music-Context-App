@@ -145,8 +145,9 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   const inFlight = new Map();
   const topUps = new Map();
 
-  // Albums never to recommend: anything with a shelf entry (archived too) and
-  // anything already answered. Keys catch unverified recs and other editions.
+  // Albums never to recommend: anything with a shelf entry (archived too),
+  // anything already answered, and names dismissed from the Listened pile.
+  // Keys catch unverified recs and other editions.
   async function exclusions(client = db) {
     const { rows } = await client.query(`
       SELECT a.id AS album_id, a.artist_key, a.title_key
@@ -155,7 +156,9 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       SELECT r.to_album_id, r.artist_key, r.title_key
         FROM recommendations r
        WHERE r.feedback IN ('saved', 'heard', 'dismissed', 'not_my_taste')
-          OR (r.feedback = 'later' AND r.snooze_until > now())`);
+          OR (r.feedback = 'later' AND r.snooze_until > now())
+      UNION ALL
+      SELECT NULL, d.artist_key, d.title_key FROM pile_dismissals d`);
     const ids = new Set();
     const keys = new Set();
     for (const row of rows) {

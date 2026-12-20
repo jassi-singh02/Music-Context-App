@@ -20,6 +20,16 @@ function asArray(value) {
   return Array.isArray(value) ? value : [value];
 }
 
+// Last.fm's largest cover, if it's a real https image (an empty string or its
+// grey star placeholder otherwise).
+const PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
+function coverUrl(images) {
+  const sizes = asArray(images)
+  const url = (sizes.find(i => i?.size === 'extralarge') || sizes[sizes.length - 1])?.['#text'];
+  if (typeof url !== 'string' || !url.startsWith('https://') || url.includes(PLACEHOLDER) || url.length > 500) return null;
+  return url;
+}
+
 function createLastfmClient({ apiKey, username }) {
   async function call(params, { timeoutMs } = {}) {
     const query = new URLSearchParams({ ...params, api_key: apiKey, format: 'json' });
@@ -51,7 +61,7 @@ function createLastfmClient({ apiKey, username }) {
       { timeoutMs: 30_000 },
     );
     const albums = asArray(data.topalbums?.album)
-      .map(a => ({ artist: a.artist?.name, title: a.name, playcount: Number(a.playcount) }))
+      .map(a => ({ artist: a.artist?.name, title: a.name, playcount: Number(a.playcount), imageUrl: coverUrl(a.image) }))
       .filter(a => a.artist && a.title && Number.isInteger(a.playcount) && a.playcount >= 0);
     return { albums, totalPages: Number(data.topalbums?.['@attr']?.totalPages) || 1 };
   }

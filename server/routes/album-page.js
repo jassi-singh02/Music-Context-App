@@ -1,6 +1,7 @@
 const express = require('express');
 const { enrichInBackground, needsEnrichment } = require('../lib/resolver');
 const { ModelOutputError } = require('../lib/parse-json');
+const { trackPlays } = require('../lib/track-plays');
 
 const ID = /^\d{1,12}$/;
 
@@ -26,7 +27,8 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
     };
   }
 
-  // { album, entry (null if not on the shelf), log, facts: { genres, scene, isClassical } }.
+  // { album, entry (null if not on the shelf), log, facts: { genres, scene, isClassical },
+  //   trackPlays: { ready, tracks: [{ plays, lastPlayedAt }] } (null without a tracklist) }.
   // Each load also starts a quiet fetch for writeups that are missing or failed.
   router.get('/:id', handle(async (id, req, res) => {
     const album = await shelf.getAlbum(id);
@@ -39,6 +41,7 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
       entry,
       log: entry ? await shelf.listLog(entry.id) : [],
       facts: await writeups.facts(id),
+      trackPlays: await trackPlays(db, album),
     });
   }));
 
