@@ -108,16 +108,52 @@ const TABS = [
   { id: 'recs', label: 'Recommendations' },
 ]
 
-function Tracklist({ tracks }) {
+// Your scrobbles per track, as a column after the duration: a count and a
+// slim bar scaled to the album's most-played track. Shown once the scrobble
+// history has loaded and at least one track matches.
+function TrackPlays({ plays, max, top }) {
+  const { plays: n, lastPlayedAt } = plays
+  const title = n > 0
+    ? `${n} ${n === 1 ? 'play' : 'plays'}${lastPlayedAt ? ` · last played ${formatTimestamp(lastPlayedAt)}` : ''}`
+    : 'Not played'
+  return (
+    <span className={`track-plays${n === 0 ? ' track-plays--none' : ''}${top ? ' track-plays--top' : ''}`} title={title}>
+      <span className="track-bar" aria-hidden="true">
+        {n > 0 && <span className="track-bar-fill" style={{ width: `${Math.max(8, Math.round((n / max) * 100))}%` }} />}
+      </span>
+      <span className="track-count">
+        <span aria-hidden="true">{n > 0 ? n.toLocaleString() : '–'}</span>
+        <span className="visually-hidden">{title}</span>
+      </span>
+    </span>
+  )
+}
+
+function Tracklist({ tracks, trackPlays }) {
+  const counts = trackPlays?.ready ? trackPlays.tracks : null
+  const max = counts ? Math.max(0, ...counts.map(c => c.plays)) : 0
+  const showPlays = max > 0
+  const heard = showPlays ? counts.filter(c => c.plays > 0).length : 0
   return (
     <section className="album-section" aria-labelledby="tracks-title">
-      <h3 className="album-section-title" id="tracks-title">Tracklist</h3>
-      <ol className="tracklist">
-        {tracks.map(t => (
+      <div className="album-section-head tracklist-head">
+        <h3 className="album-section-title" id="tracks-title">Tracklist</h3>
+        {showPlays && (
+          <p className="tracklist-heard">Heard {heard} of {tracks.length} · from your scrobbles</p>
+        )}
+      </div>
+      <ol className={`tracklist${showPlays ? ' tracklist--plays' : ''}`}>
+        {showPlays && (
+          <li className="tracklist-columns" aria-hidden="true">
+            <span /><span /><span>Time</span><span>Plays</span>
+          </li>
+        )}
+        {tracks.map((t, i) => (
           <li key={t.position}>
             <span className="track-pos">{t.position}</span>
             <span className="track-title">{t.title}</span>
             <span className="track-dur">{formatDuration(t.duration)}</span>
+            {showPlays && <TrackPlays plays={counts[i]} max={max} top={counts[i].plays === max} />}
           </li>
         ))}
       </ol>
@@ -313,7 +349,7 @@ function AlbumPage({ id }) {
 
           {entry && <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />}
 
-          {album.tracklist?.length > 0 && <Tracklist tracks={album.tracklist} />}
+          {album.tracklist?.length > 0 && <Tracklist tracks={album.tracklist} trackPlays={data.trackPlays} />}
 
           {entry && (
             <section className="album-section" aria-labelledby="source-title">
