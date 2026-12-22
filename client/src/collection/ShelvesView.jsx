@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import Cover from '../Cover'
 import { AlbumCard } from './cards'
-import { browseSearch, decadeOf, facetLabel } from './browse'
-import { ROW_MAX, TOP_SHELF_MAX, buildShelves, topStyles } from './shelves'
+import { browseSearch, decadeOf, facetLabel, tagList } from './browse'
+import { ROW_MAX, TOP_SHELF_MAX, buildShelves, savedShelf, topStyles } from './shelves'
 import TopShelfEditor from './TopShelfEditor'
+import ManageShelves from './ManageShelves'
 
 const BROWSE_COUNTRIES = 8
 const BROWSE_STYLES = 10
@@ -154,13 +155,23 @@ function PullOne({ albums, shelves }) {
   )
 }
 
-function ShelvesView({ albums, scrobblesReady, onChanged }) {
-  const shelves = useMemo(() => buildShelves(albums, { scrobblesReady }), [albums, scrobblesReady])
+// savedShelves: your own shelves (R6e), shown right after Queue.
+function ShelvesView({ albums, scrobblesReady, savedShelves = [], onChanged }) {
+  const tagNames = useMemo(() => new Map(tagList(albums)), [albums])
+  const shelves = useMemo(
+    () => buildShelves(albums, { scrobblesReady, saved: savedShelves.map(s => savedShelf(s, tagNames)) }),
+    [albums, scrobblesReady, savedShelves, tagNames],
+  )
   const [top, ...rest] = shelves
   return (
     <div className="shelves">
       <TopShelf entry={top} albums={albums} onChanged={onChanged} />
       {rest.map(entry => <ShelfRow key={entry.shelf.id} {...entry} />)}
+      <p className="shelf-note shelves-own">
+        {savedShelves.length > 0
+          ? <ManageShelves shelves={savedShelves} tagNames={tagNames} onChanged={onChanged} />
+          : 'Make your own shelf: pick filters in Browse all and press “Save as shelf”, or pin a tag.'}
+      </p>
       {!scrobblesReady && (
         <p className="shelf-note">
           “Haven’t played in a while” and “Only heard part of” appear once your Last.fm history has finished syncing.

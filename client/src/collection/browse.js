@@ -41,6 +41,7 @@ export const GROUPS = [
 export const SORTS = [
   ['plays', 'Most played'], ['added', 'Recently added'], ['year', 'Year'], ['artist', 'Artist A–Z'],
   ['rating', 'Your rating'], ['logged', 'Times logged'], ['lastListened', 'Last listened'],
+  ['tagged', 'Recently tagged'],
 ]
 
 // The later of the newest dated log entry and the last scrobble, as a time
@@ -81,6 +82,16 @@ export function artistLetter(artist) {
   return /[a-z]/.test(first) ? first.toUpperCase() : '#'
 }
 
+// When the album last got one of these tags (any tag when none are given).
+function lastTaggedTime(album, tagIds) {
+  let latest = 0
+  for (const t of album.tags) {
+    if (tagIds.length && !tagIds.includes(String(t.id))) continue
+    latest = Math.max(latest, new Date(t.taggedAt).getTime() || 0)
+  }
+  return latest
+}
+
 const byArtist = (a, b) => artistSortKey(a.artist).localeCompare(artistSortKey(b.artist)) || a.title.localeCompare(b.title)
 const SORTERS = {
   plays: (a, b) => (b.plays ?? -1) - (a.plays ?? -1) || byArtist(a, b),
@@ -111,6 +122,8 @@ export function readState(params) {
     q: (params.get('q') || '').slice(0, 100),
     ...Object.fromEntries(FACET_KEYS.map(key => [key, params.getAll(key).slice(0, 50)])),
     shelf: params.get('shelf') || null,
+    // The saved shelf being looked at (See all on its row), so changes can update it.
+    saved: /^\d{1,12}$/.test(params.get('saved') || '') ? Number(params.get('saved')) : null,
     group: pick('group', GROUPS, 'none'),
     sort: pick('sort', SORTS, d.sort),
     // A shelf's "See all" keeps the shelf's own order until you pick a sort.
@@ -125,9 +138,10 @@ export function browseSearch(state = {}) {
   if (state.q) params.set('q', state.q)
   for (const key of FACET_KEYS) for (const v of state[key] || []) params.append(key, v)
   if (state.shelf) params.set('shelf', state.shelf)
+  if (state.saved) params.set('saved', String(state.saved))
   const d = defaults()
   if (state.group && state.group !== 'none') params.set('group', state.group)
-  if (state.sort && (state.sort !== d.sort || (state.shelf && state.sortChosen))) params.set('sort', state.sort)
+  if (state.sort && (state.sort !== d.sort || ((state.shelf || state.saved) && state.sortChosen))) params.set('sort', state.sort)
   if (state.layout && state.layout !== d.layout) params.set('layout', state.layout)
   return `?${params}`
 }
@@ -155,7 +169,7 @@ export function searchIndex(albums) {
 function matchesFacets(album, state, skip = null) {
   return FACETS.every(f => {
     if (f.key === skip) return true
-    const wanted = state[f.key]
+    const wanted = state[f.key] || []
     if (!wanted.length) return true
     const values = f.values(album)
     return f.matchAll ? wanted.every(w => values.includes(w)) : wanted.some(w => values.includes(w))
@@ -171,6 +185,32 @@ export function baseResults(albums, index, state, now = new Date()) {
     if (shelf) list = list.filter(a => shelf.filter(a, now))
   }
   return list
+}
+
+// ---- Saved shelves (R6e) ----------------------------------------------
+
+// The filters in a state (or a saved shelf's rules), non-empty lists only, in
+// a fixed order with sorted values: equal strings mean equal rules.
+export function filtersOf(state) {
+  const out = {}
+  for (const key of FACET_KEYS) {
+    const values = [...new Set(state[key] || [])].sort()
+    if (values.length) out[key] = values
+  }
+  return out
+}
+
+export const filtersKey = state => JSON.stringify(filtersOf(state))
+
+export function matchesFilters(album, filters) {
+  return matchesFacets(album, filters)
+}
+
+// "car · 1970s · Rated": a shelf's rules in words (its suggested name).
+export function describeFilters(filters, tagNames) {
+  const parts = []
+  for (const f of FACETS) for (const v of filters[f.key] || []) parts.push(facetLabel(f.key, v, tagNames))
+  return parts.join(' · ')
 }
 
 // Every filter cleared (for "Clear all").
@@ -218,8 +258,14 @@ export function facetCounts(list, state, allTags = []) {
   return out
 }
 
-export function sortAlbums(list, sort) {
-  return [...list].sort(SORTERS[sort] || SORTERS.plays)
+// "Recently tagged" goes by the tags being filtered on (tagIds), if any.
+export function comparatorFor(sort, { tagIds = [] } = {}) {
+  if (sort === 'tagged') return (a, b) => lastTaggedTime(b, tagIds) - lastTaggedTime(a, tagIds) || byArtist(a, b)
+  return SORTERS[sort] || SORTERS.plays
+}
+
+export function sortAlbums(list, sort, options) {
+  return [...list].sort(comparatorFor(sort, options))
 }
 
 // [{ key, label, items }] in display order. Style groups by an album's first

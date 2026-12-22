@@ -15,6 +15,8 @@ const collectionRouter = require('./routes/collection');
 const { createShelfStore } = require('./lib/shelf-store');
 const { createTagStore } = require('./lib/tags');
 const tagsRouter = require('./routes/tags');
+const savedShelvesRouter = require('./routes/saved-shelves');
+const { createSavedShelves } = require('./lib/saved-shelves');
 const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
 const albumPageRouter = require('./routes/album-page');
@@ -45,6 +47,7 @@ const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: confi
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 const shelf = db.configured ? createShelfStore(db) : null;
 const tags = db.configured ? createTagStore(db) : null;
+const savedShelves = db.configured ? createSavedShelves(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
 const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPlays }) : null;
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
@@ -99,6 +102,7 @@ app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api/pile', requireDb, pileRouter({ pile }));
 app.use('/api/tags', requireDb, tagsRouter({ tags }));
+app.use('/api/shelves', requireDb, savedShelvesRouter({ savedShelves }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the React client build in production. The bundle holds no data; the

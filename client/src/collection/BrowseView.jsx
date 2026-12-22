@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { AlbumCard, AlbumRow } from './cards'
 import {
-  FACETS, GROUPS, NO_FILTERS, SORTS, applyFacets, artistLetter, baseResults, facetCounts, facetLabel, groupAlbums,
-  searchIndex, sortAlbums, tagList,
+  FACETS, GROUPS, NO_FILTERS, SORTS, applyFacets, artistLetter, baseResults, browseSearch, describeFilters, facetCounts,
+  facetLabel, filtersKey, filtersOf, groupAlbums, searchIndex, sortAlbums, tagList,
 } from './browse'
+import { createShelf, deleteShelf, updateShelf } from '../savedShelves'
+import { UndoToast } from '../RecCard'
+
+const TOAST_MS = 8000 // as long as the other Undo toasts
 import { shelfById } from './shelves'
 import ManageTags from './ManageTags'
 
@@ -122,6 +127,116 @@ function FilterSheet({ counts, state, onToggle, resultCount, tagNames, onTagsCha
   )
 }
 
+const MAX_SHELF_NAME = 60
+const shelfQuery = s => browseSearch({ ...s.filters, sort: s.sort, sortChosen: true, saved: s.id })
+
+// Saved shelves (R6e): "Save as shelf" (or "Pin as shelf" for one tag alone)
+// whenever a filter is on; "Saved as …" when those rules are already a
+// shelf; and, on a shelf opened from its row, "Update shelf" after changes.
+// Search text, group and layout aren't saved; a built-in shelf's view can't
+// be saved (its rule isn't a filter).
+// onSaved(shelf) after a new shelf is saved (the page shows an Undo toast).
+function ShelfBar({ state, savedShelves, tagNames, update, onReload, onSaved }) {
+  const [name, setName] = useState(null) // the name being typed, or null
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const filters = filtersOf(state)
+  const key = JSON.stringify(filters)
+  const hasRules = key !== '{}'
+  const current = state.saved ? savedShelves.find(s => s.id === state.saved) ?? null : null
+  const duplicate = savedShelves.find(s => filtersKey(s.filters) === key && s.id !== current?.id)
+  const onlyTag = Object.keys(filters).length === 1 && filters.tag?.length === 1
+
+  if (state.shelf) return null
+
+  function run(work) {
+    setBusy(true)
+    setError('')
+    return work()
+      .catch(err => { setError(err.message); if (err.status === 409) onReload() })
+      .finally(() => setBusy(false))
+  }
+
+  function save(shelf) {
+    return run(async () => {
+      const { shelf: saved } = await createShelf(shelf)
+      setName(null)
+      await onReload()
+      update({ saved: saved.id, sort: saved.sort, sortChosen: true })
+      onSaved(saved)
+    })
+  }
+
+  if (current) {
+    const changed = filtersKey(current.filters) !== key || current.sort !== state.sort
+    return (
+      <div className="shelf-bar" role="group" aria-label="Saved shelf">
+        <span className="shelf-bar-label">Shelf: <strong>{current.name}</strong></span>
+        {changed && !hasRules && <span className="shelf-bar-note">A shelf needs at least one filter.</span>}
+        {changed && hasRules && duplicate && (
+          <span className="shelf-bar-note">Same rules as <Link to={`/${shelfQuery(duplicate)}`}>“{duplicate.name}”</Link></span>
+        )}
+        {changed && hasRules && !duplicate && (
+          <button type="button" className="button button--primary" disabled={busy}
+            onClick={() => run(async () => { await updateShelf(current.id, { filters, sort: state.sort }); await onReload() })}>
+            Update shelf
+          </button>
+        )}
+        {changed && (
+          <button type="button" className="link-button" disabled={busy}
+            onClick={() => update({ ...NO_FILTERS, ...current.filters, sort: current.sort, sortChosen: true })}>
+            Undo changes
+          </button>
+        )}
+        {error && <span className="status status--error" role="alert">{error}</span>}
+      </div>
+    )
+  }
+
+  if (!hasRules) return null
+  if (duplicate) {
+    return (
+      <div className="shelf-bar">
+        <span className="shelf-bar-note">Saved as <Link to={`/${shelfQuery(duplicate)}`}>“{duplicate.name}”</Link></span>
+      </div>
+    )
+  }
+  if (name !== null) {
+    const sort = state.sortChosen ? state.sort : 'added'
+    return (
+      <form className="shelf-bar" onSubmit={e => { e.preventDefault(); save({ name, filters, sort }) }}>
+        <label className="shelf-bar-name">
+          <span>Shelf name</span>
+          <input className="text-input" value={name} maxLength={MAX_SHELF_NAME} autoFocus required
+            onChange={e => setName(e.target.value)} disabled={busy} />
+        </label>
+        <button type="submit" className="button button--primary" disabled={busy || !name.trim()}>Save shelf</button>
+        <button type="button" className="link-button" onClick={() => setName(null)} disabled={busy}>Cancel</button>
+        <span className="shelf-bar-note">
+          Sorted by {SORTS.find(([v]) => v === sort)?.[1].toLowerCase()}; it sits after Queue on the Shelves page.
+        </span>
+        {error && <span className="status status--error" role="alert">{error}</span>}
+      </form>
+    )
+  }
+  return (
+    <div className="shelf-bar">
+      {onlyTag ? (
+        <button type="button" className="button" disabled={busy}
+          onClick={() => save({ name: (tagNames.get(filters.tag[0]) || 'Tag').slice(0, MAX_SHELF_NAME), filters, sort: 'tagged' })}>
+          Pin as shelf
+        </button>
+      ) : (
+        <button type="button" className="button" disabled={busy}
+          onClick={() => setName(describeFilters(filters, tagNames).slice(0, MAX_SHELF_NAME))}>
+          Save as shelf
+        </button>
+      )}
+      {error && <span className="status status--error" role="alert">{error}</span>}
+    </div>
+  )
+}
+
 function Select({ label, value, options, onChange }) {
   return (
     <label className="browse-select">
@@ -150,8 +265,38 @@ function JumpStrip({ letters }) {
 }
 
 // onReload(): the Collection changed (tags renamed, merged or deleted).
-function BrowseView({ albums, state, update, onReload }) {
+function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
   const phone = useIsPhone()
+  // "Saved … to your Shelves" with View and Undo, after Save / Pin as shelf.
+  const [toast, setToast] = useState(null) // { text, link, shelf }
+  const toastTimer = useRef(null)
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
+
+  function showToast(next) {
+    clearTimeout(toastTimer.current)
+    setToast(next)
+    if (next) toastTimer.current = setTimeout(() => setToast(null), TOAST_MS)
+  }
+
+  function shelfSaved(shelf) {
+    showToast({
+      text: `Saved “${shelf.name}” to your Shelves.`,
+      link: <Link className="link-button" to="/" onClick={() => showToast(null)}>View</Link>,
+      shelf,
+    })
+  }
+
+  // Undo: the shelf goes; you stay in Browse all with the same filters.
+  function undoSave() {
+    const { shelf } = toast
+    showToast(null)
+    deleteShelf(shelf.id)
+      .then(() => {
+        if (state.saved === shelf.id) update({ saved: null })
+        return onReload()
+      })
+      .catch(err => showToast({ text: `Couldn’t undo: ${err.message}`, link: null, shelf }))
+  }
   const index = useMemo(() => searchIndex(albums), [albums])
   const shelf = useMemo(() => (state.shelf ? shelfById(albums, state.shelf) : null), [albums, state.shelf])
   const base = useMemo(() => baseResults(albums, index, state), [albums, index, state])
@@ -160,7 +305,7 @@ function BrowseView({ albums, state, update, onReload }) {
   const counts = useMemo(() => facetCounts(base, state, allTags), [base, state, allTags])
   const results = useMemo(() => {
     const filtered = applyFacets(base, state)
-    return shelf && !state.sortChosen ? [...filtered].sort(shelf.sort) : sortAlbums(filtered, state.sort)
+    return shelf && !state.sortChosen ? [...filtered].sort(shelf.sort) : sortAlbums(filtered, state.sort, { tagIds: state.tag })
   }, [base, state, shelf])
   const groups = useMemo(() => groupAlbums(results, state.group), [results, state.group])
 
@@ -212,6 +357,9 @@ function BrowseView({ albums, state, update, onReload }) {
           </div>
         </div>
         <ActiveChips state={state} shelf={shelf} update={update} tagNames={tagNames} />
+        {/* Remounted when the filters change, which closes an open name box. */}
+        <ShelfBar key={filtersKey(state)} state={state} savedShelves={savedShelves} tagNames={tagNames} update={update} onReload={onReload}
+          onSaved={shelfSaved} />
         <p className="browse-count" aria-live="polite">
           {results.length === albums.length
             ? `${albums.length.toLocaleString()} albums`
@@ -237,6 +385,7 @@ function BrowseView({ albums, state, update, onReload }) {
             {list && byArtist && phone && <JumpStrip letters={[...firstOfLetter.keys()]} />}
           </div>
         )}
+        <UndoToast toast={toast} onUndo={undoSave} />
       </div>
     </div>
   )

@@ -2,6 +2,14 @@
 // and the database store. Tags belong to albums in the Collection; archived
 // albums keep theirs.
 const { ValidationError } = require('./shelf-rules');
+const { dropTagFromShelves, mergeTagInShelves, renameTagInShelves, isPinOf } = require('./saved-shelves');
+
+// Removes tags no album carries any more, unless a saved shelf's rules still
+// name them (an emptied pinned shelf stays saved, just hidden).
+const PRUNE_TAGS_SQL = `
+  DELETE FROM tags t
+  WHERE NOT EXISTS (SELECT 1 FROM album_tags x WHERE x.tag_id = t.id)
+    AND NOT EXISTS (SELECT 1 FROM saved_shelves s WHERE s.filters->'tag' ? t.id::text)`;
 
 const MAX_TAG_LENGTH = 40;
 const MAX_TAGS_PER_REQUEST = 20;
@@ -91,8 +99,10 @@ function parseTagNames(value) {
 const toTag = row => ({ id: Number(row.id), name: row.name });
 
 function createTagStore(db) {
-  // Every tag A–Z with how many Collection albums carry it.
+  // Every tag A–Z with how many Collection albums carry it, and the saved
+  // shelf that pins it (rules: exactly this tag), if any.
   async function list() {
+    const shelves = (await db.query('SELECT id, name, filters FROM saved_shelves')).rows;
     const { rows } = await db.query(
       `SELECT t.id, t.name, t.match_key,
               count(s.id) FILTER (WHERE s.archived_at IS NULL)::int AS count
@@ -102,7 +112,10 @@ function createTagStore(db) {
        GROUP BY t.id
        ORDER BY lower(t.name), t.id`,
     );
-    return rows.map(row => ({ ...toTag(row), count: row.count }));
+    return rows.map(row => {
+      const pin = shelves.find(s => isPinOf(s.filters, row.id));
+      return { ...toTag(row), count: row.count, pinnedShelf: pin ? { id: Number(pin.id), name: pin.name } : null };
+    });
   }
 
   // What adding this name would do: { name, key, existing } when its key is
@@ -139,7 +152,7 @@ function createTagStore(db) {
   }
 
   async function pruneOrphans(client) {
-    await client.query('DELETE FROM tags t WHERE NOT EXISTS (SELECT 1 FROM album_tags x WHERE x.tag_id = t.id)');
+    await client.query(PRUNE_TAGS_SQL);
   }
 
   // Tags the album by name (Collect, inside its transaction).
@@ -188,11 +201,12 @@ function createTagStore(db) {
     const name = cleanTagName(rawName);
     const key = tagKey(name);
     return db.transaction(async client => {
-      const tag = (await client.query('SELECT id FROM tags WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const tag = (await client.query('SELECT id, name FROM tags WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!tag) return null;
       const other = (await client.query('SELECT id, name FROM tags WHERE match_key = $1 AND id <> $2', [key, id])).rows[0];
       if (!other) {
         const { rows } = await client.query('UPDATE tags SET name = $2, match_key = $3 WHERE id = $1 RETURNING id, name', [id, name, key]);
+        await renameTagInShelves(client, id, tag.name, name);
         return { tag: toTag(rows[0]) };
       }
       if (!merge) {
@@ -209,20 +223,25 @@ function createTagStore(db) {
          ON CONFLICT DO NOTHING`,
         [id, other.id],
       );
+      await mergeTagInShelves(client, id, Number(other.id));
       await client.query('DELETE FROM tags WHERE id = $1', [id]);
       return { tag: toTag(other), merged: true };
     });
   }
 
-  // Deletes a tag from every album. Returns true if it existed.
+  // Deletes a tag from every album and every saved shelf's rules (a shelf
+  // left with no rules goes too). Returns true if it existed.
   async function remove(id) {
-    const { rowCount } = await db.query('DELETE FROM tags WHERE id = $1', [id]);
-    return rowCount > 0;
+    return db.transaction(async client => {
+      const { rowCount } = await client.query('DELETE FROM tags WHERE id = $1', [id]);
+      if (rowCount) await dropTagFromShelves(client, id);
+      return rowCount > 0;
+    });
   }
 
   return { list, check, forAlbum, attachNames, addToEntry, removeFromEntry, rename, remove, pruneOrphans };
 }
 
 module.exports = {
-  MAX_TAG_LENGTH, cleanTagName, tagKey, editDistance, closestTag, parseTagNames, createTagStore,
+  MAX_TAG_LENGTH, PRUNE_TAGS_SQL, cleanTagName, tagKey, editDistance, closestTag, parseTagNames, createTagStore,
 };
