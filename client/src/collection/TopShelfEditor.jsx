@@ -120,7 +120,7 @@ function TopShelfEditor({ albums, pinned, onCancel, onSaved }) {
               <li key={a.id}>
                 <Cover src={a.coverUrl} size="mini" />
                 <span className="album-line-main">
-                  <span className="album-line-title">{a.title}</span>
+                  <span className="album-line-title"><span className="album-line-title-text">{a.title}</span></span>
                   <span className="album-line-artist">{a.artist}</span>
                 </span>
                 <button type="button" className="button" onClick={() => setIds(list => [...list, a.id])} disabled={full}>

@@ -4,6 +4,8 @@ import ShelfActions from './ShelfActions'
 import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
+import TagBox from './TagBox'
+import { addTagToEntry, removeTagFromEntry } from './tags'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import RecsPanel from './RecsPanel'
@@ -165,7 +167,7 @@ function Tracklist({ tracks, trackPlays }) {
 function AlbumPage({ id }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [data, setData] = useState(null) // { album, entry | null, log, facts: { genres, scene, isClassical } }
+  const [data, setData] = useState(null) // { album, entry | null, log, tags, facts: { genres, scene, isClassical } }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -200,6 +202,8 @@ function AlbumPage({ id }) {
   const genres = writeups.data?.genres ?? data.facts?.genres ?? []
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
+  // Personal tags save at once (no Undo: adding one back is a click).
+  const setTags = tags => setData(d => ({ ...d, tags }))
   const tabs = TABS.filter(t => !t.needsEntry || entry)
   // ?tab=log on an album that isn't in the Collection falls back to Album.
   const shownTab = tabs.some(t => t.id === tab) ? tab : 'album'
@@ -285,6 +289,15 @@ function AlbumPage({ id }) {
             <ul className="chips chips--header" aria-label="Genres">
               {genres.map(g => <li key={g} className="chip">{g}</li>)}
             </ul>
+          )}
+          {entry && !archived && (
+            <TagBox
+              key={entry.id}
+              tags={data.tags || []}
+              label="Your tags"
+              onAdd={tag => addTagToEntry(entry.id, tag.name).then(setTags)}
+              onRemove={tag => removeTagFromEntry(entry.id, tag.id).then(setTags)}
+            />
           )}
           {entry?.currentRating != null && (
             <p className="album-page-rating">

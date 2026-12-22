@@ -1,12 +1,14 @@
 import { useId, useState } from 'react'
 import RatingInput from './RatingInput'
+import TagBox from './TagBox'
 import { todayLocal } from './shelf'
 
 // Add or edit one log entry: a date (or none: "heard before"), optional rating,
 // optional note. `queued` shows a "keep in queue" choice, since logging takes
 // an album out of the queue by default. `startUndated` starts with no date
-// (Collect: you've usually heard it before).
-function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUndated = false, onSubmit, onCancel }) {
+// (Collect: you've usually heard it before). `withTags` adds the tag box
+// (Collect): the names go to onSubmit as { tags }.
+function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUndated = false, withTags = false, onSubmit, onCancel }) {
   const id = useId()
   const editing = Boolean(initial)
   const [undated, setUndated] = useState(editing ? initial.listenedOn === null : startUndated)
@@ -14,6 +16,7 @@ function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUn
   const [rating, setRating] = useState(initial?.rating ?? null)
   const [note, setNote] = useState(initial?.note ?? '')
   const [keepInQueue, setKeepInQueue] = useState(false)
+  const [tags, setTags] = useState([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -26,7 +29,7 @@ function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUn
     setSaving(true)
     setError('')
     const fields = { listenedOn: undated ? null : listenedOn, rating, note: note.trim() || null }
-    onSubmit(fields, { keepInQueue }).catch(err => {
+    onSubmit(fields, { keepInQueue, tags: tags.map(t => t.name) }).catch(err => {
       setError(err.message)
       setSaving(false)
     })
@@ -69,6 +72,17 @@ function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUn
           onChange={e => setNote(e.target.value)}
         />
       </label>
+      {withTags && (
+        <div className="field">
+          <span className="field-label">Tags</span>
+          <TagBox
+            tags={tags}
+            label="Tags for this album"
+            onAdd={tag => { setTags(list => [...list, tag]); return Promise.resolve() }}
+            onRemove={tag => { setTags(list => list.filter(t => t !== tag)); return Promise.resolve() }}
+          />
+        </div>
+      )}
       {queued && !editing && (
         <label className="check">
           <input type="checkbox" checked={keepInQueue} onChange={e => setKeepInQueue(e.target.checked)} />

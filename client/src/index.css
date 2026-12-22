@@ -2942,12 +2942,25 @@ select.text-input {
 }
 
 .album-line-title {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
   font-family: var(--font-serif);
   font-size: 0.98rem;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Only the title text shortens; the Queued mark and tags stay whole. */
+.album-line-title-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.album-line-title .queued-mark,
+.album-line-title .tag-mark {
+  flex-shrink: 0;
 }
 
 .album-line-artist {
@@ -3212,4 +3225,236 @@ select.text-input {
 
 .dismissed-row .status {
   grid-column: 1 / -1;
+}
+
+/* ---- Personal tags (R6d) ------------------------------------------------ */
+
+.tag-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.tag-chips {
+  gap: 0.35rem;
+}
+
+/* Personal tags: gold-tinted with a tag mark, so they never read as the
+   grey genre pills next to them. Gold on the tint is about 7:1. */
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding-left: 0.55rem;
+  padding-right: 0.2rem;
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+  background: color-mix(in srgb, var(--gold) 14%, var(--bg));
+  color: var(--gold);
+  font-weight: 500;
+}
+
+.tag-icon {
+  flex-shrink: 0;
+}
+
+.tag-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: color-mix(in srgb, var(--gold) 75%, var(--bg));
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-chip-remove:hover:not(:disabled),
+.tag-chip-remove:focus-visible {
+  color: var(--gold);
+  background: var(--sunken);
+}
+
+.tag-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tag-input.text-input {
+  width: min(16rem, 100%);
+  min-height: 36px;
+  padding-block: 0.3rem;
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+}
+
+.tag-add.button {
+  min-height: 36px;
+  padding-block: 0.3rem;
+}
+
+.tag-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+.tag-prompt strong {
+  color: var(--gold);
+}
+
+/* A tag in Browse all's list view, after the title. */
+.tag-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 12%, var(--bg));
+  color: var(--gold);
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 500;
+  vertical-align: 0.1em;
+}
+
+.facet-hint {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* A tag that would give no albums with the current filters. */
+.facet-option--empty {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.manage-tags {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: 85vh;
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.manage-tags::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.manage-tags-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.manage-tags-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manage-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+}
+
+.manage-tags-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manage-tags-edit {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.manage-tags-edit .text-input {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.manage-tags-confirm {
+  flex-basis: 100%;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--sunken);
+}
+
+.manage-tags-confirm p {
+  margin: 0 0 0.6rem;
+}
+
+/* The tag box's own suggestion list, under the box. */
+.tag-combo {
+  position: relative;
+  width: min(16rem, 100%);
+}
+
+.tag-combo .tag-input.text-input {
+  width: 100%;
+}
+
+.tag-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  width: max(100%, 14rem);
+  max-height: 15rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 36px;
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  color: var(--ink);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tag-option--active {
+  background: var(--sunken);
+  color: var(--gold);
+}
+
+.tag-option--note {
+  color: var(--muted);
+  cursor: default;
 }

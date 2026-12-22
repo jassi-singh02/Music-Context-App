@@ -1,5 +1,6 @@
 // Shared shelf helpers: the action row's behavior, source labels, formatting.
 import { apiFetch } from './api'
+import { forgetTags } from './tags'
 
 export const SOURCE_TYPES = [
   { value: 'friend', label: 'Friend' },
@@ -34,11 +35,12 @@ export function rememberSource(source) {
 }
 
 // Add (round 6): puts an album in the Collection, queued ({ queued: true })
-// or collected with an optional first log entry ({ log }). `pick` identifies
-// an album not saved yet. Returns { entry, created }.
-export async function addAlbum({ pick, sourceType, queued = false, log = null }) {
-  const body = { pick, sourceType, ...(queued ? { queued: true } : {}), ...(log ? { log } : {}) }
+// or collected with an optional first log entry and tags ({ log, tags }).
+// `pick` identifies an album not saved yet. Returns { entry, created }.
+export async function addAlbum({ pick, sourceType, queued = false, log = null, tags = [] }) {
+  const body = { pick, sourceType, ...(queued ? { queued: true } : {}), ...(log ? { log } : {}), ...(tags.length ? { tags } : {}) }
   const result = await apiFetch('/shelf', { method: 'POST', body })
+  if (tags.length) forgetTags() // new tags belong in every tag box's list
   return { entry: result.entry, created: result.created }
 }
 

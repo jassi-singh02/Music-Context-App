@@ -7,10 +7,12 @@ import { shelfById } from './shelves'
 // Rating bands: 9 means 9–9.5; 10 is its own.
 export const ratingBand = rating => (rating === null || rating === undefined ? null : String(Math.floor(rating)))
 
-// Filters. The first five are yours (queue, ratings, reviews, source), the
-// rest describe the music. order: 'fixed' keeps `options` order, 'desc'
-// sorts values high to low, otherwise most albums first.
+// Filters. The first six are yours (tags, queue, ratings, reviews, source),
+// the rest describe the music. order: 'fixed' keeps `options` order, 'desc'
+// sorts values high to low, otherwise most albums first. Picking several
+// values matches any of them, except matchAll (tags: "car" and "sadder").
 export const FACETS = [
+  { key: 'tag', label: 'Tags', matchAll: true, values: a => a.tags.map(t => String(t.id)) },
   { key: 'queue', label: 'Queue', order: 'fixed', options: ['queued', 'not-queued'],
     values: a => [a.queuedAt ? 'queued' : 'not-queued'] },
   { key: 'rated', label: 'Rated', order: 'fixed', options: ['rated', 'unrated'],
@@ -53,7 +55,9 @@ export function decadeOf(year) {
   return Number.isInteger(year) && year > 1000 ? `${Math.floor(year / 10) * 10}s` : null
 }
 
-export function facetLabel(key, value) {
+// tagNames: Map of tag id (as text) to name, for key 'tag'.
+export function facetLabel(key, value, tagNames = null) {
+  if (key === 'tag') return tagNames?.get(value) ?? 'Deleted tag'
   if (key === 'country') return countryName(value) || value
   if (key === 'style') return value[0].toUpperCase() + value.slice(1)
   if (key === 'source') return sourceLabel(value)
@@ -139,9 +143,10 @@ export function searchIndex(albums) {
     year: a.year ? String(a.year) : '',
     country: [countryName(a.country), a.country].filter(Boolean).join(' '),
     styles: a.styles,
+    tags: a.tags.map(t => t.name),
   }))
   return new Fuse(docs, {
-    keys: [{ name: 'title', weight: 2 }, { name: 'artist', weight: 2 }, 'label', 'year', 'country', 'styles'],
+    keys: [{ name: 'title', weight: 2 }, { name: 'artist', weight: 2 }, 'label', 'year', 'country', 'styles', 'tags'],
     threshold: 0.33,
     ignoreLocation: true,
   })
@@ -153,7 +158,7 @@ function matchesFacets(album, state, skip = null) {
     const wanted = state[f.key]
     if (!wanted.length) return true
     const values = f.values(album)
-    return wanted.some(w => values.includes(w))
+    return f.matchAll ? wanted.every(w => values.includes(w)) : wanted.some(w => values.includes(w))
   })
 }
 
@@ -175,15 +180,34 @@ export function applyFacets(list, state) {
   return list.filter(a => matchesFacets(a, state))
 }
 
+// Every tag in the Collection as [id, name], most used first, then A–Z.
+export function tagList(albums) {
+  const byId = new Map()
+  for (const a of albums) {
+    for (const t of a.tags) {
+      const entry = byId.get(t.id) || { id: String(t.id), name: t.name, n: 0 }
+      entry.n += 1
+      byId.set(t.id, entry)
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map(t => [t.id, t.name])
+}
+
 // Counts per facet value among albums passing every other filter, so a
-// count always says how many you'd see by ticking it.
-export function facetCounts(list, state) {
+// count always says how many you'd see by ticking it. Tags match all, so
+// their counts also respect the tags already picked, and every tag is listed
+// (0 included) in a fixed order: most used across the Collection first.
+export function facetCounts(list, state, allTags = []) {
   const out = {}
   for (const f of FACETS) {
     const counts = new Map()
     for (const album of list) {
-      if (!matchesFacets(album, state, f.key)) continue
+      if (!matchesFacets(album, state, f.matchAll ? null : f.key)) continue
       for (const v of f.values(album)) counts.set(v, (counts.get(v) || 0) + 1)
+    }
+    if (f.matchAll) {
+      out[f.key] = allTags.map(([id]) => [id, counts.get(id) || 0])
+      continue
     }
     const sorted = [...counts.entries()]
     if (f.order === 'fixed') sorted.sort((a, b) => f.options.indexOf(a[0]) - f.options.indexOf(b[0]))
