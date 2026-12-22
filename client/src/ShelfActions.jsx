@@ -77,12 +77,13 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
       )}
       {mode === 'collect' && (
         <LogForm
-          title={label ? `Collect ${label}: rating, note and date are optional` : 'Collect: rating, note and date are optional'}
+          title={label ? `Collect ${label}: rating, note, date and tags are optional` : 'Collect: rating, note, date and tags are optional'}
           submitLabel="Collect"
           startUndated
+          withTags
           onCancel={() => setMode(null)}
-          onSubmit={fields =>
-            addAlbum({ pick, sourceType, log: isEmptyLog(fields) ? null : fields })
+          onSubmit={(fields, { tags }) =>
+            addAlbum({ pick, sourceType, log: isEmptyLog(fields) ? null : fields, tags })
               .then(result => report(result, { logged: !isEmptyLog(fields) }))
           }
         />

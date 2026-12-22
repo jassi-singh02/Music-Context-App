@@ -13,6 +13,8 @@ const searchRouter = require('./routes/search');
 const { shelfRouter, logRouter } = require('./routes/shelf');
 const collectionRouter = require('./routes/collection');
 const { createShelfStore } = require('./lib/shelf-store');
+const { createTagStore } = require('./lib/tags');
+const tagsRouter = require('./routes/tags');
 const { createLastfmSync } = require('./lib/lastfm-sync');
 const lastfmRouter = require('./routes/lastfm');
 const albumPageRouter = require('./routes/album-page');
@@ -42,6 +44,7 @@ async function recordUsage({ kind, albumId = null, model, usage }) {
 const claude = createClaudeClient({ apiKey: config.anthropicApiKey, model: config.claudeModel, onUsage: recordUsage });
 const auth = createAuth({ password: config.appPassword, secret: config.sessionSecret });
 const shelf = db.configured ? createShelfStore(db) : null;
+const tags = db.configured ? createTagStore(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
 const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPlays }) : null;
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
@@ -86,15 +89,16 @@ function requireDb(req, res, next) {
   next();
 }
 app.use('/api/search', requireDb, searchRouter({ shelf }));
-app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, lastfmSync, writeups }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups }));
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, recs, writeups }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api/pile', requireDb, pileRouter({ pile }));
+app.use('/api/tags', requireDb, tagsRouter({ tags }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the React client build in production. The bundle holds no data; the

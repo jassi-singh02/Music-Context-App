@@ -330,6 +330,8 @@ function createShelfStore(db) {
         [albumId],
       );
       const { rowCount } = await client.query('DELETE FROM albums WHERE id = $1', [albumId]);
+      // Its personal tags went with it; a tag no album uses any more goes too.
+      await client.query('DELETE FROM tags t WHERE NOT EXISTS (SELECT 1 FROM album_tags x WHERE x.tag_id = t.id)');
       return rowCount > 0;
     });
   }
@@ -507,6 +509,14 @@ function createShelfStore(db) {
        ON CONFLICT DO NOTHING`,
       [entry.album_id, albumId],
     );
+    // Personal tags follow the entry too (the new album has no entry, so no tags of its own).
+    await client.query(
+      `INSERT INTO album_tags (album_id, tag_id, created_at)
+       SELECT $2::bigint, tag_id, created_at FROM album_tags WHERE album_id = $1
+       ON CONFLICT DO NOTHING`,
+      [entry.album_id, albumId],
+    );
+    await client.query('DELETE FROM album_tags WHERE album_id = $1', [entry.album_id]);
     // Drop the old album row if nothing points at it and it was never verified.
     await client.query(
       `DELETE FROM albums a WHERE a.id = $1 AND NOT a.verified

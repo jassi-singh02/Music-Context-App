@@ -8,7 +8,7 @@ const ID = /^\d{1,12}$/;
 // The album page, by album id: any album the app knows, on your shelf or not.
 // The Context tab shows what's been written about the album (writeups), from
 // sources only; Claude is called here only for recommendations.
-function albumPageRouter({ db, shelf, recs, writeups }) {
+function albumPageRouter({ db, shelf, tags, recs, writeups }) {
   const router = express.Router();
 
   function handle(fn) {
@@ -27,7 +27,7 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
     };
   }
 
-  // { album, entry (null if not on the shelf), log, facts: { genres, scene, isClassical },
+  // { album, entry (null if not on the shelf), log, tags (personal, A–Z), facts: { genres, scene, isClassical },
   //   trackPlays: { ready, tracks: [{ plays, lastPlayedAt }] } (null without a tracklist) }.
   // Each load also starts a quiet fetch for writeups that are missing or failed.
   router.get('/:id', handle(async (id, req, res) => {
@@ -40,6 +40,7 @@ function albumPageRouter({ db, shelf, recs, writeups }) {
       album,
       entry,
       log: entry ? await shelf.listLog(entry.id) : [],
+      tags: entry ? await tags.forAlbum(id) : [],
       facts: await writeups.facts(id),
       trackPlays: await trackPlays(db, album),
     });

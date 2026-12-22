@@ -2,6 +2,7 @@ const express = require('express');
 const { prepareAlbum, upsertAlbum, enrichInBackground, needsEnrichment } = require('../lib/resolver');
 const { parseEntryPatch, parseLogEntry, parseNewEntry, ValidationError } = require('../lib/shelf-rules');
 const { UpstreamError } = require('../lib/http');
+const { parseTagNames } = require('../lib/tags');
 
 const ID = /^\d{1,12}$/;
 
@@ -39,14 +40,17 @@ function parseQuery(value) {
   return value.trim();
 }
 
-function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
+function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null }) {
   const router = express.Router();
 
   // Add: resolve the pick to an album and put it in the Collection, queued
   // ({ pick, queued: true, sourceType }) or collected with an optional first
-  // log entry ({ pick, log, sourceType }). An archived album comes back.
+  // log entry and tags ({ pick, log, tags: [names], sourceType }). An
+  // archived album comes back.
   router.post('/', handle(async (req, res) => {
     const action = parseNewEntry(req.body);
+    const tagNames = parseTagNames(req.body?.tags);
+    if (action.queued && tagNames.length) throw new ValidationError('Tags go with Collect, not Queue');
     // { source: 'album', id }: an album the app already has (its own page, a rec).
     const pick = req.body?.pick;
     const existingAlbumId = pick?.source === 'album' ? parseId(pick.id) : null;
@@ -55,6 +59,7 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
     const result = await db.transaction(async client => {
       const albumId = existingAlbumId ?? await upsertAlbum(client, albumData);
       const added = await shelf.saveAction(client, albumId, action);
+      if (tagNames.length) await tags.attachNames(client, albumId, tagNames);
       // Saved from History: remember the Last.fm spelling so its plays count.
       if (pick.source === 'lastfm' && pick.artist && pick.title) {
         await shelf.rememberLastfmName(client, albumId, pick.artist, pick.title);
@@ -155,6 +160,20 @@ function shelfRouter({ db, shelf, lastfmSync = null, writeups = null }) {
     else enrichInBackground(db, result.albumId);
     if (lastfmSync) await lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
     res.json({ entry: await shelf.getEntry(id), log: await shelf.listLog(id) });
+  }));
+
+  // Personal tags on an album in the Collection: add one by name, remove one
+  // by id. Both return { tags } (the album's tags, A–Z).
+  router.post('/:id/tags', handle(async (req, res) => {
+    const result = await tags.addToEntry(parseId(req.params.id), req.body?.name);
+    if (!result) return res.status(404).json({ error: 'Not in your Collection' });
+    res.json({ tags: result });
+  }));
+
+  router.delete('/:id/tags/:tagId', handle(async (req, res) => {
+    const result = await tags.removeFromEntry(parseId(req.params.id), parseId(req.params.tagId));
+    if (!result) return res.status(404).json({ error: 'Not in your Collection' });
+    res.json({ tags: result });
   }));
 
   // Logging takes the album out of the queue unless keepInQueue. Returns { logEntry, entry }.

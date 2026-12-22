@@ -1,7 +1,11 @@
 import { Link } from 'react-router'
 import Cover from '../Cover'
+import TagIcon from '../TagIcon'
 import { countryName } from '../shelf'
 import { defaultMeta, facetLabel } from './browse'
+
+// Tags after a list row's title; the rest fold into "+N".
+const MAX_ROW_TAGS = 3
 
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
@@ -30,8 +34,14 @@ export function AlbumRow({ album, id }) {
         <Cover src={album.coverUrl} size="mini" />
         <span className="album-line-main">
           <span className="album-line-title">
-            {album.title}
+            <span className="album-line-title-text">{album.title}</span>
             {album.queuedAt && <span className="queued-mark queued-mark--inline">Queued</span>}
+            {album.tags.slice(0, MAX_ROW_TAGS).map(t => <span key={t.id} className="tag-mark"><TagIcon size={10} />{t.name}</span>)}
+            {album.tags.length > MAX_ROW_TAGS && (
+              <span className="tag-mark" title={album.tags.slice(MAX_ROW_TAGS).map(t => t.name).join(', ')}>
+                +{album.tags.length - MAX_ROW_TAGS}
+              </span>
+            )}
           </span>
           <span className="album-line-artist">{album.artist}</span>
         </span>

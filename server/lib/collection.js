@@ -13,7 +13,9 @@ const COLLECTION_SELECT = `
          pc.plays, pc.track_count, pc.full_listens,
          r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
-         w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres
+         w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres,
+         COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name) ORDER BY lower(t.name), t.id)
+                   FROM album_tags x JOIN tags t ON t.id = x.tag_id WHERE x.album_id = a.id), '[]') AS tags
   FROM shelf_entries s
   JOIN albums a ON a.id = s.album_id
   ${PLAYS_JOIN}
@@ -73,6 +75,8 @@ function toCollectionAlbum(row) {
     lastReviewedOn: row.last_reviewed_on ?? null,
     sourceType: row.source_type,
     verified: row.verified,
+    // Personal tags, A–Z: [{ id, name }].
+    tags: (row.tags || []).map(t => ({ id: Number(t.id), name: t.name })),
   };
 }
 
