@@ -1,5 +1,6 @@
 // The Collection's shelves: plain functions over the albums from
-// GET /api/collection. No shelf tables; every shelf is computed here.
+// GET /api/collection. Built-in shelves are computed here; saved shelves
+// (R6e) are your own rules, stored, and turned into shelves by savedShelf.
 // Each shelf: { id, title, subtitle, filter(album, now), sort(a, b),
 // browseQuery, meta?(album) } — meta is the card's one line, when the shelf
 // has its own.
@@ -12,6 +13,8 @@ export const STALE_MONTHS = 6
 export const PARTIAL_MIN_PLAYS = 30
 export const PARTIAL_MAX_SHARE = 0.5
 export const STYLE_SHELVES = 2
+
+import { comparatorFor, describeFilters, matchesFilters } from './browse'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -120,10 +123,26 @@ function styleShelf(style, count) {
   }
 }
 
-// Every shelf by id, for "See all" (Browse all's shelf filter) and "Only from".
-export function allShelves(albums) {
+// A saved shelf ({ id, name, filters, sort }) as a shelf row. See all opens
+// Browse all with its rules, sort and id, where changes can update it.
+export function savedShelf(saved, tagNames) {
+  const rules = describeFilters(saved.filters, tagNames)
+  return {
+    id: `saved:${saved.id}`,
+    savedId: saved.id,
+    title: saved.name,
+    subtitle: rules === saved.name ? 'Your shelf' : `Your shelf · ${rules}`,
+    filter: album => matchesFilters(album, saved.filters),
+    sort: comparatorFor(saved.sort, { tagIds: saved.filters.tag || [] }),
+    browseQuery: { ...saved.filters, sort: saved.sort, sortChosen: true, saved: saved.id },
+  }
+}
+
+// Every shelf by id, for "See all" (Browse all's shelf filter) and "Only
+// from". Saved shelves (already built with savedShelf) come right after Queue.
+export function allShelves(albums, saved = []) {
   return [
-    topShelf, queueShelf, recentlyAdded, rated, reviewed, notInAWhile, heardPart,
+    topShelf, queueShelf, ...saved, recentlyAdded, rated, reviewed, notInAWhile, heardPart,
     ...topStyles(albums, STYLE_SHELVES).map(([style, count]) => styleShelf(style, count)),
   ]
 }
@@ -135,8 +154,8 @@ export function shelfById(albums, id) {
 // Shelves with their albums, in order. Empty shelves are left out (the Top
 // shelf is kept so it can be filled), and so are the scrobble shelves until
 // the history has synced.
-export function buildShelves(albums, { scrobblesReady, now = new Date() }) {
-  return allShelves(albums)
+export function buildShelves(albums, { scrobblesReady, saved = [], now = new Date() }) {
+  return allShelves(albums, saved)
     .filter(shelf => !shelf.needsScrobbles || scrobblesReady)
     .map(shelf => {
       const items = albums.filter(a => shelf.filter(a, now)).sort(shelf.sort)

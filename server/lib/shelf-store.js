@@ -4,6 +4,7 @@
 // archived. queued_at is the queue tag. Nothing is archived automatically.
 const { applyEntryPatch } = require('./shelf-rules');
 const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
+const { PRUNE_TAGS_SQL } = require('./tags');
 
 // Latest rating: newest dated rated entry, else an undated one.
 // Plays: the sum over every Last.fm library row whose normalized name matches
@@ -331,7 +332,7 @@ function createShelfStore(db) {
       );
       const { rowCount } = await client.query('DELETE FROM albums WHERE id = $1', [albumId]);
       // Its personal tags went with it; a tag no album uses any more goes too.
-      await client.query('DELETE FROM tags t WHERE NOT EXISTS (SELECT 1 FROM album_tags x WHERE x.tag_id = t.id)');
+      await client.query(PRUNE_TAGS_SQL);
       return rowCount > 0;
     });
   }

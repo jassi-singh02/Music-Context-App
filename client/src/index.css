@@ -3458,3 +3458,57 @@ select.text-input {
   color: var(--muted);
   cursor: default;
 }
+
+/* ---- Saved shelves (R6e) ------------------------------------------------ */
+
+.shelf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin: 0.25rem 0 0.75rem;
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+}
+
+.shelf-bar-label strong {
+  color: var(--gold);
+}
+
+.shelf-bar-note {
+  color: var(--muted);
+}
+
+.shelf-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shelf-bar-name .text-input {
+  width: min(20rem, 70vw);
+}
+
+.shelves-own {
+  margin-top: -0.5rem;
+}
+
+.manage-shelves-intro {
+  margin: 0 0 0.75rem;
+}
+
+.manage-shelves-rules {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.manage-shelves-move {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.pin-toggle--on {
+  color: var(--gold);
+  font-weight: 600;
+}

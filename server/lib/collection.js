@@ -14,7 +14,7 @@ const COLLECTION_SELECT = `
          r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
          w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres,
-         COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name) ORDER BY lower(t.name), t.id)
+         COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'taggedAt', x.created_at) ORDER BY lower(t.name), t.id)
                    FROM album_tags x JOIN tags t ON t.id = x.tag_id WHERE x.album_id = a.id), '[]') AS tags
   FROM shelf_entries s
   JOIN albums a ON a.id = s.album_id
@@ -75,18 +75,21 @@ function toCollectionAlbum(row) {
     lastReviewedOn: row.last_reviewed_on ?? null,
     sourceType: row.source_type,
     verified: row.verified,
-    // Personal tags, A–Z: [{ id, name }].
-    tags: (row.tags || []).map(t => ({ id: Number(t.id), name: t.name })),
+    // Personal tags, A–Z: [{ id, name, taggedAt }].
+    tags: (row.tags || []).map(t => ({ id: Number(t.id), name: t.name, taggedAt: t.taggedAt })),
   };
 }
 
 async function listCollection(db) {
-  const [{ rows }, sync] = await Promise.all([
+  const [{ rows }, sync, saved] = await Promise.all([
     db.query(`${COLLECTION_SELECT} ORDER BY s.added_at DESC, s.id DESC`),
     db.query('SELECT scrobbles_backfilled_at FROM lastfm_sync WHERE id = 1'),
+    db.query('SELECT id, name, filters, sort FROM saved_shelves ORDER BY position, id'),
   ]);
   return {
     albums: rows.map(toCollectionAlbum),
+    // Your saved shelves, in order (R6e): { id, name, filters, sort }.
+    savedShelves: saved.rows.map(s => ({ id: Number(s.id), name: s.name, filters: s.filters, sort: s.sort })),
     // "Last played" and "tracks heard" mean something only once the whole
     // scrobble history is in.
     scrobblesReady: Boolean(sync.rows[0]?.scrobbles_backfilled_at),

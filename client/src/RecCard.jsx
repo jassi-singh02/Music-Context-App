@@ -78,12 +78,15 @@ export function RecCard({ rec, busy, onAction }) {
   )
 }
 
+// toast: { text, link? } where link is an extra action before Undo
+// (a react-router <Link> or any node).
 export function UndoToast({ toast, onUndo }) {
   return (
     <div className="toast-region" aria-live="polite">
       {toast && (
         <div className="toast">
           <span>{toast.text}</span>
+          {toast.link}
           <button type="button" className="link-button" onClick={onUndo}>Undo</button>
         </div>
       )}

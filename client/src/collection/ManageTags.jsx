@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
 import { checkTag, deleteTag, fetchTags, renameTag } from '../tags'
+import { createShelf, deleteShelf } from '../savedShelves'
 
 const albumsText = n => `${n.toLocaleString()} ${n === 1 ? 'album' : 'albums'}`
 
 // Manage tags (opened from the Tags filter): every tag A–Z with its album
 // count; rename (onto another tag's name it merges, after saying how many
-// albums that touches) and delete (after saying how many albums lose it).
+// albums that touches), delete (after saying how many albums lose it), and
+// pin: a saved shelf whose only rule is the tag, newest tagged first.
 // onChanged({ goneId, replacedBy }) after every change, so the Collection
 // reloads and a picked filter follows a merged or deleted tag.
 function ManageTags({ onChanged }) {
@@ -50,6 +52,14 @@ function ManageTags({ onChanged }) {
       if (err.status !== 409) throw err
       setConfirm({ type: 'merge', tag, name, target: err.data.conflict, albums: err.data.albums })
     }
+  }
+
+  function togglePin(tag) {
+    run(async () => {
+      if (tag.pinnedShelf) await deleteShelf(tag.pinnedShelf.id)
+      else await createShelf({ name: tag.name, filters: { tag: [String(tag.id)] }, sort: 'tagged' })
+      await finish()
+    })
   }
 
   function saveRename(tag) {
@@ -112,7 +122,10 @@ function ManageTags({ onChanged }) {
     }
     return (
       <div className="manage-tags-confirm" role="alert">
-        <p>Delete “{tag.name}”? It comes off {albumsText(tag.count)}. This can’t be undone.</p>
+        <p>
+          Delete “{tag.name}”? It comes off {albumsText(tag.count)}
+          {tag.pinnedShelf ? `, and its shelf “${tag.pinnedShelf.name}” goes too` : ''}. This can’t be undone.
+        </p>
         <div className="form-actions">
           <button type="button" className="button button--danger" disabled={busy}
             onClick={() => run(async () => { await deleteTag(tag.id); await finish({ goneId: tag.id }) })}>
@@ -154,6 +167,11 @@ function ManageTags({ onChanged }) {
                   <>
                     <span className="manage-tags-name">{tag.name}</span>
                     <span className="facet-count">{albumsText(tag.count)}</span>
+                    <button type="button" className={`link-button pin-toggle${tag.pinnedShelf ? ' pin-toggle--on' : ''}`}
+                      aria-pressed={Boolean(tag.pinnedShelf)} disabled={busy || Boolean(confirm)} onClick={() => togglePin(tag)}
+                      title={tag.pinnedShelf ? 'Shown as a shelf. Press to unpin.' : 'Show this tag as a shelf'}>
+                      {tag.pinnedShelf ? 'Pinned ✓' : 'Pin'}
+                    </button>
                     <button type="button" className="link-button" disabled={busy || Boolean(confirm)}
                       onClick={() => { setConfirm(null); setEditing({ id: tag.id, draft: tag.name }) }}>
                       Rename

@@ -103,8 +103,8 @@ function CollectionPage() {
         </p>
       )}
       {data && total > 0 && (view === 'browse'
-        ? <BrowseView albums={data.albums} state={state} update={update} onReload={load} />
-        : <ShelvesView albums={data.albums} scrobblesReady={data.scrobblesReady} onChanged={load} />)}
+        ? <BrowseView albums={data.albums} savedShelves={data.savedShelves} state={state} update={update} onReload={load} />
+        : <ShelvesView albums={data.albums} savedShelves={data.savedShelves} scrobblesReady={data.scrobblesReady} onChanged={load} />)}
     </section>
   )
 }
