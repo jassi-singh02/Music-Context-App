@@ -2133,6 +2133,184 @@ select.text-input {
   color: var(--muted);
 }
 
+/* R6f: Add · Rate under the reason; × in the corner. */
+.rec-actions {
+  margin-top: 0.75rem;
+}
+
+.rec-rate .thumb-icon {
+  color: var(--muted);
+}
+
+.rec-added {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 0.25rem;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--gold);
+  text-decoration: none;
+}
+
+.rec-added:hover {
+  text-decoration: underline;
+}
+
+/* Your rating on the card: the thumb and the start of your note. */
+.rec-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  max-width: var(--measure);
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rec-verdict:hover {
+  border-color: var(--gold);
+}
+
+.rec-verdict .thumb-icon {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.rec-verdict--up .thumb-icon {
+  color: var(--gold);
+}
+
+.rec-verdict--down .thumb-icon {
+  color: var(--muted);
+}
+
+.rec-verdict-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The Rate recommendation dialog. */
+.rate-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.rate-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.rate-dialog form {
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.rate-dialog-title {
+  margin: 0.2rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.rate-dialog-artist {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.rate-dialog-help {
+  margin: 0.6rem 0 0.9rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.rate-thumbs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.rate-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.85rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.rate-thumb:hover {
+  border-color: var(--gold);
+}
+
+.rate-thumb[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+
+.rate-thumb[aria-pressed="true"] .thumb-icon {
+  color: var(--gold);
+}
+
+.rate-note-label {
+  display: block;
+  margin: 1rem 0 0.35rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+}
+
+.rate-note.text-input {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.rate-count {
+  margin: 0.25rem 0 0;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.rate-count--near {
+  color: var(--gold);
+}
+
+.rate-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+
+.rate-clear {
+  margin-left: auto;
+}
+
 .rec-search {
   margin-top: 0.4rem;
   font-family: var(--font-ui);
@@ -2232,6 +2410,20 @@ select.text-input {
   .icon-actions {
     grid-column: 1 / -1;
     justify-content: space-between;
+  }
+
+  .rec {
+    position: relative;
+  }
+
+  .rec-info {
+    padding-right: calc(var(--tap) + 0.25rem);
+  }
+
+  .rec-clear {
+    position: absolute;
+    top: 0.9rem;
+    right: 0;
   }
 
   .icon-button {

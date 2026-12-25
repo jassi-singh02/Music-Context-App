@@ -37,7 +37,7 @@ These come from the whiteboard, the notebook answers to the 15 guiding questions
 | Recs and vetting | Every rec is checked against Deezer/MusicBrainz. Unmatched recs show as unverified; matched ones get Spotify links |
 | Rec sources | Claude (picks names from memory, never metadata) plus Last.fm similar-artist data |
 | Rec grounding | Parked. "Check reviews" (a Claude web search, on a button) shipped in 2d and was removed in 2e: Wikipedia's ratings box covers critic scores for well-known albums. See the parking lot |
-| Rec feedback | Saved, dismissed, already heard it, not my taste. **Since round 6:** Save becomes Add (Queue or Collect); Already heard it records the feedback only and no longer adds the album to the shelf |
+| Rec feedback | Saved, dismissed, already heard it, not my taste. **Since round 6:** Save becomes Add (Queue or Collect); Already heard it records the feedback only and no longer adds the album to the shelf. **Since R6f:** the card is Add · Rate recommendation (👍/👎 + an optional note, stored only) · ×; Later, Already heard it and Not my taste are gone from the card |
 | Shelf fields | `source_type` (fixed list) + optional `source_detail` + optional capture note (why you saved it). **Since round 6:** plus `queued_at` as the queue tag and free-text personal tags (`album_tags`) |
 | Rating | 0.5–10 in half steps, optional, lives on log entries. Slider on desktop; decimal-keypad text input on phone |
 | Listening log | A timeline of entries per album (optional date, optional rating, optional note). An undated entry means "heard before" (e.g. before Last.fm). New thoughts go in a new entry; old entries stay. Entries can be edited or deleted to fix mistakes. The album shows its latest rating. No automatic entries: the log is intentional, full listens |
@@ -196,7 +196,7 @@ The core tables by the end of Phase 2 (small support tables like `claude_usage`,
 | album\_context | Claude's context from 2a. Kept but hidden since 2e; only `where_to_start` still shows ("Start with … · Claude's pick (earlier)"). No new rows | album, genres, scene, era, key\_tracks, where\_to\_start, why\_it\_matters, model, created\_at | 2a |
 | album\_writeups | What's been written about an album, one row per source (musicbrainz / wikipedia / performer), fetched once | album, source, status (ok / none / error), error, source\_url, source\_revision, summary, reception, ratings (JSON), genres (JSON, source order), links (JSON), facts (JSON), license\_note, fetched\_at | 2e |
 | artists | Artists and classical performers by MusicBrainz id, fetched once per artist | mbid, name, type, origin, origin\_source (wikipedia / musicbrainz), summary, source\_url, source\_revision, status, error | 2e |
-| recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste / later), snooze\_until, undo | 2 |
+| recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste / later), snooze\_until, undo; R6f: verdict (up / down), verdict\_note, verdict\_at, cleared\_at | 2 |
 | follows | Artists and scenes alongside the Queue | type (artist / scene), name, musicbrainz\_id, note | 4 |
 | playlists | Spotify playlists the console builds and refreshes | spotify\_playlist\_id, source list, mode (first track / full album), last\_refreshed | 3 |
 
@@ -376,6 +376,14 @@ Slices: **2a** tabbed album page by album id, stored context card, `claude_usage
   - **Tags in rules.** Stored by id: a rename changes nothing, a merge rewrites the id, a delete removes the tag from every shelf's rules, and a shelf left with no rules is deleted (the tag's delete confirmation says so).
   - **Built-in shelves** keep their fixed order; hiding or reordering them is parked.
   - Built (Dec 21, branch `slice-r6e`): migration `1798329600000_saved-shelves`. Rules are validated and compared in canonical form in `server/lib/saved-shelves.js`. API: `GET /api/shelves`, `POST /api/shelves` (`{ name, filters, sort }`; the same rules as another shelf is a 409 with `{ duplicate }`), `PATCH /api/shelves/:id`, `DELETE /api/shelves/:id`, `PUT /api/shelves/order` (`{ ids }`, every shelf once). `GET /api/collection` returns `savedShelves`, and each album tag gains `taggedAt`. `GET /api/tags` adds `pinnedShelf`. A new sort, **Recently tagged**, goes by when the album got the tags being filtered on (any tag when none are); pinned tags use it. Browse all's `?saved=<id>` marks the shelf being looked at, for "Update shelf" and "Undo changes". A tag that a saved shelf still names isn't removed when its last album loses it (an emptied pinned shelf stays saved). Renaming a pinned tag renames its shelf if the shelf still carries the old name. After a merge, two shelves can end up with the same rules; both are kept.
+- **R6f: rec card consolidation (Dec 24).** Six icon buttons become **[Add]** (Queue or Collect) · **[Rate recommendation]** · **×**.
+  - **Dropped:** Later, Already heard it and Not my taste leave the card. Their old rows keep working: Not my taste rows still feed Claude's avoid-list and hide that artist for the seed album, and recs snoozed with Later still come back to the inbox.
+  - **Cards stay until ×**, after Add and after a rating. An added card shows "✓ In your Queue" / "✓ In your Collection" linking to the album. × clears the card (a pending one counts as dismissed); the next stored rec fills the slot, with a top-up when spares run out; Undo (8 s) brings it back as it was.
+  - **Add → Collect** opens the full Collect form (rating, note, date, tags), shared with the shelf actions (`AddChoice`).
+  - **Rate recommendation:** a dialog with 👍 "I like this recommendation" / 👎 "Not for me" (one required) and an optional note (≤500 characters). It rates the pick, not the album. Editable while the card is shown; "Clear rating" removes it. The card shows the thumb and the start of the note.
+  - **Store only.** Ratings and notes don't reach Claude yet; wiring them in is for the rec-engine phase.
+  - **Generate new AI recommendations** deletes unrated, unanswered recs; rated ones are kept (cleared, as dismissed) so their ratings survive, and added cards are cleared.
+  - Built (Dec 24, branch `slice-r6f`): migration `1798416000000_rec-ratings` (`verdict`, `verdict_note`, `verdict_at`, `cleared_at`; every answered rec except Later is marked cleared). A card is shown while `cleared_at` is null and feedback is pending or saved. API: `POST /api/recs/:id/feedback` takes `save | collect | dismiss | undo` (`collect` with an optional `{ log, tags }`); `PUT /api/recs/:id/rating` (`{ verdict, note? }`) and `DELETE /api/recs/:id/rating` (409 once cleared). Recs return `verdict`, `verdictNote`, `shelf`. Undoing a Collect also takes off the tags it added.
 - **D2: Rate your Collection.** A pass through Collection albums with no rating and not queued, most played first. Each card: rating, optional note, Skip; each saves as an undated log entry.
 - **D3** is unchanged: no year until MusicBrainz confirms it, plus a nightly retry.
 
@@ -422,6 +430,8 @@ Good ideas that aren't in any phase yet.
 - Bulk tagging from Browse all (select covers → Tag).
 - Hiding or reordering the built-in shelves (Recently added, Haven't played in a while, …).
 - Personal tags as input to recs (e.g. a "not for me" tag as negatives), for the rec-engine phase.
+- Rec ratings (R6f) as engine input: 👍/👎 and notes as liked/disliked examples in the prompts, replacing Not my taste. Rec-engine phase.
+- A "Rated recommendations" view to read past rec ratings and notes after their cards are cleared.
 - Long-form reviews on log entries (and the review-blog export below).
 - Track flags with notes.
 - Web-search grounding for *every* AI rec.

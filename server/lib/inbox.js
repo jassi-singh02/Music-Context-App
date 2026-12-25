@@ -165,8 +165,8 @@ function createInbox({ db, claude, lastfm, recs }) {
     return (await db.query('SELECT inbox_last_seen_at FROM settings WHERE id = 1')).rows[0]?.inbox_last_seen_at ?? null;
   }
 
-  // The latest batches with their pending recs, plus snoozed recs whose 30
-  // days are up. Opening the inbox marks everything as seen.
+  // The latest batches with their cards (unanswered, or added and not yet
+  // cleared with ×), plus recs snoozed before R6f whose 30 days are up. Opening the inbox marks everything as seen.
   async function list({ markSeen = true } = {}) {
     const seenBefore = await lastSeenAt();
     const batchRows = (await db.query(
@@ -175,7 +175,7 @@ function createInbox({ db, claude, lastfm, recs }) {
     const batches = [];
     for (const b of batchRows) {
       const { rows } = await db.query(
-        `${p.REC_SELECT} WHERE r.inbox_batch_id = $1 AND r.feedback = 'pending' ORDER BY r.position`, [b.id],
+        `${p.REC_SELECT} WHERE r.inbox_batch_id = $1 AND ${p.SHOWN_SQL} ORDER BY r.position`, [b.id],
       );
       batches.push({
         id: Number(b.id),
@@ -190,7 +190,8 @@ function createInbox({ db, claude, lastfm, recs }) {
       });
     }
     const back = await db.query(
-      `${p.REC_SELECT} WHERE r.feedback = 'later' AND r.snooze_until <= now() ORDER BY r.snooze_until DESC LIMIT 20`,
+      `${p.REC_SELECT} WHERE r.feedback = 'later' AND r.snooze_until <= now() AND r.cleared_at IS NULL
+       ORDER BY r.snooze_until DESC LIMIT 20`,
     );
     const returning = (await p.stillWanted(back.rows)).map(p.toRec);
     if (markSeen) await db.query('UPDATE settings SET inbox_last_seen_at = now() WHERE id = 1');

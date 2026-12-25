@@ -47,3 +47,27 @@ test('a top-up prompt lists what this album already recommended', () => {
   assert.match(prompt, /Already recommended from this album \(do not repeat these\):\n- MF DOOM - Mm\.\.Food/);
   assert.doesNotMatch(buildPrompt({ artist: 'A', title: 'B' }, null, []), /Already recommended/);
 });
+
+test('R6f: a card stays until × clears it', () => {
+  const { isShown } = require('../lib/recs');
+  const now = new Date('2026-12-24T12:00:00Z');
+  assert.equal(isShown({ feedback: 'pending', cleared_at: null }, now), true);
+  assert.equal(isShown({ feedback: 'saved', cleared_at: null }, now), true, 'added cards stay');
+  assert.equal(isShown({ feedback: 'saved', cleared_at: now }, now), false);
+  assert.equal(isShown({ feedback: 'dismissed', cleared_at: now }, now), false);
+  assert.equal(isShown({ feedback: 'not_my_taste', cleared_at: null }, now), false);
+  assert.equal(isShown({ feedback: 'heard', cleared_at: null }, now), false);
+  assert.equal(isShown({ feedback: 'later', cleared_at: null, snooze_until: '2026-12-30T00:00:00Z' }, now), false);
+  assert.equal(isShown({ feedback: 'later', cleared_at: null, snooze_until: '2026-12-01T00:00:00Z' }, now), true, 'a snooze that is up comes back');
+});
+
+test('R6f: rating needs a thumb; the note is optional and capped', () => {
+  const { parseVerdict } = require('../lib/recs');
+  assert.deepEqual(parseVerdict({ verdict: 'up' }), { verdict: 'up', note: null });
+  assert.deepEqual(parseVerdict({ verdict: 'down', note: '  too   polished\nfor me  ' }), { verdict: 'down', note: 'too polished\nfor me' });
+  assert.deepEqual(parseVerdict({ verdict: 'up', note: '   ' }), { verdict: 'up', note: null });
+  assert.equal(parseVerdict({ verdict: 'up', note: 'é'.repeat(500) }).note.length, 500);
+  for (const bad of [{}, { verdict: 'meh' }, { verdict: 1 }, null, { verdict: 'up', note: 5 }, { verdict: 'up', note: 'x'.repeat(501) }]) {
+    assert.throws(() => parseVerdict(bad), /verdict|note/);
+  }
+});

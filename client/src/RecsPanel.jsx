@@ -25,7 +25,7 @@ function RecsPanel({ album }) {
       .catch(err => setState({ status: 'error', error: err.message }))
   }
 
-  const { busyId, toast, act, undo } = useRecFeedback(load, error => setState(s => ({ ...s, error })))
+  const feedback = useRecFeedback(load, error => setState(s => ({ ...s, error })))
 
   useEffect(() => {
     load()
@@ -66,7 +66,7 @@ function RecsPanel({ album }) {
         <p className="status">Nothing new to recommend from here: everything found is in your Collection or already answered.</p>
       ) : (
         <ul className="rec-list">
-          {recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={act} />)}
+          {recs.map(rec => <RecCard key={rec.id} rec={rec} busy={feedback.busyId !== null} feedback={feedback} />)}
           {state.toppingUp && <FetchingCard />}
         </ul>
       )}
@@ -84,7 +84,7 @@ function RecsPanel({ album }) {
           {state.generatedAt && <> This set was found {formatAgo(state.generatedAt)}.</>}
         </p>
       </div>
-      <UndoToast toast={toast} onUndo={undo} />
+      <UndoToast toast={feedback.toast} onUndo={feedback.undo} />
     </div>
   )
 }

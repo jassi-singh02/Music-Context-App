@@ -1,32 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
+import AddChoice from './AddChoice'
 import Cover from './Cover'
-
-const ICONS = {
-  save: <path d="M12 5v14M5 12h14" />,
-  collect: <><rect x="4" y="4" width="16" height="16" rx="2" /><circle cx="12" cy="12" r="3.2" /></>,
-  later: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
-  heard: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  dismiss: <path d="M6 6l12 12M18 6L6 18" />,
-  not_my_taste: <path d="M7 4v10M7 14l3.5 6c1.4 0 2.5-1.1 2.5-2.5V15h4.6a2 2 0 0 0 2-2.3l-1.1-6.5A2 2 0 0 0 16.5 4H7M4 4h3v10H4z" />,
-}
-
-const ACTIONS = [
-  { action: 'save', label: 'Add to Queue', done: 'Added to your Queue' },
-  { action: 'collect', label: 'Collect (heard it, keep it)', done: 'Added to your Collection' },
-  { action: 'later', label: 'Later (back in 30 days)', done: 'Snoozed for 30 days' },
-  { action: 'heard', label: 'Already heard it', done: 'Marked as heard' },
-  { action: 'dismiss', label: 'Dismiss', done: 'Dismissed' },
-  { action: 'not_my_taste', label: 'Not my taste', done: 'Marked not my taste' },
-]
-
-function Icon({ name }) {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {ICONS[name]}
-    </svg>
-  )
-}
+import RateDialog from './RateDialog'
+import ThumbIcon from './ThumbIcon'
 
 // "sampled" (plays but not one full listen) or "≈3 full listens".
 function listenNote(rec) {
@@ -35,10 +12,18 @@ function listenNote(rec) {
   return `≈${rec.fullListens} full ${rec.fullListens === 1 ? 'listen' : 'listens'}`
 }
 
-export function RecCard({ rec, busy, onAction }) {
+const SHELF_TEXT = { queued: 'In your Queue', collected: 'In your Collection' }
+
+// One rec (R6f): [Add] (Queue or Collect) · [Rate recommendation] · ×.
+// The card stays after Add or a rating until × clears it.
+// feedback: what useRecFeedback returns.
+export function RecCard({ rec, busy, feedback }) {
   const { album } = rec
+  const [adding, setAdding] = useState(false)
+  const [rating, setRating] = useState(false)
   const note = listenNote(rec)
-  const title = rec.verified && album.id
+  const added = rec.feedback === 'saved'
+  const title = (rec.verified || added) && album.id
     ? <Link to={`/album/${album.id}`}>{album.title}</Link>
     : album.title
   return (
@@ -53,27 +38,51 @@ export function RecCard({ rec, busy, onAction }) {
           {!rec.verified && <span className="badge badge--unverified">Unverified</span>}
         </p>
         {rec.reason && <p className="rec-reason">{rec.reason}</p>}
-        {!rec.verified && (
+        {!rec.verified && !added && (
           <p className="rec-search">
             Couldn’t confirm this album. <Link to={`/add?q=${encodeURIComponent(`${album.artist} ${album.title}`)}`}>Search for it</Link>
           </p>
         )}
-      </div>
-      <div className="icon-actions" role="group" aria-label={`${album.title}: actions`}>
-        {ACTIONS.map(a => (
-          <button
-            key={a.action}
-            type="button"
-            className="icon-button"
-            aria-label={a.label}
-            data-label={a.label}
-            disabled={busy}
-            onClick={() => onAction(rec, a)}
-          >
-            <Icon name={a.action} />
+        {rec.verdict && (
+          <button type="button" className={`rec-verdict rec-verdict--${rec.verdict}`} onClick={() => setRating(true)}
+            aria-label={`Your rating: ${rec.verdict === 'up' ? 'liked' : 'not for you'}. Edit`}>
+            <ThumbIcon down={rec.verdict === 'down'} size={16} />
+            <span className="rec-verdict-text">
+              {rec.verdictNote || (rec.verdict === 'up' ? 'You liked this pick' : 'Not for you')}
+            </span>
           </button>
-        ))}
+        )}
+        <div className="action-row rec-actions" role="group" aria-label={`${album.title}: actions`}>
+          {added ? (
+            <Link className="rec-added" to={`/album/${album.id}`}>✓ {SHELF_TEXT[rec.shelf] ?? 'Added'}</Link>
+          ) : (
+            <button type="button" className="action-button action-button--default" aria-expanded={adding}
+              disabled={busy} onClick={() => setAdding(a => !a)}>
+              Add
+            </button>
+          )}
+          <button type="button" className="action-button rec-rate" disabled={busy} onClick={() => setRating(true)}>
+            <ThumbIcon size={15} /> {rec.verdict ? 'Edit rating' : 'Rate recommendation'}
+          </button>
+        </div>
+        {adding && !added && (
+          <AddChoice
+            label={album.title}
+            busy={busy}
+            onQueue={() => { setAdding(false); feedback.queue(rec) }}
+            onCollect={(fields, tags) => feedback.collect(rec, fields, tags).then(() => setAdding(false))}
+            onCancel={() => setAdding(false)}
+          />
+        )}
       </div>
+      <button type="button" className="icon-button rec-clear" aria-label={`Clear ${album.title} from this list`}
+        data-label="Clear from this list" disabled={busy} onClick={() => feedback.dismiss(rec)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      {rating && (
+        <RateDialog rec={rec} onSave={r => feedback.rate(rec, r)} onClose={() => setRating(false)} />
+      )}
     </li>
   )
 }
