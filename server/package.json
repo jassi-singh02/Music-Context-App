@@ -12,7 +12,8 @@
     "check-resolver": "node scripts/check-resolver.js",
     "check-writeups": "node scripts/check-writeups.js",
     "seed-collection": "node scripts/seed-collection.js",
-    "round6-counts": "node scripts/round6-counts.js"
+    "round6-counts": "node scripts/round6-counts.js",
+    "backfill-albums": "node scripts/backfill-albums.js"
   },
   "keywords": [],
   "author": "",

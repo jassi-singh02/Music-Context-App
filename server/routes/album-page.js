@@ -3,14 +3,38 @@ const { enrichInBackground, needsEnrichment } = require('../lib/resolver');
 const { ModelOutputError } = require('../lib/parse-json');
 const { trackPlays } = require('../lib/track-plays');
 const { listening } = require('../lib/listening');
+const { ValidationError } = require('../lib/shelf-rules');
+const { UpstreamError } = require('../lib/http');
 
 const ID = /^\d{1,12}$/;
 
 // The album page, by album id: any album the app knows, on your shelf or not.
 // The Context tab shows what's been written about the album (writeups), from
 // sources only; Claude is called here only for recommendations.
-function albumPageRouter({ db, shelf, tags, recs, writeups, everyone }) {
+function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup }) {
   const router = express.Router();
+
+  // An album page for a name you've heard (History, the Listened pile, a rec):
+  // { artist, title } → { albumId } for an album the app has or can match with
+  // confidence, else { albumId: null, candidates } to pick from. A pick
+  // ({ pick: { source, id }, artist?, title? }) → { albumId }. Nothing goes on the shelf.
+  router.post('/resolve', async (req, res) => {
+    try {
+      const { pick, artist, title } = req.body ?? {};
+      const result = pick
+        ? await albumLookup.resolvePick(pick, { artist, title })
+        : await albumLookup.resolveName(artist, title);
+      res.json(result.albumId ? { albumId: result.albumId } : result);
+    } catch (error) {
+      if (error instanceof ValidationError) return res.status(400).json({ error: error.message });
+      if (error instanceof UpstreamError) {
+        console.error('Album resolve (upstream):', error.message);
+        return res.status(502).json({ error: 'Could not reach the album database. Try again in a moment.' });
+      }
+      console.error('Album resolve:', error);
+      res.status(500).json({ error: 'Something went wrong' });
+    }
+  });
 
   function handle(fn) {
     return async (req, res) => {

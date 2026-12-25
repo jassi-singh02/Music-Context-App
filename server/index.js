@@ -29,6 +29,8 @@ const { createRecs } = require('./lib/recs');
 const { createWriteups } = require('./lib/writeups');
 const { createDiscogs } = require('./lib/writeups/discogs');
 const { createEveryone } = require('./lib/everyone');
+const { createAlbumLookup } = require('./lib/album-lookup');
+const { createAlbumPrep } = require('./lib/album-prep');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
@@ -57,6 +59,11 @@ const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ t
 const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
 // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
 if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
+// Album pages for albums off the shelf: found or matched by name, writeups fetched once made.
+const albumLookup = writeups ? createAlbumLookup({ db, onSaved: id => writeups.ensureInBackground(id) }) : null;
+// Daily: albums you've just started hearing get their page ready. Off when ALBUM_PREP=off (test servers).
+const albumPrep = albumLookup ? createAlbumPrep({ db, albumLookup, writeups }) : null;
+if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
 const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.
@@ -98,7 +105,7 @@ app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writ
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));

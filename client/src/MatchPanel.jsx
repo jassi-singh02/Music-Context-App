@@ -5,7 +5,7 @@ import { apiFetch } from './api'
 import { candidateFacts } from './shelf'
 import { Facts } from './badges'
 
-function CandidateList({ candidates, busyId, onPick }) {
+export function CandidateList({ candidates, busyId, onPick, busyLabel = 'Matching…' }) {
   return (
     <ul className="result-list">
       {candidates.map(c => (
@@ -20,7 +20,7 @@ function CandidateList({ candidates, busyId, onPick }) {
               </p>
             </div>
             <button type="button" className="button" disabled={busyId !== null} onClick={() => onPick(c)}>
-              {busyId === `${c.source}:${c.id}` ? 'Matching…' : 'This one'}
+              {busyId === `${c.source}:${c.id}` ? busyLabel : 'This one'}
             </button>
           </div>
         </li>

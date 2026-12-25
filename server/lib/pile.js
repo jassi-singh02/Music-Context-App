@@ -97,4 +97,4 @@ function createPile({ db, minPlays }) {
   return { list, count, dismiss, restore, dismissed };
 }
 
-module.exports = { createPile };
+module.exports = { createPile, PILE_CTE };
