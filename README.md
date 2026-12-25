@@ -43,6 +43,12 @@ Needs Node 20.11+, a local Postgres (e.g. Postgres.app), a [Last.fm API key](htt
 
 `npm test` in `server/` runs the unit tests. `npm run check-resolver` and `npm run check-writeups` check album matching and the Context tab's sources against real albums without touching the database.
 
+## On your phone
+
+The deployed app installs to the home screen. On an iPhone: open it in Safari, then Share → Add to Home Screen. It opens full screen with its own icon, and keeps its own login, so expect to log in once more there. Without a connection it shows an offline page; nothing else is stored on the phone.
+
+Install from the deployed address: the offline page only works over HTTPS.
+
 ## Data sources
 
 Album facts come from Deezer and MusicBrainz. The Context tab shows text from Wikipedia (CC BY-SA 4.0, credited and linked next to each excerpt) and live data from Discogs. Claude writes the recommendations only.

@@ -1,0 +1,9 @@
+/* iPhones zoom the page in when you tap a field with text under 16px, and don't
+   zoom back out. !important because the smaller sizes are set per field. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
