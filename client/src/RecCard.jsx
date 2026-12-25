@@ -6,6 +6,7 @@ import RateDialog from './RateDialog'
 import ThumbIcon from './ThumbIcon'
 import { Facts, StatusPill } from './badges'
 import { inkStamp } from './inkStamp'
+import { findAlbumPath } from './shelf'
 
 // "sampled" (plays but not one full listen, a status) or "≈3 full listens" (a fact).
 function listenNote(rec) {
@@ -31,9 +32,10 @@ export function RecCard({ rec, busy, feedback }) {
     if (added && !wasAdded.current) inkStamp(actions.current, rec.shelf === 'queued' ? 'Queued' : 'Added')
     wasAdded.current = added
   }, [added, rec.shelf])
+  // An unconfirmed pick opens the find page, to choose the right release.
   const title = (rec.verified || added) && album.id
     ? <Link to={`/album/${album.id}`}>{album.title}</Link>
-    : album.title
+    : <Link to={findAlbumPath(album.artist, album.title)}>{album.title}</Link>
   return (
     <li className={`rec${rec.verified ? '' : ' rec--unverified'}`}>
       <Cover src={album.coverUrl} size="rec" />

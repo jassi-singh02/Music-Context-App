@@ -4,7 +4,7 @@ import Cover from './Cover'
 import ShelfActions from './ShelfActions'
 import { UndoToast } from './RecCard'
 import { apiFetch } from './api'
-import { formatTimestamp } from './shelf'
+import { findAlbumPath, formatTimestamp } from './shelf'
 import Icon from './icons'
 
 const TOAST_MS = 8000 // as long as the recs toast
@@ -12,12 +12,12 @@ const TOAST_MS = 8000 // as long as the recs toast
 function PileRow({ item, entry, onAdded, onDismiss, busy }) {
   const albumId = entry?.album?.id ?? entry?.albumId
   return (
-    <li className={`result pile-row${albumId ? ' row-link' : ''}`}>
+    <li className="result pile-row row-link">
       <div className="result-row">
         <Cover src={item.imageUrl} />
         <div className="result-info">
           <p className="result-title">
-            {albumId ? <Link className="row-link-target" to={`/album/${albumId}`}>{item.title}</Link> : item.title}
+            <Link className="row-link-target" to={albumId ? `/album/${albumId}` : findAlbumPath(item.artist, item.title)}>{item.title}</Link>
           </p>
           <p className="result-artist">{item.artist}</p>
           <p className="result-meta pile-plays">{item.plays.toLocaleString()} plays</p>

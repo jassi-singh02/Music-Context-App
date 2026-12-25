@@ -7,6 +7,7 @@ import ArchivePage from './ArchivePage'
 import PilePage from './PilePage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
+import FindAlbumPage from './FindAlbumPage'
 import LoginPage from './LoginPage'
 import InboxPage from './InboxPage'
 import { INBOX_CHANGED } from './recFeedback'
@@ -99,6 +100,7 @@ function App() {
         <Route path="/pile" element={<PilePage />} />
         <Route path="/add" element={<AddPage />} />
         <Route path="/inbox" element={<InboxPage />} />
+        <Route path="/album/find" element={<FindAlbumPage />} />
         <Route path="/album/:id" element={<AlbumPage />} />
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />

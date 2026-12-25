@@ -122,3 +122,9 @@ export function candidateFacts(c) {
     c.trackCount && `${c.trackCount} tracks`,
   ].filter(Boolean)
 }
+
+// The album page for a name you've heard (History, the Listened pile, a rec):
+// /album/find matches it, then opens /album/:id.
+export function findAlbumPath(artist, title) {
+  return `/album/find?${new URLSearchParams({ artist, title })}`
+}

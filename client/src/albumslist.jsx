@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import ShelfActions from './ShelfActions'
 import { apiFetch } from './api'
+import { findAlbumPath } from './shelf'
 
 const PERIOD_OPTIONS = [
   { value: '7day',    label: 'Last 7 days',    phrase: 'in the last 7 days' },
@@ -96,7 +97,7 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
           const albumKey = `${album.artist.name}::${album.name}`
 
           return (
-            <li className={`album-card${shelf[albumKey] ? ' row-link' : ''}`} key={albumKey}>
+            <li className="album-card row-link" key={albumKey}>
               <div className="album-row">
                 <span className="album-rank">{String(i + 1).padStart(2, '0')}</span>
                 {cover ? (
@@ -106,7 +107,7 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
                 )}
                 <div className="album-info">
                   <h3 className="album-name">
-                    {shelf[albumKey] ? <Link className="row-link-target" to={`/album/${shelf[albumKey].albumId}`}>{album.name}</Link> : album.name}
+                    <Link className="row-link-target" to={shelf[albumKey] ? `/album/${shelf[albumKey].albumId}` : findAlbumPath(album.artist.name, album.name)}>{album.name}</Link>
                   </h3>
                   <p className="album-artist">{album.artist.name}</p>
                   <p className="album-playcount">{Number(album.playcount).toLocaleString()} plays</p>
