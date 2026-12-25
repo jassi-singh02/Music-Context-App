@@ -156,11 +156,17 @@ function createTagStore(db) {
   }
 
   // Tags the album by name (Collect, inside its transaction).
+  // Returns the ids of the tags newly put on the album (for Undo).
   async function attachNames(client, albumId, names) {
+    const added = [];
     for (const name of names) {
       const tag = await findOrCreate(client, name);
-      await client.query('INSERT INTO album_tags (album_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [albumId, tag.id]);
+      const { rowCount } = await client.query(
+        'INSERT INTO album_tags (album_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [albumId, tag.id],
+      );
+      if (rowCount) added.push(Number(tag.id));
     }
+    return added;
   }
 
   // The entry's album, if it's in the Collection (locked for the change).

@@ -4,6 +4,8 @@
 const { stripEdition, toKey } = require('./normalize');
 const { prepareFromName, upsertAlbum, enrichInBackground } = require('./resolver');
 const { PLAYS_JOIN } = require('./shelf-store');
+const { PRUNE_TAGS_SQL } = require('./tags');
+const { ValidationError } = require('./shelf-rules');
 
 const PROMPT_VERSION = 2;
 const CLAUDE_COUNT = 8;
@@ -11,7 +13,6 @@ const LASTFM_ARTISTS = 4;
 const KEEP = 10;
 const SHOW = 5;
 const MAX_FULL_LISTENS = 10;
-const SNOOZE_DAYS = 30;
 const NEGATIVES = 20;
 
 const SYSTEM = `You recommend albums to one listener, starting from an album they are looking at.
@@ -46,6 +47,30 @@ const SCHEMA = {
 };
 
 const JUNK = /\bplaceholder\b|\bskip this\b|\bsee next\b|\bignore this\b|^(tbd|n\/a|none|unknown)$/i;
+
+const MAX_VERDICT_NOTE = 500;
+
+// R6f: a card stays on the page until × clears it: unanswered, added (Queue
+// or Collect), or snoozed with Later (before R6f) and back.
+function isShown(row, now = new Date()) {
+  if (row.cleared_at) return false;
+  if (row.feedback === 'pending' || row.feedback === 'saved') return true;
+  return row.feedback === 'later' && row.snooze_until !== null && new Date(row.snooze_until) <= now;
+}
+
+// The same rule in SQL, for album pages and inbox batches (alias r).
+const SHOWN_SQL = `r.cleared_at IS NULL AND r.feedback IN ('pending', 'saved')`;
+
+// Rate recommendation: { verdict: 'up' | 'down', note? }. The note is
+// optional, spaces collapsed, at most 500 characters.
+function parseVerdict(body = {}) {
+  const { verdict, note } = body ?? {};
+  if (verdict !== 'up' && verdict !== 'down') throw new ValidationError('verdict must be up or down');
+  if (note !== undefined && note !== null && typeof note !== 'string') throw new ValidationError('note must be text');
+  const clean = typeof note === 'string' ? note.replace(/[ \t]+/g, ' ').trim() : '';
+  if ([...clean].length > MAX_VERDICT_NOTE) throw new ValidationError(`note must be at most ${MAX_VERDICT_NOTE} characters`);
+  return { verdict, note: clean || null };
+}
 
 const keyOf = (artist, title) => `${toKey(artist)}\t${toKey(stripEdition(title))}`;
 
@@ -128,6 +153,11 @@ function toRec(row) {
     reason: row.reason,
     feedback: row.feedback,
     snoozeUntil: row.snooze_until,
+    verdict: row.verdict ?? null,
+    verdictNote: row.verdict_note ?? null,
+    cleared: Boolean(row.cleared_at),
+    // Where the album is now, if it's in the Collection.
+    shelf: row.shelf_entry_id && !row.shelf_archived_at ? (row.shelf_queued_at ? 'queued' : 'collected') : null,
     verified: Boolean(verified),
     album: {
       id: row.to_album_id === null ? null : Number(row.to_album_id),
@@ -141,7 +171,7 @@ function toRec(row) {
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = null }) {
+function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null }) {
   const inFlight = new Map();
   const topUps = new Map();
 
@@ -299,7 +329,20 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     });
 
     await db.transaction(async client => {
-      await client.query(`DELETE FROM recommendations WHERE from_album_id = $1 AND feedback = 'pending'`, [albumId]);
+      // A new set replaces the page. Unrated, unanswered recs go; a rated one
+      // is kept (cleared, as if ×) so its rating survives, and cards added
+      // from the old set are cleared.
+      await client.query(
+        `DELETE FROM recommendations WHERE from_album_id = $1 AND feedback = 'pending' AND verdict IS NULL`, [albumId],
+      );
+      await client.query(
+        `UPDATE recommendations
+            SET cleared_at = now(),
+                acted_at = CASE WHEN feedback = 'pending' THEN now() ELSE acted_at END,
+                feedback = CASE WHEN feedback = 'pending' THEN 'dismissed'::rec_feedback ELSE feedback END
+          WHERE from_album_id = $1 AND cleared_at IS NULL AND feedback IN ('pending', 'saved')`,
+        [albumId],
+      );
       await store(client, { fromAlbumId: albumId }, ranked);
       await client.query(
         `INSERT INTO rec_runs (album_id, candidates, kept) VALUES ($1, $2, $3)
@@ -313,17 +356,21 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   const REC_SELECT = `
     SELECT r.*, a.artist AS album_artist, a.title AS album_title, a.year AS album_year,
            a.cover_url AS album_cover_url, a.verified AS album_verified,
-           pc.plays, pc.full_listens
+           pc.plays, pc.full_listens,
+           se.id AS shelf_entry_id, se.queued_at AS shelf_queued_at, se.archived_at AS shelf_archived_at
       FROM recommendations r
       LEFT JOIN albums a ON a.id = r.to_album_id
+      LEFT JOIN shelf_entries se ON se.album_id = r.to_album_id
       ${PLAYS_JOIN}`;
 
   // Drops stored recs answered (elsewhere) or shelved since they were stored.
+  // A card added from here stays: its album is on the shelf because of it.
   async function stillWanted(rows) {
     const excluded = await exclusions();
-    return rows.filter(row => !(row.to_album_id !== null && excluded.ids.has(Number(row.to_album_id)))
+    return rows.filter(row => row.feedback === 'saved' || (
+      !(row.to_album_id !== null && excluded.ids.has(Number(row.to_album_id)))
       && !excluded.keys.has(`${row.artist_key}\t${row.title_key}`)
-      && !(row.full_listens > MAX_FULL_LISTENS));
+      && !(row.full_listens > MAX_FULL_LISTENS)));
   }
 
   // Artists marked "not my taste" from this seed album: their other recs here
@@ -336,31 +383,32 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     return new Set(rows.map(r => r.artist_key));
   }
 
-  // Every pending rec for the album still worth showing, best first.
-  async function pending(albumId) {
+  // Every card for the album still worth showing, best first: unanswered
+  // recs, and added ones until × clears them.
+  async function shown(albumId) {
     const [{ rows }, blocked] = await Promise.all([
       db.query(
         `${REC_SELECT}
-         WHERE r.from_album_id = $1 AND r.feedback = 'pending'
+         WHERE r.from_album_id = $1 AND ${SHOWN_SQL}
          ORDER BY r.position`,
         [albumId],
       ),
       tasteBlockedArtists(albumId),
     ]);
-    return (await stillWanted(rows)).filter(row => !blocked.has(row.artist_key));
+    return (await stillWanted(rows)).filter(row => row.feedback === 'saved' || !blocked.has(row.artist_key));
   }
 
   // The pending recs to show, best first, re-checked against the shelf and
   // feedback given since they were stored. null if never generated.
-  // toppingUp: a replacement is being fetched after Dismiss / Not my taste.
+  // toppingUp: a replacement is being fetched after ×.
   async function list(albumId) {
     const run = (await db.query('SELECT generated_at FROM rec_runs WHERE album_id = $1', [albumId])).rows[0];
     if (!run) return null;
-    const recs = (await pending(albumId)).slice(0, SHOW).map(toRec);
+    const recs = (await shown(albumId)).slice(0, SHOW).map(toRec);
     return { recs, generatedAt: run.generated_at, toppingUp: topUps.has(albumId) };
   }
 
-  // After Dismiss / Not my taste leaves fewer than SHOW recs and no spares:
+  // After × leaves fewer than SHOW cards and no spares:
   // one Claude call, told what this album already recommended, adds new spares
   // after the existing ones. Never replaces anything.
   async function topUp(albumId) {
@@ -373,7 +421,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
         `SELECT artist, title, artist_key, title_key, position FROM recommendations WHERE from_album_id = $1 ORDER BY position`,
         [albumId],
       ),
-      pending(albumId),
+      shown(albumId),
     ]);
     const already = previous.rows;
     const fromClaude = (await claudeCandidates(album, already.slice(-40)))
@@ -397,7 +445,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   }
 
   async function maybeTopUp(albumId) {
-    const left = await pending(albumId);
+    const left = await shown(albumId);
     if (left.length < SHOW) topUpInBackground(albumId);
   }
 
@@ -415,7 +463,7 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
 
   // Add: Queue or Collect (round 6). Creates the album row for an unverified
   // rec and the shelf entry if needed; returns what Undo needs to put things back.
-  async function addToShelf(client, row, { queued }) {
+  async function addToShelf(client, row, { queued, log = null, tagNames = [] }) {
     let albumId = row.to_album_id === null ? null : Number(row.to_album_id);
     let matchCandidates = null;
     if (albumId === null) {
@@ -427,7 +475,8 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       'SELECT id, queued_at, archived_at FROM shelf_entries WHERE album_id = $1', [albumId],
     )).rows[0];
     const sourceType = row.rec_source === 'claude' ? 'ai_rec' : 'lastfm';
-    const added = await shelf.saveAction(client, albumId, { sourceType, queued, log: null });
+    const added = await shelf.saveAction(client, albumId, { sourceType, queued, log });
+    const tagIds = tagNames.length && tags ? await tags.attachNames(client, albumId, tagNames) : [];
     if (added.created) {
       const detail = await sourceDetail(client, row);
       await client.query('UPDATE shelf_entries SET source_detail = $2 WHERE id = $1', [added.id, detail.slice(0, 200)]);
@@ -439,6 +488,8 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
         entryId: added.id,
         created: added.created,
         logId: added.logId,
+        albumId,
+        tagIds,
         prevQueuedAt: prev?.queued_at ?? null,
         prevArchivedAt: prev?.archived_at ?? null,
       },
@@ -463,6 +514,11 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
 
   async function undoShelf(client, undo) {
     if (!undo?.entryId) return;
+    // Tags the Collect form put on the album come off again.
+    if (undo.tagIds?.length) {
+      await client.query('DELETE FROM album_tags WHERE album_id = $1 AND tag_id = ANY($2::bigint[])', [undo.albumId, undo.tagIds]);
+      await client.query(PRUNE_TAGS_SQL);
+    }
     if (undo.created) {
       await client.query('DELETE FROM shelf_entries WHERE id = $1', [undo.entryId]);
       return;
@@ -475,47 +531,65 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
     );
   }
 
-  // save = Add → Queue, collect = Add → Collect. Already heard it records the
-  // feedback only (round 6): the album stays off the shelf.
-  const FEEDBACK = {
-    save: 'saved', collect: 'saved', heard: 'heard', later: 'later', dismiss: 'dismissed', not_my_taste: 'not_my_taste',
-  };
+  // R6f: save = Add → Queue, collect = Add → Collect (optional log and tags),
+  // dismiss = × (clears the card), undo = the last of these taken back.
+  // Later, Already heard it and Not my taste are gone from the card; their
+  // old rows still count (exclusions, negatives).
+  const ACTIONS = ['save', 'collect', 'dismiss', 'undo'];
 
-  // action: save | collect | heard | later | dismiss | not_my_taste | undo.
   // Returns { rec, albumId? } or null if there is no such rec.
-  async function feedback(id, action) {
+  // extra (collect only): { log, tags: [names] }.
+  async function feedback(id, action, { log = null, tags: tagNames = [] } = {}) {
     let savedAlbumId = null;
     let seedAlbumId = null;
     const result = await db.transaction(async client => {
       const row = await getRec(client, id);
       if (!row) return null;
       if (action === 'undo') {
-        if (row.feedback === 'saved' || row.feedback === 'heard') await undoShelf(client, row.undo);
+        if (row.cleared_at) {
+          // × taken back: the card returns as it was (added, rated or not).
+          await client.query(
+            `UPDATE recommendations
+                SET cleared_at = NULL,
+                    acted_at = CASE WHEN feedback = 'dismissed' THEN NULL ELSE acted_at END,
+                    feedback = CASE WHEN feedback = 'dismissed' THEN 'pending'::rec_feedback ELSE feedback END
+              WHERE id = $1`,
+            [id],
+          );
+        } else {
+          if (row.feedback === 'saved' || row.feedback === 'heard') await undoShelf(client, row.undo);
+          await client.query(
+            `UPDATE recommendations SET feedback = 'pending', snooze_until = NULL, undo = NULL, acted_at = NULL WHERE id = $1`,
+            [id],
+          );
+        }
+        return { rec: toRec(await getRec(client, id)) };
+      }
+      if (!isShown(row)) return { rec: toRec(row), unchanged: true };
+      if (action === 'dismiss') {
+        seedAlbumId = row.from_album_id === null ? null : Number(row.from_album_id);
         await client.query(
-          `UPDATE recommendations SET feedback = 'pending', snooze_until = NULL, undo = NULL, acted_at = NULL WHERE id = $1`,
+          `UPDATE recommendations
+              SET cleared_at = now(),
+                  acted_at = CASE WHEN feedback = 'saved' THEN acted_at ELSE now() END,
+                  feedback = CASE WHEN feedback = 'saved' THEN feedback ELSE 'dismissed'::rec_feedback END
+            WHERE id = $1`,
           [id],
         );
         return { rec: toRec(await getRec(client, id)) };
       }
-      if (row.feedback !== 'pending' && !(row.feedback === 'later' && row.snooze_until <= new Date())) {
-        return { rec: toRec(row), unchanged: true };
-      }
-      if (action === 'dismiss' || action === 'not_my_taste') {
-        seedAlbumId = row.from_album_id === null ? null : Number(row.from_album_id);
-      }
-      let toAlbumId = row.to_album_id;
-      let undo = null;
-      if (action === 'save' || action === 'collect') {
-        const added = await addToShelf(client, row, { queued: action === 'save' });
-        toAlbumId = added.albumId;
-        undo = added.undo;
-        savedAlbumId = added.albumId;
-      }
+      // save / collect: once per card.
+      if (row.feedback === 'saved') return { rec: toRec(row), unchanged: true };
+      const added = await addToShelf(client, row, {
+        queued: action === 'save',
+        log: action === 'collect' ? log : null,
+        tagNames: action === 'collect' ? tagNames : [],
+      });
+      savedAlbumId = added.albumId;
       await client.query(
-        `UPDATE recommendations SET feedback = $2::rec_feedback, to_album_id = $3, undo = $4, acted_at = now(),
-           snooze_until = CASE WHEN $2::rec_feedback = 'later' THEN now() + make_interval(days => $5) END
+        `UPDATE recommendations SET feedback = 'saved', to_album_id = $2, undo = $3, acted_at = now(), snooze_until = NULL
          WHERE id = $1`,
-        [id, FEEDBACK[action], toAlbumId, undo ? JSON.stringify(undo) : null, SNOOZE_DAYS],
+        [id, added.albumId, JSON.stringify(added.undo)],
       );
       return { rec: toRec(await getRec(client, id)), albumId: savedAlbumId };
     });
@@ -525,11 +599,28 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
       else enrichInBackground(db, savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
     }
-    // A pass on a rec fetches a replacement once the spares run out.
+    // × fetches a replacement once the spares run out.
     if (seedAlbumId !== null) {
       await maybeTopUp(seedAlbumId).catch(error => console.error('Recs (top-up):', error.message));
     }
     return result;
+  }
+
+  // Rate recommendation (stored only, R6f). verdict null clears the rating.
+  // Returns { rec }, null if there is no such rec, or { notShown } once × has
+  // cleared it.
+  async function rate(id, rating) {
+    return db.transaction(async client => {
+      const row = await getRec(client, id);
+      if (!row) return null;
+      if (!isShown(row)) return { notShown: true };
+      await client.query(
+        `UPDATE recommendations SET verdict = $2, verdict_note = $3, verdict_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END
+         WHERE id = $1`,
+        [id, rating?.verdict ?? null, rating?.note ?? null],
+      );
+      return { rec: toRec(await getRec(client, id)) };
+    });
   }
 
   // Resolves when any top-up for the album finishes (for the panel to wait on).
@@ -538,10 +629,10 @@ function createRecs({ db, claude, lastfm, shelf, lastfmSync = null, writeups = n
   }
 
   return {
-    list, generate, feedback, waitForTopUp, ACTIONS: [...Object.keys(FEEDBACK), 'undo'],
+    list, generate, feedback, rate, waitForTopUp, ACTIONS,
     // For the weekly inbox (lib/inbox.js), which shares the pipeline.
-    pipeline: { exclusions, negatives, similarArtistAlbums, resolveAndRank, store, stillWanted, REC_SELECT, toRec },
+    pipeline: { exclusions, negatives, similarArtistAlbums, resolveAndRank, store, stillWanted, REC_SELECT, SHOWN_SQL, toRec },
   };
 }
 
-module.exports = { createRecs, cleanRecs, rankWeight, rank, buildPrompt, keyOf, PROMPT_VERSION };
+module.exports = { createRecs, cleanRecs, rankWeight, rank, buildPrompt, keyOf, isShown, parseVerdict, PROMPT_VERSION };

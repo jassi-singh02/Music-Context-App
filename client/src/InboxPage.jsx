@@ -8,7 +8,7 @@ function weekLabel(batch) {
   return `${formatDate(batch.weekStart.slice(0, 10))} – ${formatDate(batch.weekEnd.slice(0, 10))}`
 }
 
-function Batch({ batch, first, busyId, onAction }) {
+function Batch({ batch, first, busyId, feedback }) {
   return (
     <section className="inbox-batch" aria-labelledby={`batch-${batch.id}`}>
       <div className="inbox-batch-head">
@@ -24,10 +24,10 @@ function Batch({ batch, first, busyId, onAction }) {
         )}
       </div>
       {batch.recs.length === 0 ? (
-        <p className="status">All answered.</p>
+        <p className="status">All cleared.</p>
       ) : (
         <ul className="rec-list">
-          {batch.recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={onAction} />)}
+          {batch.recs.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} feedback={feedback} />)}
         </ul>
       )}
     </section>
@@ -47,7 +47,7 @@ function InboxPage() {
       .catch(err => setError(err.message))
   }
 
-  const { busyId, toast, act, undo } = useRecFeedback(load, setError)
+  const feedback = useRecFeedback(load, setError)
 
   useEffect(() => {
     load()
@@ -81,7 +81,7 @@ function InboxPage() {
       </div>
       <p className="inbox-lead">
         A new batch arrives once a week, built from what you played and logged in the past 7 days.
-        Add one to your Queue or Collection; “Later” brings it back here in 30 days.
+        Add one to your Queue or Collection, rate the pick, and clear it with × when you’re done.
       </p>
       {error && <p className="status status--error" role="alert">{error}</p>}
 
@@ -96,16 +96,16 @@ function InboxPage() {
             <h3 className="section-title" id="batch-returning">You asked to see these again</h3>
           </div>
           <ul className="rec-list">
-            {returning.map(rec => <RecCard key={rec.id} rec={rec} busy={busyId !== null} onAction={act} />)}
+            {returning.map(rec => <RecCard key={rec.id} rec={rec} busy={feedback.busyId !== null} feedback={feedback} />)}
           </ul>
         </section>
       )}
 
       {batches.map((batch, i) => (
-        <Batch key={batch.id} batch={batch} first={i === 0} busyId={busyId} onAction={act} />
+        <Batch key={batch.id} batch={batch} first={i === 0} busyId={feedback.busyId} feedback={feedback} />
       ))}
 
-      <UndoToast toast={toast} onUndo={undo} />
+      <UndoToast toast={feedback.toast} onUndo={feedback.undo} />
     </article>
   )
 }
