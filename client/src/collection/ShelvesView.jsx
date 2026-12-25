@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import Cover from '../Cover'
-import { AlbumCard } from './cards'
+import { LedgeRow, SpineRow } from './RecordShelf'
 import { browseSearch, decadeOf, facetLabel, tagList } from './browse'
-import { ROW_MAX, TOP_SHELF_MAX, buildShelves, savedShelf, topStyles } from './shelves'
+import { LEDGE_MAX, SPINES_MAX, TOP_SHELF_MAX, buildShelves, savedShelf, topStyles } from './shelves'
 import TopShelfEditor from './TopShelfEditor'
 import ManageShelves from './ManageShelves'
+import Icon from '../icons'
 
 const BROWSE_COUNTRIES = 8
 const BROWSE_STYLES = 10
@@ -13,23 +14,25 @@ const BROWSE_STYLES = 10
 function ShelfRow({ shelf, items, total, action }) {
   const headingId = `shelf-${shelf.id.replace(/[^a-z0-9]+/gi, '-')}`
   return (
-    <section className="shelf" aria-labelledby={headingId}>
+    <section className={`shelf shelf--cabinet shelf--${shelf.style === 'spines' ? 'spines' : 'ledge'}`} aria-labelledby={headingId}>
       <div className="shelf-head">
         <div>
-          <h3 className="shelf-title" id={headingId}>
-            {shelf.title}
-            {!shelf.id.startsWith('style:') && <span className="shelf-count"> · {total}</span>}
-          </h3>
+          <h3 className="shelf-title" id={headingId}>{shelf.title}</h3>
           <p className="shelf-subtitle">{shelf.subtitle}</p>
         </div>
         <div className="shelf-head-actions">
           {action}
-          {total > 0 && <Link className="shelf-see-all" to={`/${browseSearch(shelf.browseQuery)}`}>See all →</Link>}
+          {total > 0 && (
+            <Link className="k-chip" to={`/${browseSearch(shelf.browseQuery)}`} aria-label={`See all ${total} in ${shelf.title}`}>
+              See all <b>{total.toLocaleString()}</b><Icon name="arrow" size={13} className="k-chip-arrow" />
+            </Link>
+          )}
         </div>
       </div>
-      <ul className="shelf-row">
-        {items.slice(0, ROW_MAX).map(album => <AlbumCard key={album.id} album={album} meta={shelf.meta} />)}
-      </ul>
+      {shelf.style === 'spines'
+        ? <SpineRow items={items.slice(0, SPINES_MAX)} label={shelf.title} />
+        : <LedgeRow items={items.slice(0, LEDGE_MAX)} meta={shelf.meta} total={total}
+            seeAll={`/${browseSearch(shelf.browseQuery)}`} />}
     </section>
   )
 }
@@ -58,7 +61,7 @@ function TopShelf({ entry, albums, onChanged }) {
   return (
     <ShelfRow
       {...entry}
-      action={<button type="button" className="link-button" onClick={() => setEditing(true)}>Edit order</button>}
+      action={<button type="button" className="k-tool k-tool--sm" onClick={() => setEditing(true)}><Icon name="order" size={14} />Edit order</button>}
     />
   )
 }
@@ -130,7 +133,7 @@ function PullOne({ albums, shelves }) {
           <select value={from} onChange={e => choose(e.target.value)}>
             <option value="">Whole collection</option>
             {shelves.filter(s => s.total > 0).map(s => (
-              <option key={s.shelf.id} value={s.shelf.id}>{s.shelf.title.replace(/ · \d+$/, '')}</option>
+              <option key={s.shelf.id} value={s.shelf.id}>{s.shelf.title}</option>
             ))}
           </select>
         </label>
@@ -155,7 +158,8 @@ function PullOne({ albums, shelves }) {
   )
 }
 
-// savedShelves: your own shelves (R6e), shown right after Queue.
+// savedShelves: your own shelves (R6e), shown right after Queue. An empty
+// Top shelf (just the prompt to fill it) waits below the filled shelves.
 function ShelvesView({ albums, scrobblesReady, savedShelves = [], onChanged }) {
   const tagNames = useMemo(() => new Map(tagList(albums)), [albums])
   const shelves = useMemo(
@@ -165,8 +169,9 @@ function ShelvesView({ albums, scrobblesReady, savedShelves = [], onChanged }) {
   const [top, ...rest] = shelves
   return (
     <div className="shelves">
-      <TopShelf entry={top} albums={albums} onChanged={onChanged} />
+      {top.total > 0 && <TopShelf entry={top} albums={albums} onChanged={onChanged} />}
       {rest.map(entry => <ShelfRow key={entry.shelf.id} {...entry} />)}
+      {top.total === 0 && <TopShelf entry={top} albums={albums} onChanged={onChanged} />}
       <p className="shelf-note shelves-own">
         {savedShelves.length > 0
           ? <ManageShelves shelves={savedShelves} tagNames={tagNames} onChanged={onChanged} />

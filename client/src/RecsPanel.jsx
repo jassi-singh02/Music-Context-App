@@ -3,6 +3,7 @@ import { RecCard, UndoToast } from './RecCard'
 import { apiFetch } from './api'
 import { useRecFeedback } from './recFeedback'
 import { formatAgo } from './shelf'
+import Icon from './icons'
 
 // The Recommendations tab. Fetched when the tab first opens: shelf albums get
 // recs on that first open (stored for good), other albums wait for the button.
@@ -54,7 +55,7 @@ function RecsPanel({ album }) {
   if (state.status === 'error' && !state.recs) {
     return (
       <p className="status status--error" role="alert">
-        {state.error} <button type="button" className="link-button" onClick={load}>Try again</button>
+        {state.error} <button type="button" className="k-tool k-tool--sm" onClick={load}><Icon name="refresh" size={13} />Try again</button>
       </p>
     )
   }

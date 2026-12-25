@@ -5,6 +5,7 @@ import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import { apiFetch } from './api'
 import { candidateMeta, sourceLabel } from './shelf'
+import Icon from './icons'
 
 const DEBOUNCE_MS = 350
 
@@ -90,8 +91,8 @@ function AddAnyway({ query, collapsed: startCollapsed, onSaved }) {
   if (collapsed) {
     return (
       <p className="add-anyway-link">
-        <button type="button" className="link-button" onClick={() => setCollapsed(false)}>
-          Not finding it? Add it anyway
+        <button type="button" className="k-tool" onClick={() => setCollapsed(false)}>
+          <Icon name="plus" size={14} />Not finding it? Add it anyway
         </button>
       </p>
     )

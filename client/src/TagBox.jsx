@@ -157,10 +157,10 @@ function TagBox({ tags, onAdd, onRemove, label = 'Tags', disabled = false }) {
           <button type="button" className="button" onClick={() => answer(true)} disabled={busy}>
             Use “{prompt.suggestion.name}”
           </button>
-          <button type="button" className="link-button" onClick={() => answer(false)} disabled={busy}>
+          <button type="button" className="button" onClick={() => answer(false)} disabled={busy}>
             Create “{prompt.name}”
           </button>
-          <button type="button" className="link-button" onClick={() => setPrompt(null)} disabled={busy}>Cancel</button>
+          <button type="button" className="button" onClick={() => setPrompt(null)} disabled={busy}>Cancel</button>
         </div>
       ) : (
         <div className="tag-input-row">

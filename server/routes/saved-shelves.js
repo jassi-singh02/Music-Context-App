@@ -27,7 +27,7 @@ function savedShelvesRouter({ savedShelves }) {
     res.json({ shelves: await savedShelves.list() });
   }));
 
-  // { name, filters, sort } → 201 { shelf }; the same rules as another shelf: 409 { duplicate }.
+  // { name, filters, sort, style? } → 201 { shelf }; the same rules as another shelf: 409 { duplicate }.
   router.post('/', handle(async (req, res) => {
     const result = await savedShelves.create(parseShelfInput(req.body));
     if (result.duplicate) return duplicate(res, result.duplicate);
@@ -44,7 +44,7 @@ function savedShelvesRouter({ savedShelves }) {
     res.status(204).end();
   }));
 
-  // Any of { name, filters, sort }.
+  // Any of { name, filters, sort, style }.
   router.patch('/:id', handle(async (req, res) => {
     const result = await savedShelves.update(Number(req.params.id), parseShelfInput(req.body, { partial: true }));
     if (!result) return res.status(404).json({ error: 'No such shelf' });

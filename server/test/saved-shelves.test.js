@@ -11,7 +11,7 @@ test('rules compare in canonical form: key order, value order, repeats and empty
 
 test('a new shelf needs a name, known filters with values, and a known sort', () => {
   assert.deepEqual(parseShelfInput({ name: '  car  ·  70s ', filters: { tag: ['9'], decade: ['1970s'] }, sort: 'tagged' }),
-    { name: 'car · 70s', filters: { tag: ['9'], decade: ['1970s'] }, sort: 'tagged' });
+    { name: 'car · 70s', filters: { tag: ['9'], decade: ['1970s'] }, sort: 'tagged', style: 'ledge' });
   assert.equal(parseShelfInput({ name: 'x', filters: { rated: ['rated'] } }).sort, 'added');
   assert.throws(() => parseShelfInput({ name: 'x', filters: {} }), ValidationError);
   assert.throws(() => parseShelfInput({ name: 'x', filters: { tag: [] } }), ValidationError);
@@ -22,6 +22,13 @@ test('a new shelf needs a name, known filters with values, and a known sort', ()
   assert.throws(() => parseShelfInput({ name: 'x'.repeat(61), filters: { tag: ['9'] } }), ValidationError);
   assert.deepEqual(parseShelfInput({ sort: 'plays' }, { partial: true }), { sort: 'plays' });
   assert.throws(() => parseShelfInput({}, { partial: true }), ValidationError);
+});
+
+test('a shelf is drawn as a ledge unless it asks for spines', () => {
+  assert.equal(parseShelfInput({ name: 'x', filters: { rated: ['rated'] } }).style, 'ledge');
+  assert.equal(parseShelfInput({ name: 'x', filters: { rated: ['rated'] }, style: 'spines' }).style, 'spines');
+  assert.deepEqual(parseShelfInput({ style: 'spines' }, { partial: true }), { style: 'spines' });
+  assert.throws(() => parseShelfInput({ style: 'crate' }, { partial: true }), ValidationError);
 });
 
 test('a pinned tag is a shelf whose only rule is that tag', () => {

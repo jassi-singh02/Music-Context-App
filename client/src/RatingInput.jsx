@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatRating } from './shelf'
+import Icon from './icons'
 
 // 0.5–10 in half steps, optional. Slider with a fine pointer; a decimal-keypad
 // text field on touch screens.
@@ -63,8 +64,8 @@ function RatingInput({ id, value, onChange }) {
       />
       <span className="rating-value">{value === null ? 'No rating' : `${formatRating(value)} / 10`}</span>
       {value !== null && (
-        <button type="button" className="link-button" onClick={() => onChange(null)}>
-          Clear
+        <button type="button" className="k-tool k-tool--sm k-tool--quiet" onClick={() => onChange(null)}>
+          <Icon name="close" size={13} />Clear
         </button>
       )}
     </div>

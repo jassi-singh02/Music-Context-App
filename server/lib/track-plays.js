@@ -72,4 +72,4 @@ async function trackPlays(db, album) {
   };
 }
 
-module.exports = { trackKey, matchTracks, trackPlays };
+module.exports = { trackKey, matchTracks, trackPlays, FEATURING };

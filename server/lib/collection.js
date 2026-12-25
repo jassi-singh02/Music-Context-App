@@ -84,12 +84,12 @@ async function listCollection(db) {
   const [{ rows }, sync, saved] = await Promise.all([
     db.query(`${COLLECTION_SELECT} ORDER BY s.added_at DESC, s.id DESC`),
     db.query('SELECT scrobbles_backfilled_at FROM lastfm_sync WHERE id = 1'),
-    db.query('SELECT id, name, filters, sort FROM saved_shelves ORDER BY position, id'),
+    db.query('SELECT id, name, filters, sort, style FROM saved_shelves ORDER BY position, id'),
   ]);
   return {
     albums: rows.map(toCollectionAlbum),
     // Your saved shelves, in order (R6e): { id, name, filters, sort }.
-    savedShelves: saved.rows.map(s => ({ id: Number(s.id), name: s.name, filters: s.filters, sort: s.sort })),
+    savedShelves: saved.rows.map(s => ({ id: Number(s.id), name: s.name, filters: s.filters, sort: s.sort, style: s.style })),
     // "Last played" and "tracks heard" mean something only once the whole
     // scrobble history is in.
     scrobblesReady: Boolean(sync.rows[0]?.scrobbles_backfilled_at),

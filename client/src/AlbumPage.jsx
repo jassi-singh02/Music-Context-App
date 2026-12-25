@@ -5,100 +5,21 @@ import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import TagBox from './TagBox'
+import Icon from './icons'
 import { addTagToEntry, removeTagFromEntry } from './tags'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
 import RecsPanel from './RecsPanel'
 import WriteupsPanel, { ReviewsPanel } from './WriteupsPanel'
+import StatCards from './album/StatCards'
+import Tracklist from './album/Tracklist'
+import LinerNotes from './album/LinerNotes'
+import ListeningCharts from './album/ListeningCharts'
+import Diary from './album/Diary'
+import { releaseDate } from './album/facts'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
-import { countryName, formatDate, formatPlays, formatRating, formatTimestamp, sourceLabel } from './shelf'
-
-function formatDuration(seconds) {
-  if (!seconds) return ''
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
-// Dated entries newest first, then undated ones under "Heard before".
-// onChange() after an edit or delete.
-function LogTimeline({ log, onChange }) {
-  const [error, setError] = useState('')
-
-  if (log.length === 0) return <p className="status">No listens logged yet.</p>
-
-  const dated = log.filter(item => item.listenedOn)
-  const undated = log.filter(item => !item.listenedOn)
-  return (
-    <>
-      {error && <p className="status status--error" role="alert">{error}</p>}
-      {dated.length > 0 && <TimelineList items={dated} onChange={onChange} onError={setError} />}
-      {undated.length > 0 && (
-        <>
-          <h4 className="timeline-group">Heard before</h4>
-          <TimelineList items={undated} onChange={onChange} onError={setError} />
-        </>
-      )}
-    </>
-  )
-}
-
-function TimelineList({ items, onChange, onError }) {
-  const [editingId, setEditingId] = useState(null)
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
-
-  return (
-    <ol className="timeline">
-        {items.map(item => (
-          <li key={item.id} className="timeline-item">
-            {editingId === item.id ? (
-              <LogForm
-                initial={item}
-                submitLabel="Save changes"
-                onCancel={() => setEditingId(null)}
-                onSubmit={fields =>
-                  apiFetch(`/log/${item.id}`, { method: 'PATCH', body: fields }).then(() => {
-                    setEditingId(null)
-                    onChange({})
-                  })
-                }
-              />
-            ) : (
-              <>
-                <div className="timeline-head">
-                  <span className="timeline-date">
-                    {item.listenedOn ? formatDate(item.listenedOn) : 'No date'}
-                  </span>
-                  {item.rating !== null && <span className="timeline-rating">{formatRating(item.rating)}</span>}
-                  <span className="timeline-tools">
-                    <button type="button" className="link-button" onClick={() => setEditingId(item.id)}>Edit</button>
-                    {confirmDeleteId === item.id ? (
-                      <>
-                        <button
-                          type="button"
-                          className="link-button link-button--danger"
-                          onClick={() =>
-                            apiFetch(`/log/${item.id}`, { method: 'DELETE' })
-                              .then(() => { setConfirmDeleteId(null); onChange() })
-                              .catch(err => onError(err.message))
-                          }
-                        >
-                          Delete this entry
-                        </button>
-                        <button type="button" className="link-button" onClick={() => setConfirmDeleteId(null)}>Keep</button>
-                      </>
-                    ) : (
-                      <button type="button" className="link-button" onClick={() => setConfirmDeleteId(item.id)}>Delete</button>
-                    )}
-                  </span>
-                </div>
-                {item.note && <p className="timeline-note">{item.note}</p>}
-              </>
-            )}
-          </li>
-        ))}
-    </ol>
-  )
-}
+import { countryName, formatTimestamp, sourceLabel } from './shelf'
 
 // The Listening log tab shows only for albums in the Collection (or archived
 // ones, whose log is kept).
@@ -110,64 +31,43 @@ const TABS = [
   { id: 'recs', label: 'Recommendations' },
 ]
 
-// Your scrobbles per track, as a column after the duration: a count and a
-// slim bar scaled to the album's most-played track. Shown once the scrobble
-// history has loaded and at least one track matches.
-function TrackPlays({ plays, max, top }) {
-  const { plays: n, lastPlayedAt } = plays
-  const title = n > 0
-    ? `${n} ${n === 1 ? 'play' : 'plays'}${lastPlayedAt ? ` · last played ${formatTimestamp(lastPlayedAt)}` : ''}`
-    : 'Not played'
+const TIME_ZONE = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+})()
+
+function SpotifyIcon() {
   return (
-    <span className={`track-plays${n === 0 ? ' track-plays--none' : ''}${top ? ' track-plays--top' : ''}`} title={title}>
-      <span className="track-bar" aria-hidden="true">
-        {n > 0 && <span className="track-bar-fill" style={{ width: `${Math.max(8, Math.round((n / max) * 100))}%` }} />}
-      </span>
-      <span className="track-count">
-        <span aria-hidden="true">{n > 0 ? n.toLocaleString() : '–'}</span>
-        <span className="visually-hidden">{title}</span>
-      </span>
-    </span>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M7 9.5c3.5-1 7-.6 10 1M7.5 12.8c3-.8 5.8-.4 8.3.9M8 16c2.3-.6 4.5-.3 6.4.7" />
+    </svg>
   )
 }
 
-function Tracklist({ tracks, trackPlays }) {
-  const counts = trackPlays?.ready ? trackPlays.tracks : null
-  const max = counts ? Math.max(0, ...counts.map(c => c.plays)) : 0
-  const showPlays = max > 0
-  const heard = showPlays ? counts.filter(c => c.plays > 0).length : 0
-  return (
-    <section className="album-section" aria-labelledby="tracks-title">
-      <div className="album-section-head tracklist-head">
-        <h3 className="album-section-title" id="tracks-title">Tracklist</h3>
-        {showPlays && (
-          <p className="tracklist-heard">Heard {heard} of {tracks.length} · from your scrobbles</p>
-        )}
-      </div>
-      <ol className={`tracklist${showPlays ? ' tracklist--plays' : ''}`}>
-        {showPlays && (
-          <li className="tracklist-columns" aria-hidden="true">
-            <span /><span /><span>Time</span><span>Plays</span>
-          </li>
-        )}
-        {tracks.map((t, i) => (
-          <li key={t.position}>
-            <span className="track-pos">{t.position}</span>
-            <span className="track-title">{t.title}</span>
-            <span className="track-dur">{formatDuration(t.duration)}</span>
-            {showPlays && <TrackPlays plays={counts[i]} max={max} top={counts[i].plays === max} />}
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
+// One request per album page, kept out of the way of the page's first paint.
+// Returns undefined while loading, then the value (or null on failure).
+function useAlbumData(path, enabled = true) {
+  const [state, setState] = useState({ path: null, value: undefined })
+  useEffect(() => {
+    if (!enabled) return undefined
+    let cancelled = false
+    apiFetch(path)
+      .then(value => { if (!cancelled) setState({ path, value }) })
+      .catch(() => { if (!cancelled) setState({ path, value: null }) }) // a source that fails just doesn't show
+    return () => { cancelled = true }
+  }, [path, enabled])
+  return state.path === path ? state.value : undefined
 }
 
 // Any album the app knows, by album id: on your shelf or not.
 function AlbumPage({ id }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [data, setData] = useState(null) // { album, entry | null, log, tags, facts: { genres, scene, isClassical } }
+  const [data, setData] = useState(null) // { album, entry | null, log, tags, facts, trackPlays }
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
@@ -175,11 +75,16 @@ function AlbumPage({ id }) {
   const [confirmArchive, setConfirmArchive] = useState(false)
   // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
   const [writeups, setWriteups] = useState({ status: 'loading' })
+  const base = `/albums/${encodeURIComponent(id)}`
+  const hasTracklist = data?.album?.tracklist?.length > 0
+  const everyone = useAlbumData(`${base}/everyone`, hasTracklist)?.everyone
+  const listening = useAlbumData(`${base}/listening?tz=${encodeURIComponent(TIME_ZONE)}`, Boolean(data))?.listening ?? null
+  const discogs = useAlbumData(`${base}/discogs`, Boolean(writeups.data?.hasDiscogs))?.discogs ?? null
 
   const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'album'
 
   function load() {
-    return apiFetch(`/albums/${encodeURIComponent(id)}`)
+    return apiFetch(base)
       .then(setData)
       .catch(err => setError(err.status === 404 ? 'This album isn’t in the app. Old links used shelf numbers; find it from the Collection.' : err.message))
   }
@@ -187,7 +92,7 @@ function AlbumPage({ id }) {
   useEffect(() => {
     load()
     let cancelled = false
-    apiFetch(`/albums/${encodeURIComponent(id)}/writeups`)
+    apiFetch(`${base}/writeups`)
       .then(result => { if (!cancelled) setWriteups({ status: 'done', data: result.writeups }) })
       .catch(err => { if (!cancelled) setWriteups({ status: 'error', error: err.message }) })
     return () => { cancelled = true }
@@ -198,8 +103,9 @@ function AlbumPage({ id }) {
   if (!data) return <p className="status" aria-live="polite">Loading…</p>
 
   const { album, entry, log } = data
+  const w = writeups.data
   // Fresh writeups win over the facts that came with the page (the first visit has none yet).
-  const genres = writeups.data?.genres ?? data.facts?.genres ?? []
+  const genres = w?.genres ?? data.facts?.genres ?? []
   const archived = Boolean(entry?.archivedAt)
   const setEntry = updated => setData(d => ({ ...d, entry: updated }))
   // Personal tags save at once (no Undo: adding one back is a click).
@@ -226,11 +132,6 @@ function AlbumPage({ id }) {
     requestAnimationFrame(() => document.getElementById('log-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
-  // After a log edit or delete.
-  function handleLogChange() {
-    return load()
-  }
-
   // A fixed match points the entry at another album: follow it.
   function handleMatched(result) {
     navigate(`/album/${result.entry.album.id}${tab === 'album' ? '' : `?tab=${tab}`}`, { replace: true })
@@ -252,19 +153,17 @@ function AlbumPage({ id }) {
       .finally(() => setBusy(false))
   }
 
-  // Plays come with the album, so they show for albums off the shelf too.
-  const stats = [
-    entry?.queued && `Queued ${formatTimestamp(entry.queuedAt)}`,
-    entry && !archived && 'In your Collection',
-    formatPlays(album),
-    entry?.logCount > 0 && `Logged ${entry.logCount}×`,
-    entry?.lastListenedOn && `last listened ${formatDate(entry.lastListenedOn)}`,
-  ].filter(Boolean)
-  const facts = [album.year, countryName(album.country)].filter(Boolean)
+  // The year box shows the full first-release date once MusicBrainz has it.
+  const released = releaseDate(w?.firstReleaseDate) || album.year
+  const facts = [released, countryName(album.country), ...genres].filter(Boolean)
 
   return (
     <article className="album-page">
-      <p className="breadcrumb"><Link to="/">← Collection</Link></p>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to="/">Collection</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Album</span>
+      </nav>
 
       {archived && (
         <div className="archived-banner" role="status">
@@ -273,23 +172,26 @@ function AlbumPage({ id }) {
         </div>
       )}
 
-      <header className="album-header">
-        <Cover src={album.coverUrl} size="large" />
-        <div className="album-header-text">
+      <header className="album-top">
+        <div className="album-plate">
+          <Cover src={album.coverUrl} size="plate" />
+        </div>
+        <div className="album-top-text">
           <h2 className="album-page-title">{album.title}</h2>
           <p className="album-page-artist">{album.artist}</p>
           {album.performers && <p className="album-page-performers">{album.performers}</p>}
-          <p className="album-page-facts">
-            {facts.join(' · ')}
-            {album.verified
-              ? <span className="badge">verified</span>
-              : <span className="badge badge--unverified">unverified</span>}
-          </p>
-          {genres.length > 0 && (
-            <ul className="chips chips--header" aria-label="Genres">
-              {genres.map(g => <li key={g} className="chip">{g}</li>)}
+          {facts.length > 0 && (
+            <ul className="facts" aria-label="Released, country and genres">
+              {facts.map(f => <li key={f} className="fact">{f}</li>)}
             </ul>
           )}
+          <ul className="status-pills" aria-label="Status">
+            {album.verified
+              ? <li className="status-pill status-pill--ok"><i aria-hidden="true">✓</i>Verified</li>
+              : <li className="status-pill status-pill--warn"><i aria-hidden="true">!</i>Unverified match</li>}
+            {entry?.queued && <li className="status-pill status-pill--accent"><i aria-hidden="true">+</i>In Queue since {formatTimestamp(entry.queuedAt)}</li>}
+            {entry && !archived && !entry.queued && <li className="status-pill status-pill--ok"><i aria-hidden="true">●</i>In your Collection</li>}
+          </ul>
           {entry && !archived && (
             <TagBox
               key={entry.id}
@@ -299,125 +201,152 @@ function AlbumPage({ id }) {
               onRemove={tag => removeTagFromEntry(entry.id, tag.id).then(setTags)}
             />
           )}
-          {entry?.currentRating != null && (
-            <p className="album-page-rating">
-              <span className="rating-big">{formatRating(entry.currentRating)}</span>
-              <span className="rating-scale">/ 10 · latest rating</span>
-            </p>
-          )}
-          {stats.length > 0 && <p className="album-page-stats">{stats.join(' · ')}</p>}
-          {album.spotifyUrl && (
-            <a className="spotify-link" href={album.spotifyUrl} target="_blank" rel="noreferrer">Open in Spotify ↗</a>
-          )}
         </div>
       </header>
 
-      {!archived && (
-        <ShelfActions
-          key={entry?.id ?? `album-${album.id}`}
-          entry={entry}
-          pick={entry ? undefined : { source: 'album', id: album.id }}
-          label={album.title}
-          onChange={handleChange}
-          onLog={entry ? openLog : undefined}
-        />
-      )}
+      <StatCards album={album} entry={entry} trackPlays={data.trackPlays} listening={listening} ratings={w?.ratings} />
+
+      <div className="album-actions">
+        {album.spotifyUrl && (
+          <a className="spotify-button" href={album.spotifyUrl} target="_blank" rel="noreferrer">
+            <SpotifyIcon />Play on Spotify<span className="visually-hidden"> (opens Spotify)</span>
+          </a>
+        )}
+        {!archived && (
+          <ShelfActions
+            key={entry?.id ?? `album-${album.id}`}
+            entry={entry}
+            pick={entry ? undefined : { source: 'album', id: album.id }}
+            label={album.title}
+            onChange={handleChange}
+            onLog={entry ? openLog : undefined}
+          />
+        )}
+      </div>
       {!entry && <p className="shelf-note">Not in your Collection yet.</p>}
 
-      <TabList tabs={tabs} current={shownTab} onSelect={selectTab} label="Album sections" />
+      <div className="album-body">
+        <div className="album-main">
+          <TabList tabs={tabs} current={shownTab} onSelect={selectTab} label="Album sections" />
 
-      {tab === 'log' && entry && (
-        <TabPanel id="log">
-          <section className="album-section album-section--first" aria-labelledby="log-title">
-            <div className="album-section-head">
-              <h3 className="album-section-title" id="log-title">Listening log</h3>
-              {!logOpen && (
-                <button type="button" className="button" onClick={openLog}>
-                  {log.length > 0 ? 'Add new thoughts' : 'Log a listen'}
+          {shownTab === 'log' && entry && (
+            <TabPanel id="log">
+              <section className="album-section album-section--first" aria-labelledby="log-title">
+                <div className="album-section-head">
+                  <h3 className="album-section-title" id="log-title">Your history with it</h3>
+                  {!logOpen && (
+                    <button type="button" className="btn btn--accent btn--sm" onClick={openLog}>
+                      <Icon name="plus" size={14} />{log.length > 0 ? 'Add new thoughts' : 'Log a listen'}
+                    </button>
+                  )}
+                </div>
+                {logOpen && (
+                  <LogForm
+                    title={log.length > 0 ? 'New entry (earlier ones stay)' : null}
+                    submitLabel="Log it"
+                    queued={entry.queued}
+                    onCancel={() => setLogOpen(false)}
+                    onSubmit={(fields, { keepInQueue }) =>
+                      apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
+                        setLogOpen(false)
+                        return load()
+                      })
+                    }
+                  />
+                )}
+                <ListeningCharts listening={listening} log={log} trackCount={album.tracklist?.length || 0} />
+                <div className="album-section-head diary-head">
+                  <h4 className="sub-title">Entries</h4>
+                  {log.length > 0 && <span className="sub-meta">{log.length} {log.length === 1 ? 'entry' : 'entries'} · newest first</span>}
+                </div>
+                <Diary log={log} onChange={load} />
+              </section>
+            </TabPanel>
+          )}
+
+          {shownTab === 'album' && (
+            <TabPanel id="album">
+              {entry && !album.verified && !archived && <MatchPanel key={entry.id} entry={entry} onMatched={handleMatched} />}
+              {hasTracklist
+                ? <Tracklist tracks={album.tracklist} trackPlays={data.trackPlays} everyone={everyone} startWith={w?.startWith} />
+                : <p className="status">No tracklist for this album yet.</p>}
+            </TabPanel>
+          )}
+
+          {shownTab === 'reviews' && (
+            <TabPanel id="reviews">
+              <ReviewsPanel state={writeups} discogs={discogs} />
+            </TabPanel>
+          )}
+
+          {shownTab === 'context' && (
+            <TabPanel id="context">
+              <WriteupsPanel state={writeups} discogs={discogs} />
+            </TabPanel>
+          )}
+
+          {shownTab === 'recs' && (
+            <TabPanel id="recs">
+              <RecsPanel key={album.id} album={album} />
+            </TabPanel>
+          )}
+        </div>
+
+        <LinerNotes
+          album={album}
+          entry={entry}
+          archived={archived}
+          writeups={w}
+          discogs={discogs}
+          everyone={everyone}
+          listening={listening}
+          genres={genres}
+          onLog={openLog}
+          after={entry && !archived && (
+            <div className="liner-remove">
+              {confirmArchive ? (
+                <div className="confirm" role="group" aria-label="Remove from your Collection?">
+                  <span>It goes to the Archive: ratings, notes and log stay, and you can restore it.</span>
+                  <button type="button" className="btn btn--danger btn--sm" onClick={handleArchive} disabled={busy}>Remove from collection</button>
+                  <button type="button" className="btn btn--sm" onClick={() => setConfirmArchive(false)}>Keep</button>
+                </div>
+              ) : (
+                <button type="button" className="k-tool k-tool--quiet" onClick={() => setConfirmArchive(true)}>
+                  <Icon name="archive" size={14} />Remove from collection
                 </button>
               )}
             </div>
-            {logOpen && (
-              <LogForm
-                title={log.length > 0 ? 'New entry (earlier ones stay)' : null}
-                submitLabel="Log it"
-                queued={entry.queued}
-                onCancel={() => setLogOpen(false)}
-                onSubmit={(fields, { keepInQueue }) =>
-                  apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
-                    setLogOpen(false)
-                    return load()
-                  })
-                }
-              />
-            )}
-            <LogTimeline log={log} onChange={handleLogChange} />
-          </section>
-        </TabPanel>
-      )}
-
-      {shownTab === 'album' && (
-        <TabPanel id="album">
-          {entry && !album.verified && !archived && <MatchPanel key={entry.id} entry={entry} onMatched={handleMatched} />}
-
-          {entry && <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />}
-
-          {album.tracklist?.length > 0 && <Tracklist tracks={album.tracklist} trackPlays={data.trackPlays} />}
-
+          )}
+        >
           {entry && (
-            <section className="album-section" aria-labelledby="source-title">
-              <h3 className="album-section-title" id="source-title">Source</h3>
-              {editingSource ? (
-                <SourcePicker
-                  entry={entry}
-                  skipLabel="Cancel"
-                  onSaved={updated => { setEntry(updated); setEditingSource(false) }}
-                  onSkip={() => setEditingSource(false)}
-                />
-              ) : (
-                <p className="source-line">
-                  {sourceLabel(entry.sourceType)}
-                  {entry.sourceDetail && ` · ${entry.sourceDetail}`}
-                  {entry.captureNote && <span className="capture-note"> “{entry.captureNote}”</span>}
-                  <button type="button" className="link-button" onClick={() => setEditingSource(true)}>Edit</button>
-                </p>
-              )}
-            </section>
+            <>
+              <div className="foot-source">
+                {editingSource ? (
+                  <SourcePicker
+                    entry={entry}
+                    skipLabel="Cancel"
+                    onSaved={updated => { setEntry(updated); setEditingSource(false) }}
+                    onSkip={() => setEditingSource(false)}
+                  />
+                ) : (
+                  <>
+                    <span className="source-stamp">{sourceLabel(entry.sourceType)}</span>
+                    <span className="foot-text">
+                      {entry.sourceDetail && <>{entry.sourceDetail} · </>}
+                      {entry.captureNote && <span className="capture-note">“{entry.captureNote}” · </span>}
+                      {entry.addedAt && <>added {new Date(entry.addedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</>}
+                    </span>
+                    <button type="button" className="k-icon k-icon--sm" onClick={() => setEditingSource(true)} aria-label="Edit where it came from" title="Edit">
+                      <Icon name="edit" size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+              <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />
+            </>
           )}
-
-          {entry && !archived && (
-            <section className="album-section album-section--quiet">
-              {confirmArchive ? (
-                <p className="status">
-                  Remove this album from your Collection? It goes to the Archive: ratings, notes and log stay, and you can restore it.{' '}
-                  <button type="button" className="link-button link-button--danger" onClick={handleArchive} disabled={busy}>Remove</button>{' '}
-                  <button type="button" className="link-button" onClick={() => setConfirmArchive(false)}>Cancel</button>
-                </p>
-              ) : (
-                <button type="button" className="link-button link-button--quiet" onClick={() => setConfirmArchive(true)}>Remove from collection</button>
-              )}
-            </section>
-          )}
-        </TabPanel>
-      )}
-
-      {tab === 'reviews' && (
-        <TabPanel id="reviews">
-          <ReviewsPanel album={album} state={writeups} />
-        </TabPanel>
-      )}
-
-      {tab === 'context' && (
-        <TabPanel id="context">
-          <WriteupsPanel album={album} state={writeups} />
-        </TabPanel>
-      )}
-
-      {tab === 'recs' && (
-        <TabPanel id="recs">
-          <RecsPanel key={album.id} album={album} />
-        </TabPanel>
-      )}
+        </LinerNotes>
+      </div>
     </article>
   )
 }

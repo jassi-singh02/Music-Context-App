@@ -193,3 +193,150 @@ test('Wikipedia language codes are checked before they go into a URL', () => {
   assert.equal(articleUrl('ひこうき雲', 'ja'), `https://ja.wikipedia.org/wiki/${encodeURIComponent('ひこうき雲')}`);
   assert.throws(() => articleUrl('X', 'evil.com/'), /Invalid Wikipedia language/);
 });
+
+// ---------- The record: infobox facts, chart peaks, certifications ----------
+const { albumRecord, albumCharts, certifications, findTemplates } = require('../lib/writeups/wikitext');
+
+const RECORD_PAGE = `{{Infobox album
+| name     = Madvillainy
+| recorded = 2002–2004
+| studio   = {{plainlist|
+* Bionic ([[Los Angeles, California]])
+* The Bomb Shelter ([[Glendale, California]])
+}}
+| producer = {{hlist|[[MF Doom]]|[[Madlib]]}}
+}}
+== Charts ==
+=== Album ===
+{| class="wikitable"
+|+ Original release
+! Chart (2004) !! Peak
+|-
+! scope="row"| US ''[[Billboard 200|Billboard]]'' 200<ref>{{cite web|url=https://example.com}}</ref>
+| 179
+|-
+! scope="row"| US Top R&B/Hip-Hop Albums
+| 80
+|}
+{| class="wikitable"
+|+ Later entries
+{{Album chart|UK2|58|artist=Madvillain|rowheader=true}}
+{{Album chart|Billboard200|73|artist=Madvillain|rowheader=true}}
+{{album chart|BillboardRandBHipHop|12}}
+|}
+=== Year-end charts ===
+{| class="wikitable"
+|-
+! scope="row"| UK Albums (OCC)
+| 3
+|}
+== Accolades ==
+{| class="wikitable"
+|-
+! scope="row"| US Billboard 200 critics list
+| 1
+|}
+== Certifications ==
+{{Certification Table Top}}
+{{Certification Table Entry|region=United Kingdom|type=album|award=Gold|artist=Madvillain}}
+{{Certification Table Entry|region=United States|type=album|award=Platinum|number=2|artist=Madvillain}}
+{{Certification Table Entry|region=Europe|type=album|award=Platinum+Gold}}
+{{Certification Table Bottom}}`;
+
+test('findTemplates: every matching template, in order', () => {
+  assert.equal(findTemplates(RECORD_PAGE, /^album chart$/i).length, 3);
+  assert.equal(findTemplates('no templates', /^album chart$/i).length, 0);
+});
+
+test('chart peaks: main national charts only, best peak per chart, best first', () => {
+  assert.deepEqual(albumCharts(RECORD_PAGE), [
+    { country: 'GB', chart: 'UK Albums', peak: 58 },
+    { country: 'US', chart: 'Billboard 200', peak: 73 },
+  ]);
+});
+
+test('chart peaks: hand-written rows count, year-end and accolade tables do not', () => {
+  const handOnly = RECORD_PAGE.replace(/\{\{Album chart\|Billboard200\|73[^}]*\}\}/, '');
+  const us = albumCharts(handOnly).find(c => c.country === 'US');
+  assert.deepEqual(us, { country: 'US', chart: 'Billboard 200', peak: 179 });
+  assert.equal(albumCharts(handOnly).find(c => c.country === 'GB').peak, 58); // not the year-end 3
+});
+
+test('certifications: plain awards only, with multipliers, highest first', () => {
+  assert.deepEqual(certifications(RECORD_PAGE), [
+    { region: 'United States', code: 'US', award: 'Platinum', multiplier: 2 },
+    { region: 'United Kingdom', code: 'GB', award: 'Gold', multiplier: 1 },
+  ]);
+});
+
+test('the record: recorded, studios split into name and city, producers', () => {
+  const r = albumRecord(RECORD_PAGE);
+  assert.equal(r.recorded, '2002–2004');
+  assert.deepEqual(r.studios, [{ name: 'Bionic', place: 'Los Angeles' }, { name: 'The Bomb Shelter', place: 'Glendale' }]);
+  assert.deepEqual(r.producers, ['MF Doom', 'Madlib']);
+  assert.equal(r.charts.length, 2);
+  assert.equal(r.certifications.length, 2);
+});
+
+test('the record: an article without an infobox still gives charts, and nothing invented', () => {
+  const r = albumRecord('Just prose.');
+  assert.deepEqual(r, { released: null, recorded: null, studios: [], producers: [], charts: [], certifications: [] });
+});
+
+// ---------- Discogs: labels, sleeve credits, owners ----------
+const { releaseExtras, catalogueFor } = require('../lib/writeups/discogs');
+const { needsRecord, RECORD_VERSION } = require('../lib/writeups');
+
+test('Discogs release: labels with catalogue numbers, sleeve credits for the whole release, owners', () => {
+  const extras = releaseExtras({
+    labels: [
+      { name: 'Stones Throw Records', catno: 'STH2065' },
+      { name: 'Stones Throw Records', catno: 'STH2065' },
+      { name: 'Madlib (2)', catno: 'none' },
+    ],
+    extraartists: [
+      { name: 'Eric Coleman (3)', role: 'Photography By', tracks: '' },
+      { name: 'Jeff Jank', anv: 'Jeff Jank*', role: 'Design', tracks: '' },
+      { name: 'MED', role: 'Featuring', tracks: '5' },
+      { name: 'Someone', role: 'Design', tracks: '3' },
+      { name: 'Peanut Butter Wolf', role: 'Executive-Producer', tracks: '' },
+    ],
+    community: { have: 31470, want: 20208 },
+  });
+  assert.deepEqual(extras.labels, [{ name: 'Stones Throw Records', catno: 'STH2065' }, { name: 'Madlib', catno: null }]);
+  assert.deepEqual(extras.sleeve, [{ role: 'design', name: 'Jeff Jank' }, { role: 'photo', name: 'Eric Coleman' }]);
+  assert.deepEqual(extras.community, { have: 31470, want: 20208 });
+});
+
+test('Discogs release: nothing there gives empty lists, not guesses', () => {
+  assert.deepEqual(releaseExtras(null), { labels: [], sleeve: [], community: null });
+  assert.equal(releaseExtras({ community: { have: 0, want: 0 } }).community, null);
+});
+
+test('catalogue number: the label MusicBrainz gave, matched loosely, else Discogs’ first', () => {
+  const labels = [{ name: 'Warp Records', catno: 'WARP1' }, { name: 'Stones Throw Records', catno: 'STH2065' }];
+  assert.deepEqual(catalogueFor(labels, 'Stones Throw'), labels[1]);
+  assert.deepEqual(catalogueFor(labels, 'Some Other Label'), labels[0]);
+  assert.deepEqual(catalogueFor(labels, null), labels[0]);
+  assert.equal(catalogueFor([], 'Warp'), null);
+});
+
+test('record backfill: only English articles stored before the record facts', () => {
+  assert.equal(needsRecord({ status: 'ok', facts: { title: 'Madvillainy', lang: 'en' } }), true);
+  assert.equal(needsRecord({ status: 'ok', facts: { title: 'Madvillainy', recordVersion: RECORD_VERSION } }), false);
+  assert.equal(needsRecord({ status: 'ok', facts: { title: 'Mezzanine', lang: 'fr' } }), false);
+  assert.equal(needsRecord({ status: 'none', facts: {} }), false);
+  assert.equal(needsRecord(null), false);
+});
+
+const { releasedOn } = require('../lib/writeups/wikitext');
+
+test('release date: the Start date template, or the first date written out', () => {
+  assert.equal(releasedOn('{{Start date|2004|03|23}}'), '2004-03-23');
+  assert.equal(releasedOn('{{start date|1997|06}}'), '1997-06');
+  assert.equal(releasedOn('March 23, 2004<ref>x</ref>'), '2004-03-23');
+  assert.equal(releasedOn('{{plainlist|\n* 16 June 1997 (UK)\n* 1 July 1997 (US)\n}}'), '1997-06-16');
+  assert.equal(releasedOn('October 2016'), '2016-10');
+  assert.equal(releasedOn('1971'), '1971');
+  assert.equal(releasedOn(''), null);
+});

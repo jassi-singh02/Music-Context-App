@@ -1,7 +1,8 @@
 // "What's been written about this album": fetched from MusicBrainz, Wikidata
 // and Wikipedia once, stored in album_writeups and artists, and shown as is.
 // No model is called anywhere in here. Rules:
-// - ok rows are never refetched;
+// - ok rows are never refetched (an English article stored before the record
+//   facts existed gets its wikitext read once more for them: RECORD_VERSION);
 // - none rows are checked again only when the matcher has improved since
 //   (rows record WRITEUPS_VERSION);
 // - error rows get a quiet retry on the next album page load or daily sweep;
@@ -10,14 +11,23 @@
 // Discogs is live only (its terms cap caching at six hours): see discogs.js.
 const { enrichAlbum } = require('../resolver');
 const musicbrainz = require('../musicbrainz');
-const { collectMusicbrainz, collectWikipedia, collectArtist, findPerformer } = require('./collect');
+const { collectMusicbrainz, collectWikipedia, collectRecord, collectArtist, findPerformer } = require('./collect');
 const { deriveFacts } = require('./derive');
+const { catalogueFor } = require('./discogs');
+const { collectCircle } = require('./circle');
+const { toKey } = require('../normalize');
 
 const RECS_WAIT_MS = 10_000;
 // Bump when matching improves, so older "none" rows are checked again.
 // 2: MusicBrainz retries without a trailing bracket (reissue labels).
 // 3: another language's Wikipedia intro when there's no English article.
 const WRITEUPS_VERSION = 3;
+// Bump when the record facts (studios, charts, certifications…) change shape.
+// 2: the infobox's release date.
+const RECORD_VERSION = 2;
+// Bump when the artist's circle of names (members, bands, aliases) changes shape.
+const CIRCLE_VERSION = 1;
+const CIRCLE_SHOWN = 8;
 const SWEEP_FIRST_MS = 2 * 60 * 1000;
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,10 +41,21 @@ function needsRun(row) {
   return row.status === 'none' && Number(row.facts?.version ?? 1) < WRITEUPS_VERSION;
 }
 
+// An English article stored without the current record facts.
+function needsRecord(row) {
+  return row?.status === 'ok' && (row.facts?.lang || 'en') === 'en' && Boolean(row.facts?.title)
+    && Number(row.facts?.recordVersion ?? 0) < RECORD_VERSION;
+}
+
 // Artists: an artist with no summary yet is checked again when matching improves.
 function artistNeedsRun(row) {
   if (!row || row.status === 'error') return true;
   return !row.summary && Number(row.checked_version ?? 1) < WRITEUPS_VERSION;
+}
+
+// An artist found on MusicBrainz whose names haven't been gathered yet.
+function circleNeedsRun(row) {
+  return row?.status === 'ok' && Number(row.circle_version ?? 0) < CIRCLE_VERSION;
 }
 
 function createWriteups({ db, discogs = null }) {
@@ -42,7 +63,7 @@ function createWriteups({ db, discogs = null }) {
 
   async function loadAlbum(albumId) {
     const { rows } = await db.query(
-      `SELECT id, artist, title, musicbrainz_id, country, performers, verified, artist_mbid, label_checked_at
+      `SELECT id, artist, title, musicbrainz_id, country, performers, verified, artist_mbid, label, label_checked_at
          FROM albums WHERE id = $1`,
       [albumId],
     );
@@ -163,9 +184,23 @@ function createWriteups({ db, discogs = null }) {
         ratings: wiki.ratings,
         genres: wiki.genres,
         links: wiki.discogsMasterId ? { discogsMasterId: wiki.discogsMasterId } : {},
-        facts: { matchedBy: wiki.matchedBy ?? null, title: wiki.title ?? null, lang: wiki.lang ?? null, rejected: wiki.rejected ?? null },
+        facts: {
+          matchedBy: wiki.matchedBy ?? null, title: wiki.title ?? null, lang: wiki.lang ?? null, rejected: wiki.rejected ?? null,
+          record: wiki.record ?? null, recordVersion: RECORD_VERSION,
+        },
         licenseNote: wiki.licenseNote,
       });
+    } else if (needsRecord(rows.wikipedia)) {
+      // 2b. The record facts for an article stored before they were collected.
+      try {
+        const record = await collectRecord(rows.wikipedia.facts.title);
+        await db.query(
+          `UPDATE album_writeups SET facts = facts || $2::jsonb WHERE album_id = $1 AND source = 'wikipedia'`,
+          [albumId, JSON.stringify({ record, recordVersion: RECORD_VERSION })],
+        );
+      } catch (error) {
+        console.error(`Record facts for album ${albumId}:`, error.message);
+      }
     }
 
     // 3. Classical performer, matched on MusicBrainz by name.
@@ -180,6 +215,21 @@ function createWriteups({ db, discogs = null }) {
     const artistRows = await loadArtists([album.artist_mbid, performerMbid]);
     for (const mbid of [album.artist_mbid, performerMbid].filter(Boolean)) {
       if (force || artistNeedsRun(artistRows[mbid])) await saveArtist(await collectArtist(mbid));
+    }
+
+    // 5. The album artist's other names (an outage leaves it for the next run).
+    if (album.artist_mbid) {
+      const row = (await loadArtists([album.artist_mbid]))[album.artist_mbid];
+      if (row?.status === 'ok' && (force || circleNeedsRun(row))) {
+        try {
+          const { names, complete } = await collectCircle(album.artist_mbid, musicbrainz.getArtistRelations);
+          // A partial list is shown, and gathered again on a later run.
+          await db.query('UPDATE artists SET circle = $2, circle_version = $3 WHERE mbid = $1',
+            [album.artist_mbid, JSON.stringify(names), complete ? CIRCLE_VERSION : 0]);
+        } catch (error) {
+          console.error(`Artist names for album ${albumId}:`, error.message);
+        }
+      }
     }
   }
 
@@ -202,9 +252,10 @@ function createWriteups({ db, discogs = null }) {
     const [album, rows] = await Promise.all([loadAlbum(albumId), loadRows(albumId)]);
     if (!album) return;
     const artistRows = await loadArtists([album.artist_mbid, rows.performer?.facts?.mbid]);
-    const pending = needsRun(rows.musicbrainz) || needsRun(rows.wikipedia)
+    const pending = needsRun(rows.musicbrainz) || needsRun(rows.wikipedia) || needsRecord(rows.wikipedia)
       || (album.performers && needsRun(rows.performer))
-      || [album.artist_mbid, rows.performer?.facts?.mbid].filter(Boolean).some(id => artistNeedsRun(artistRows[id]));
+      || [album.artist_mbid, rows.performer?.facts?.mbid].filter(Boolean).some(id => artistNeedsRun(artistRows[id]))
+      || circleNeedsRun(artistRows[album.artist_mbid]);
     if (pending) ensureInBackground(albumId);
   }
 
@@ -239,6 +290,27 @@ function createWriteups({ db, discogs = null }) {
       role, name: row.name, origin: row.origin, summary: row.summary, url: row.source_url,
       lang: row.summary ? row.summary_lang || 'en' : null,
     };
+  }
+
+  // The listener's plays under each of the artist's names, most played first
+  // (names with no plays left out); null until the names are gathered.
+  async function circlePlays(row) {
+    if (!Array.isArray(row?.circle)) return null;
+    const byKey = new Map();
+    for (const c of row.circle) {
+      const key = toKey(c.name);
+      if (key && !byKey.has(key)) byKey.set(key, c);
+    }
+    if (!byKey.size) return [];
+    const { rows } = await db.query(
+      'SELECT artist_key, count(*)::int AS plays FROM scrobbles WHERE artist_key = ANY($1) GROUP BY artist_key',
+      [[...byKey.keys()]],
+    );
+    return rows
+      .map(r => ({ ...byKey.get(r.artist_key), plays: r.plays }))
+      .sort((a, b) => b.plays - a.plays || (a.role === 'self' ? -1 : b.role === 'self' ? 1 : 0))
+      .slice(0, CIRCLE_SHOWN)
+      .map(({ name, role, plays }) => ({ name, role, plays }));
   }
 
   // Everything the Context tab shows. Waits for a fetch already running, or
@@ -282,7 +354,16 @@ function createWriteups({ db, discogs = null }) {
         receptionHeading: wiki.reception_heading,
         license: wiki.license_note,
       },
+      // The liner notes: label (MusicBrainz), the full first-release date, and
+      // the record's credits, chart peaks and certifications (the article's infobox).
+      label: album.label || null,
+      // The article's date when it has one (it's the date its text gives), else MusicBrainz's first release.
+      firstReleaseDate: wiki?.facts?.record?.released
+        || (rows.musicbrainz?.status === 'ok' ? rows.musicbrainz.facts?.firstReleaseDate ?? null : null),
+      record: wiki?.facts?.record ?? null,
       artist: artistView(artists[album.artist_mbid], derived.isClassical ? 'composer' : 'artist'),
+      // Your plays under the artist's names (members, bands, aliases).
+      circle: derived.isClassical ? null : await circlePlays(artists[album.artist_mbid]),
       performer: artistView(artists[performerMbid], 'performer'),
       hasDiscogs: Boolean(discogsMasterId && discogs?.configured),
       links,
@@ -297,7 +378,8 @@ function createWriteups({ db, discogs = null }) {
     };
   }
 
-  // Live Discogs data for the album, or null (no token, no master, or an error).
+  // Live Discogs data for the album, or null (no token, no master, or an error),
+// with the catalogue number that goes with the label MusicBrainz gave.
   async function discogsFor(albumId) {
     if (!discogs?.configured) return null;
     const rows = await loadRows(albumId);
@@ -305,7 +387,10 @@ function createWriteups({ db, discogs = null }) {
       || rows.wikipedia?.links?.discogsMasterId;
     if (!masterId) return null;
     try {
-      return await discogs.master(masterId);
+      const data = await discogs.master(masterId);
+      if (!data) return null;
+      const album = await loadAlbum(albumId);
+      return { ...data, catalogue: catalogueFor(data.labels, album?.label) };
     } catch (error) {
       console.error(`Discogs for album ${albumId}:`, error.message);
       return null;
@@ -324,11 +409,15 @@ function createWriteups({ db, discogs = null }) {
           OR EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id
                        AND (w.status = 'error' OR (w.status = 'none' AND COALESCE((w.facts->>'version')::int, 1) < $1)))
           OR (a.musicbrainz_id IS NOT NULL AND a.label_checked_at IS NULL)
+          OR EXISTS (SELECT 1 FROM album_writeups w WHERE w.album_id = s.album_id AND w.source = 'wikipedia'
+                       AND w.status = 'ok' AND COALESCE(w.facts->>'lang', 'en') = 'en' AND w.facts->>'title' IS NOT NULL
+                       AND COALESCE((w.facts->>'recordVersion')::int, 0) < $2)
           OR EXISTS (SELECT 1 FROM artists ar WHERE ar.mbid = a.artist_mbid
-                       AND (ar.status = 'error' OR (ar.summary IS NULL AND ar.checked_version < $1)))
+                       AND (ar.status = 'error' OR (ar.summary IS NULL AND ar.checked_version < $1)
+                            OR (ar.status = 'ok' AND ar.circle_version < $3)))
         )
         ORDER BY s.album_id`,
-      [WRITEUPS_VERSION],
+      [WRITEUPS_VERSION, RECORD_VERSION, CIRCLE_VERSION],
     );
     return rows.map(r => Number(r.album_id));
   }
@@ -361,4 +450,7 @@ function createWriteups({ db, discogs = null }) {
   return { ensure, ensureInBackground, onPageLoad, facts, factsForRecs, view, discogsFor, sweep, start };
 }
 
-module.exports = { createWriteups, lastfmUrl, needsRun, artistNeedsRun, WRITEUPS_VERSION };
+module.exports = {
+  createWriteups, lastfmUrl, needsRun, needsRecord, artistNeedsRun, circleNeedsRun,
+  WRITEUPS_VERSION, RECORD_VERSION, CIRCLE_VERSION,
+};

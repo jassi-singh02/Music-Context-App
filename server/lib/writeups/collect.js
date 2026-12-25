@@ -5,7 +5,7 @@
 const musicbrainz = require('../musicbrainz');
 const wikipedia = require('./wikipedia');
 const wikidata = require('./wikidata');
-const { albumInfobox, artistOrigin, musicRatings, sectionText, receptionSection, shortPlace } = require('./wikitext');
+const { albumInfobox, albumRecord, artistOrigin, musicRatings, sectionText, receptionSection, shortPlace } = require('./wikitext');
 const { matchKey } = require('../resolver');
 const { pickForeign } = require('./languages');
 const { stripEdition } = require('../normalize');
@@ -122,6 +122,7 @@ async function collectWikipedia(album, mb) {
         receptionHeading: null,
         ratings: [],
         genres: [],
+        record: null, // intros only: no infobox, charts or certifications
         matchedBy: 'wikidata',
         discogsMasterId,
         licenseNote: LICENSE,
@@ -148,6 +149,7 @@ async function collectWikipedia(album, mb) {
       receptionHeading: section?.line ?? null,
       ratings: musicRatings(page.wikitext),
       genres: box?.genres || [],
+      record: albumRecord(page.wikitext),
       matchedBy,
       discogsMasterId,
       licenseNote: LICENSE,
@@ -159,6 +161,14 @@ async function collectWikipedia(album, mb) {
   } catch (error) {
     return failed(error);
   }
+}
+
+// The record facts alone (recorded, studios, producers, chart peaks,
+// certifications) for an English article stored before they were collected.
+// Null if the article is gone; errors propagate.
+async function collectRecord(title) {
+  const page = await wikipedia.getPage(title);
+  return page ? albumRecord(page.wikitext) : null;
 }
 
 // "Bristol, England" from MusicBrainz areas, when Wikipedia has no origin.
@@ -239,4 +249,4 @@ async function findPerformer(performers) {
   }
 }
 
-module.exports = { foreignIntro, articleMatches, collectMusicbrainz, collectWikipedia, collectArtist, findPerformer, searchAlbumArticle, mbOrigin };
+module.exports = { collectRecord, foreignIntro, articleMatches, collectMusicbrainz, collectWikipedia, collectArtist, findPerformer, searchAlbumArticle, mbOrigin };

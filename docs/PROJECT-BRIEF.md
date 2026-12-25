@@ -63,7 +63,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Client:** React 19 + Vite, react-router, Fuse.js for search. Hand-written CSS, dark green "Lifted baize" palette, Archivo + Source Serif 4. Phone-first layouts.
 - **Server:** Express 5 (Node 20), `server/lib/` modules for each concern, `node-pg-migrate` SQL migrations, `node --test` unit tests.
-- **Database:** Postgres on Railway, with a nightly `pg_dump` backup. Main tables: `albums`, `shelf_entries`, `log_entries`, `lastfm_library`, `scrobbles`, `album_writeups`, `artists`, `recommendations`, `pile_dismissals`, `tags`, `album_tags`, `saved_shelves`, `claude_usage`.
+- **Database:** Postgres on Railway, with a nightly `pg_dump` backup. Main tables: `albums`, `shelf_entries`, `log_entries`, `lastfm_library`, `scrobbles`, `album_writeups`, `artists`, `album_lastfm`, `recommendations`, `pile_dismissals`, `tags`, `album_tags`, `saved_shelves`, `claude_usage`.
 - **Sources:** Last.fm (library, scrobbles, similar artists), Deezer (search, tracklists), MusicBrainz (release groups, country, original year, label), Wikidata and Wikipedia (summaries, reception, ratings, genres), Discogs (live only, per its terms), Claude (recommendations only, logged in `claude_usage`).
 - **Hosting:** Railway. Migrations run on `npm start`.
 
@@ -75,9 +75,14 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Phase 1, The Shelf:** search and save, the listening log, Last.fm plays sync, the resolver (Deezer → MusicBrainz → unverified).
 - **Phase 2, Context and recs:** tabbed album page, the rec pipeline with feedback and Undo, the weekly inbox, the Context and Reviews tabs from sources, the Collection redesign (Shelves + Browse all), one Collection with the Queue as a tag, the Listened pile, per-track plays, **personal tags (R6d)**, **saved shelves (R6e)** and the **rec card consolidation (R6f: Add · Rate · ×)**.
 
-Everything through R6f is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
+- **Design pass, part 1 (Dec 25):** light ("Paper and ink") and dark ("Record sleeve") themes with an Auto/Light/Dark choice, the Riso × Japandi look, record shelves in an oak cabinet, the album page rebuilt (stat cards, a tracklist with your plays and everyone's Last.fm plays, liner notes with the record's facts, listening charts, diary cards, your plays under the artist's other names), and one style for links and buttons across the app (account menu, icon row tools, red confirms with Keep). Rule: each fact appears once per page.
 
-**Next (end of Phase 2)**
+Everything through the design pass, part 1, is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
+
+**Next**
+
+- **Design pass, part 2:** ticket tags and status badges beyond the album page, whole-row clicks on list rows and rec cards, a one-line phone top bar, the small fixes, then the Zine extras (duotone covers on hover, a "New" sticker, halftone bands, an ink-stamp on Add and Log).
+- **Exact Spotify albums:** each album's Spotify ID looked up once (UPC, then catalog search), for one-click buttons; waits on Spotify developer keys.
 
 - **D2, Rate your Collection:** a pass through unrated, unqueued Collection albums, most played first; each card offers a rating, an optional note and Skip.
 - **D3, Years:** show no year until MusicBrainz confirms it (Deezer often reports reissue years), with a nightly retry.

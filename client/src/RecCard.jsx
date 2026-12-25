@@ -40,7 +40,8 @@ export function RecCard({ rec, busy, feedback }) {
         {rec.reason && <p className="rec-reason">{rec.reason}</p>}
         {!rec.verified && !added && (
           <p className="rec-search">
-            Couldn’t confirm this album. <Link to={`/add?q=${encodeURIComponent(`${album.artist} ${album.title}`)}`}>Search for it</Link>
+            Couldn’t confirm this album.
+            <Link className="k-tool k-tool--sm" to={`/add?q=${encodeURIComponent(`${album.artist} ${album.title}`)}`}>Search for it</Link>
           </p>
         )}
         {rec.verdict && (
@@ -96,7 +97,7 @@ export function UndoToast({ toast, onUndo }) {
         <div className="toast">
           <span>{toast.text}</span>
           {toast.link}
-          <button type="button" className="link-button" onClick={onUndo}>Undo</button>
+          <button type="button" className="toast-btn" onClick={onUndo}>Undo</button>
         </div>
       )}
     </div>

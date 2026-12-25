@@ -28,6 +28,7 @@ const { createInbox } = require('./lib/inbox');
 const { createRecs } = require('./lib/recs');
 const { createWriteups } = require('./lib/writeups');
 const { createDiscogs } = require('./lib/writeups/discogs');
+const { createEveryone } = require('./lib/everyone');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
@@ -53,6 +54,7 @@ const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPl
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
+const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
 // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
 if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
 const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups }) : null;
@@ -96,7 +98,7 @@ app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writ
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));

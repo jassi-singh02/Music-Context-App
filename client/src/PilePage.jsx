@@ -5,6 +5,7 @@ import ShelfActions from './ShelfActions'
 import { UndoToast } from './RecCard'
 import { apiFetch } from './api'
 import { formatTimestamp } from './shelf'
+import Icon from './icons'
 
 const TOAST_MS = 8000 // as long as the recs toast
 
@@ -30,8 +31,9 @@ function PileRow({ item, entry, onAdded, onDismiss, busy }) {
             onChange={updated => onAdded(item, updated)}
           />
           {!entry && (
-            <button type="button" className="link-button pile-dismiss" disabled={busy} onClick={() => onDismiss(item)}>
-              Dismiss
+            <button type="button" className="k-icon pile-dismiss" disabled={busy} onClick={() => onDismiss(item)}
+              aria-label={`Dismiss ${item.title}`} title="Dismiss: keep it out of the pile and recommendations">
+              <Icon name="close" />
             </button>
           )}
         </div>
@@ -116,7 +118,11 @@ function PilePage() {
 
   return (
     <section className="collection pile" aria-labelledby="pile-title">
-      <p className="breadcrumb"><Link to="/">← Collection</Link></p>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to="/">Collection</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Listened pile</span>
+      </nav>
       <header className="collection-head">
         <h2 className="section-title" id="pile-title">
           Listened pile{data && <span className="collection-count"> · {data.total.toLocaleString()}</span>}

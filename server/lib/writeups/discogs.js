@@ -28,6 +28,70 @@ function cleanList(values) {
   return (Array.isArray(values) ? values : []).filter(v => typeof v === 'string' && v.length <= 60).slice(0, 8);
 }
 
+// "Madlib (2)" and "Doom*" are Discogs' ways of telling namesakes apart.
+function plainName(value) {
+  return String(value || '').replace(/\s*\(\d+\)$/, '').replace(/\*$/, '').trim();
+}
+
+// Sleeve credits, most telling role first.
+const SLEEVE_ROLES = [
+  [/art direction/i, 'art direction'],
+  [/design/i, 'design'],
+  [/photograph/i, 'photo'],
+  [/artwork|illustration|painting|cover/i, 'artwork'],
+  [/layout/i, 'layout'],
+];
+
+function count(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
+// The main release's labels and catalogue numbers, its sleeve credits (whole
+// release only, not per track) and how many Discogs users own or want it.
+function releaseExtras(release) {
+  const labels = [];
+  for (const label of Array.isArray(release?.labels) ? release.labels : []) {
+    const name = plainName(label?.name);
+    const catno = String(label?.catno || '').trim();
+    const entry = { name, catno: catno && !/^none$/i.test(catno) ? catno.slice(0, 30) : null };
+    if (name && name.length <= 80 && !labels.some(l => l.name === entry.name && l.catno === entry.catno)) labels.push(entry);
+  }
+  const sleeve = [];
+  for (const credit of Array.isArray(release?.extraartists) ? release.extraartists : []) {
+    if (credit?.tracks) continue;
+    const match = SLEEVE_ROLES.find(([pattern]) => pattern.test(String(credit?.role || '')));
+    const name = plainName(credit?.anv || credit?.name);
+    if (!match || !name || name.length > 60) continue;
+    if (!sleeve.some(c => c.role === match[1] && c.name === name)) sleeve.push({ role: match[1], name });
+  }
+  sleeve.sort((a, b) => SLEEVE_ROLES.findIndex(r => r[1] === a.role) - SLEEVE_ROLES.findIndex(r => r[1] === b.role));
+  const have = count(release?.community?.have);
+  const want = count(release?.community?.want);
+  return {
+    labels: labels.slice(0, 3),
+    sleeve: sleeve.slice(0, 4),
+    community: have != null && want != null && (have > 0 || want > 0) ? { have, want } : null,
+  };
+}
+
+// "Stones Throw Records" and "Stones Throw" are the same label.
+function labelKey(name) {
+  return String(name || '').toLowerCase()
+    .replace(/\b(records?|recordings?|music|label|ltd|inc|llc|co)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+// The catalogue number to show beside the label MusicBrainz gave: that label's
+// entry when Discogs lists it, else Discogs' first label.
+function catalogueFor(labels, mbLabel) {
+  if (!Array.isArray(labels) || labels.length === 0) return null;
+  const want = labelKey(mbLabel);
+  const match = want && (labels.find(l => labelKey(l.name) === want)
+    || labels.find(l => { const k = labelKey(l.name); return k && (k.startsWith(want) || want.startsWith(k)); }));
+  return match || labels[0];
+}
+
 function createDiscogs({ token }) {
   const cache = new Map(); // masterId → { at, value }
   const inFlight = new Map();
@@ -65,6 +129,7 @@ function createDiscogs({ token }) {
       rating: rating && Number(rating.count) > 0
         ? { average: Math.round(Number(rating.average) * 100) / 100, count: Number(rating.count) }
         : null,
+      ...releaseExtras(release),
     };
   }
 
@@ -84,4 +149,4 @@ function createDiscogs({ token }) {
   return { master, configured: Boolean(token) };
 }
 
-module.exports = { createDiscogs, cleanNotes };
+module.exports = { createDiscogs, cleanNotes, releaseExtras, catalogueFor, plainName };
