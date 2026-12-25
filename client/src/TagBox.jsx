@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { checkTag, fetchTags } from './tags'
-import TagIcon from './TagIcon'
 
 // Loose match for suggestions only (the server's key decides what's the same
 // tag): case, spaces, hyphens, apostrophes, periods, underscores and Latin
@@ -138,13 +137,12 @@ function TagBox({ tags, onAdd, onRemove, label = 'Tags', disabled = false }) {
   return (
     <div className="tag-box">
       {tags.length > 0 && (
-        <ul className="chips tag-chips" aria-label={label}>
+        <ul className="tag-tickets" aria-label={label}>
           {tags.map(tag => (
-            <li key={tag.id ?? tag.key} className="chip tag-chip">
-              <TagIcon />
+            <li key={tag.id ?? tag.key} className="ticket ticket--tag ticket--removable">
               <span>{tag.name}</span>
-              <button type="button" className="tag-chip-remove" onClick={() => remove(tag)} disabled={busy || disabled}
-                aria-label={`Remove tag ${tag.name}`}>
+              <button type="button" className="ticket-x" onClick={() => remove(tag)} disabled={busy || disabled}
+                aria-label={`Remove tag ${tag.name}`} title="Remove tag">
                 ×
               </button>
             </li>

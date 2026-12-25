@@ -77,11 +77,12 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Design pass, part 1 (Dec 25):** light ("Paper and ink") and dark ("Record sleeve") themes with an Auto/Light/Dark choice, the Riso × Japandi look, record shelves in an oak cabinet, the album page rebuilt (stat cards, a tracklist with your plays and everyone's Last.fm plays, liner notes with the record's facts, listening charts, diary cards, your plays under the artist's other names), and one style for links and buttons across the app (account menu, icon row tools, red confirms with Keep). Rule: each fact appears once per page.
 
+- **Design pass, part 2 (Dec 25, branch `slice-design-2`, not merged yet):** fact boxes, status pills and tag tickets everywhere; whole-row clicks in History, the pile and search; bigger rec covers; a one-line phone top bar, with Collection, Reviews and History in the account menu; shorter History rows; the Zine extras (duotone covers on hover, a "New" sticker on new batches, halftone bands between sections, an ink stamp on Add and Log).
+
 Everything through the design pass, part 1, is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
 
 **Next**
 
-- **Design pass, part 2:** ticket tags and status badges beyond the album page, whole-row clicks on list rows and rec cards, a one-line phone top bar, the small fixes, then the Zine extras (duotone covers on hover, a "New" sticker, halftone bands, an ink-stamp on Add and Log).
 - **Exact Spotify albums:** each album's Spotify ID looked up once (UPC, then catalog search), for one-click buttons; waits on Spotify developer keys.
 
 - **D2, Rate your Collection:** a pass through unrated, unqueued Collection albums, most played first; each card offers a rating, an optional note and Skip.

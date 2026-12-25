@@ -14,7 +14,7 @@ function Batch({ batch, first, busyId, feedback }) {
       <div className="inbox-batch-head">
         <p className="eyebrow">
           {first ? 'This week' : 'Earlier'} · {weekLabel(batch)}
-          {batch.isNew && <span className="badge badge--new">new</span>}
+          {batch.isNew && <span className="sticker" title="New since your last visit">New</span>}
         </p>
         <h3 className="section-title" id={`batch-${batch.id}`}>
           {batch.throughLine || 'Your week in listening'}

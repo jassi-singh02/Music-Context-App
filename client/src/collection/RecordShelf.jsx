@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import Cover from '../Cover'
 import { defaultMeta } from './browse'
+import { StatusPill } from '../badges'
 
 // Record shelves (design pass, Dec 2026). Two ways to draw a shelf:
 // LedgeRow stands covers face-out on a ledge; hovering one slides its record
@@ -51,6 +52,8 @@ export function LedgeRow({ items, meta = defaultMeta, seeAll, total }) {
   const [edges] = useEdges(row)
   const [front, setFront] = useState(0)
   const scrollable = edges.left || edges.right
+  // The Queue shelf: every cover would say Queued.
+  const allQueued = items.length > 0 && items.every(a => a.queuedAt)
 
   useEffect(() => {
     const el = row.current
@@ -83,7 +86,7 @@ export function LedgeRow({ items, meta = defaultMeta, seeAll, total }) {
                   <span className="ledge-disc" aria-hidden="true" />
                   <span className="ledge-cover">
                     <Cover src={album.coverUrl} size="ledge" />
-                    {album.queuedAt && <span className="queued-mark">Queued</span>}
+                    {!allQueued && album.queuedAt && <StatusPill status="queued" small onCover />}
                   </span>
                 </span>
                 <span className="album-tile-title">{album.title}</span>

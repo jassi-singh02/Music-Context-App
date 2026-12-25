@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import Icon from './icons'
 import { useTheme } from './theme'
 
@@ -82,6 +82,13 @@ function AccountMenu({ username, onLogout }) {
       </button>
       <div className={`acct-menu${alignLeft ? ' acct-menu--left' : ''}`} id={menuId} hidden={!open}>
         {username && <p className="acct-who">Listening data for <strong>{username}</strong></p>}
+        {/* Phones only: the main pages, which leave the top bar there. */}
+        <div className="acct-main">
+          <NavLink to="/" end className="acct-item">Collection</NavLink>
+          <NavLink to="/reviews" className="acct-item">Reviews</NavLink>
+          <NavLink to="/history" className="acct-item">History</NavLink>
+          <hr className="acct-sep" />
+        </div>
         <Link to="/archive" className="acct-item">
           <span><Icon name="archive" size={14} />Archive</span>
           <Icon name="arrow" size={12} className="acct-go" />

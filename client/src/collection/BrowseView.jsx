@@ -310,6 +310,7 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
     return shelf && !state.sortChosen ? [...filtered].sort(shelf.sort) : sortAlbums(filtered, state.sort, { tagIds: state.tag })
   }, [base, state, shelf])
   const groups = useMemo(() => groupAlbums(results, state.group), [results, state.group])
+  const allQueued = results.length > 0 && results.every(a => a.queuedAt)
 
   const byArtist = state.group === 'artist' || (state.group === 'none' && state.sort === 'artist')
   const list = state.layout === 'list'
@@ -378,9 +379,9 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
               <section key={g.key} className="browse-group" aria-label={g.label ?? undefined}>
                 {g.label && <h3 className="browse-group-title">{g.label} <span className="shelf-count">· {g.items.length}</span></h3>}
                 {list ? (
-                  <ul className="album-lines">{g.items.map(a => <AlbumRow key={a.id} album={a} id={targetId(a)} />)}</ul>
+                  <ul className="album-lines">{g.items.map(a => <AlbumRow key={a.id} album={a} id={targetId(a)} showQueued={!allQueued} />)}</ul>
                 ) : (
-                  <ul className="album-grid">{g.items.map(a => <AlbumCard key={a.id} album={a} id={targetId(a)} />)}</ul>
+                  <ul className="album-grid">{g.items.map(a => <AlbumCard key={a.id} album={a} id={targetId(a)} showQueued={!allQueued} />)}</ul>
                 )}
               </section>
             ))}

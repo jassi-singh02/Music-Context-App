@@ -24,6 +24,26 @@
     />
   </head>
   <body>
+    <!-- Duotone covers on hover (Zine look): the two inks of each theme.
+         Light: overprint, blue, red, paper. Dark: black, orange, mustard, both inks. -->
+    <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <filter id="duo-light" color-interpolation-filters="sRGB">
+        <feColorMatrix type="saturate" values="0" />
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues="0.122 0.169 0.722 0.961" />
+          <feFuncG type="table" tableValues="0.062 0.271 0.227 0.945" />
+          <feFuncB type="table" tableValues="0.090 0.761 0.118 0.910" />
+        </feComponentTransfer>
+      </filter>
+      <filter id="duo-dark" color-interpolation-filters="sRGB">
+        <feColorMatrix type="saturate" values="0" />
+        <feComponentTransfer>
+          <feFuncR type="table" tableValues="0.086 1 0.914 1" />
+          <feFuncG type="table" tableValues="0.075 0.541 0.769 0.894" />
+          <feFuncB type="table" tableValues="0.059 0.298 0.416 0.590" />
+        </feComponentTransfer>
+      </filter>
+    </svg>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

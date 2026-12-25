@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import Cover from './Cover'
 import { apiFetch } from './api'
-import { candidateMeta } from './shelf'
+import { candidateFacts } from './shelf'
+import { Facts } from './badges'
 
 function CandidateList({ candidates, busyId, onPick }) {
   return (
@@ -14,9 +15,8 @@ function CandidateList({ candidates, busyId, onPick }) {
             <div className="result-info">
               <p className="result-title">{c.title}</p>
               <p className="result-artist">{c.artist}</p>
-              <p className="result-meta">
-                {candidateMeta(c)}
-                {c.source === 'musicbrainz' && <span className="badge">MusicBrainz</span>}
+              <p className="result-meta badge-line">
+                <Facts label="About this release" items={[...candidateFacts(c), c.source === 'musicbrainz' && 'MusicBrainz']} />
               </p>
             </div>
             <button type="button" className="button" disabled={busyId !== null} onClick={() => onPick(c)}>

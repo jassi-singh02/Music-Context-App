@@ -12,12 +12,12 @@ const TOAST_MS = 8000 // as long as the recs toast
 function PileRow({ item, entry, onAdded, onDismiss, busy }) {
   const albumId = entry?.album?.id ?? entry?.albumId
   return (
-    <li className="result pile-row">
+    <li className={`result pile-row${albumId ? ' row-link' : ''}`}>
       <div className="result-row">
         <Cover src={item.imageUrl} />
         <div className="result-info">
           <p className="result-title">
-            {albumId ? <Link to={`/album/${albumId}`}>{item.title}</Link> : item.title}
+            {albumId ? <Link className="row-link-target" to={`/album/${albumId}`}>{item.title}</Link> : item.title}
           </p>
           <p className="result-artist">{item.artist}</p>
           <p className="result-meta pile-plays">{item.plays.toLocaleString()} plays</p>
