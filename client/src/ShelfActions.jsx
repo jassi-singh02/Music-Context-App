@@ -22,7 +22,8 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
     return (
       <div className="shelf-actions">
         <p className="shelf-note">
-          Removed from your Collection. <Link to={`/album/${entry.album?.id ?? entry.albumId}`}>Restore it from the album page</Link>.
+          Removed from your Collection.
+          <Link className="k-tool k-tool--sm" to={`/album/${entry.album?.id ?? entry.albumId}`}>Restore it on the album page</Link>
         </p>
       </div>
     )
@@ -73,7 +74,8 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
       {error && <p className="status status--error" role="alert">{error}</p>}
       {unverified && entry && (
         <p className="shelf-note" role="status">
-          Saved, but no confident match was found. <Link to={albumLink}>Check the match</Link>
+          Saved, but no confident match was found.
+          <Link className="k-tool k-tool--sm" to={albumLink}>Check the match</Link>
         </p>
       )}
       {mode === 'log' && entry && (

@@ -169,6 +169,22 @@ async function getArtistDetails(mbid) {
   };
 }
 
+// An artist's links to other artists ({ type, direction, mbid, name }), for
+// the names an artist records under: band members, the bands a person is in,
+// and the performance names that share one legal person.
+async function getArtistRelations(mbid) {
+  if (!MBID.test(mbid)) throw new Error('Invalid MBID');
+  const artist = await mbGet(`/artist/${mbid}`, { inc: 'artist-rels' });
+  return {
+    id: artist.id,
+    name: artist.name,
+    type: artist.type || null,
+    relations: (artist.relations || [])
+      .filter(r => r.artist?.id && r.artist?.name)
+      .map(r => ({ type: r.type, direction: r.direction, mbid: r.artist.id, name: r.artist.name })),
+  };
+}
+
 // Sortable release date where a full date beats a partial one in the same
 // year or month ("2004-03-23" before "2004"); undated releases go last.
 function releaseDateKey(date) {
@@ -195,4 +211,4 @@ async function searchArtists(name, limit = 5) {
   return (data.artists || []).map(a => ({ id: a.id, name: a.name, score: a.score ?? 0 }));
 }
 
-module.exports = { releaseDateKey, getReleaseGroupDetails, getReleaseGroupLabel, getArtistDetails, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };
+module.exports = { releaseDateKey, getReleaseGroupDetails, getReleaseGroupLabel, getArtistDetails, getArtistRelations, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };

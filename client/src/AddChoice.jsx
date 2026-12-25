@@ -28,7 +28,7 @@ function AddChoice({ label, busy = false, onQueue, onCollect, onCancel }) {
       <button type="button" className="button" disabled={busy} onClick={() => setCollecting(true)}>
         Collect <span className="add-choice-hint">heard it, keep it</span>
       </button>
-      <button type="button" className="link-button" onClick={onCancel} disabled={busy}>Cancel</button>
+      <button type="button" className="button" onClick={onCancel} disabled={busy}>Cancel</button>
     </div>
   )
 }

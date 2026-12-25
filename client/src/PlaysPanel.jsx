@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import SyncStatus from './SyncStatus'
-import { formatPlays } from './shelf'
+import Icon from './icons'
 
 // Last.fm plays on the album page: the total, which Last.fm names it comes
 // from, and a fix for plays filed under another name ("link Last.fm plays").
@@ -38,41 +38,45 @@ function PlaysPanel({ entry, onEntry }) {
   }
 
   const synced = Boolean(detail?.syncedAt)
-  const summary = formatPlays(entry, { showZero: true })
-  const trackNote = entry.playsTrackCount && entry.plays > 0 ? ` (${entry.playsTrackCount} tracks)` : ''
 
+  // The liner notes' footer: when Last.fm last synced (with Sync now), and
+  // behind "Plays look wrong?", which Last.fm names count for this album.
   return (
-    <section className="album-section" aria-labelledby="plays-title">
-      <h3 className="album-section-title" id="plays-title">Last.fm plays</h3>
+    <div className="foot-plays">
       {error && <p className="status status--error" role="alert">{error}</p>}
+      {detail && <SyncStatus onSynced={handleSynced} />}
       {synced && (
-        <>
-          <p className="plays-summary">{summary}{trackNote}</p>
+        <details className="fix" open={finding || undefined}>
+          <summary>{entry.plays === 0 ? 'No plays? Filed under another name' : 'Plays look wrong?'}</summary>
           {detail.variants.length > 0 && (
-            <ul className="plays-variants">
-              {detail.variants.map(row => (
-                <li key={row.id}>
-                  <span className="plays-variant-name">{row.artist} – {row.title}</span>
-                  <span className="plays-variant-count">{row.playcount.toLocaleString()}</span>
-                  {row.linked && (
-                    <button type="button" className="link-button" onClick={() => unlink(row)}>Unlink</button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <>
+              <p className="fix-lead">These Last.fm names count for this album:</p>
+              <ul className="plays-variants">
+                {detail.variants.map(row => (
+                  <li key={row.id}>
+                    <span className="plays-variant-name">{row.artist} – {row.title}</span>
+                    <span className="plays-variant-count">{row.playcount.toLocaleString()}</span>
+                    {row.linked && (
+                      <button type="button" className="k-icon k-icon--sm" onClick={() => unlink(row)}
+                        aria-label={`Unlink ${row.artist} – ${row.title}`} title="Unlink">
+                        <Icon name="close" size={14} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {finding ? (
             <PlaysFinder entry={entry} onLinked={apply} onClose={() => setFinding(false)} />
           ) : (
-            <p className="plays-fix">
-              {entry.plays === 0 ? 'Filed under another name on Last.fm? ' : 'Missing some plays? '}
-              <button type="button" className="link-button" onClick={() => setFinding(true)}>Link Last.fm plays</button>
-            </p>
+            <button type="button" className="k-tool k-tool--sm" onClick={() => setFinding(true)}>
+              <Icon name="link" size={14} />Link another name
+            </button>
           )}
-        </>
+        </details>
       )}
-      {detail && <SyncStatus onSynced={handleSynced} />}
-    </section>
+    </div>
   )
 }
 
@@ -120,7 +124,7 @@ function PlaysFinder({ entry, onLinked, onClose }) {
           />
         </label>
         <button type="submit" className="button">Search</button>
-        <button type="button" className="link-button" onClick={onClose}>Done</button>
+        <button type="button" className="button" onClick={onClose}>Done</button>
       </form>
       {error && <p className="status status--error" role="alert">{error}</p>}
       {candidates === null && !error && <p className="status" aria-live="polite">Looking…</p>}
@@ -135,7 +139,7 @@ function PlaysFinder({ entry, onLinked, onClose }) {
               <li key={row.id}>
                 <span className="plays-variant-name">{row.artist} – {row.title}</span>
                 <span className="plays-variant-count">{row.playcount.toLocaleString()}</span>
-                <button type="button" className="link-button" onClick={() => link(row)} disabled={busyId !== null}>
+                <button type="button" className="k-tool k-tool--sm" onClick={() => link(row)} disabled={busyId !== null}>
                   {busyId === row.id ? 'Linking…' : 'Link'}
                 </button>
               </li>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import ThumbIcon from './ThumbIcon'
+import Icon, { CloseButton } from './icons'
 
 const MAX_NOTE = 500
 
@@ -41,6 +42,7 @@ function RateDialog({ rec, onSave, onClose }) {
     <dialog ref={dialog} className="rate-dialog" aria-labelledby={`${id}-title`} onClose={onClose}
       onClick={e => { if (e.target === dialog.current) dialog.current.close() }}>
       <form onSubmit={handleSubmit}>
+        <CloseButton onClick={() => dialog.current.close()} className="dialog-x--corner" />
         <p className="eyebrow">Rate recommendation</p>
         <h3 className="rate-dialog-title" id={`${id}-title`}>
           {rec.album.title} <span className="rate-dialog-artist">{rec.album.artist}</span>
@@ -68,10 +70,10 @@ function RateDialog({ rec, onSave, onClose }) {
         {error && <p className="status status--error" role="alert">{error}</p>}
         <div className="rate-dialog-actions">
           <button type="submit" className="button button--primary" disabled={!verdict || saving}>Save</button>
-          <button type="button" className="link-button" onClick={() => dialog.current.close()} disabled={saving}>Cancel</button>
+          <button type="button" className="button" onClick={() => dialog.current.close()} disabled={saving}>Cancel</button>
           {rec.verdict && (
-            <button type="button" className="link-button link-button--quiet rate-clear" onClick={() => save(null)} disabled={saving}>
-              Clear rating
+            <button type="button" className="k-tool k-tool--quiet rate-clear" onClick={() => save(null)} disabled={saving}>
+              <Icon name="close" size={14} />Clear rating
             </button>
           )}
         </div>

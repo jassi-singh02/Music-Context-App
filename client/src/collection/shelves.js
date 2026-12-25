@@ -2,11 +2,12 @@
 // GET /api/collection. Built-in shelves are computed here; saved shelves
 // (R6e) are your own rules, stored, and turned into shelves by savedShelf.
 // Each shelf: { id, title, subtitle, filter(album, now), sort(a, b),
-// browseQuery, meta?(album) } — meta is the card's one line, when the shelf
-// has its own.
+// browseQuery, meta?(album), style? } — meta is the card's one line, when the
+// shelf has its own; style 'spines' files it spine-out (default: ledge).
 
 export const TOP_SHELF_MAX = 20
-export const ROW_MAX = 12
+export const LEDGE_MAX = 8 // covers on a face-out ledge
+export const SPINES_MAX = 20 // spines on a spine shelf
 export const RECENT_DAYS = 30
 export const STALE_MIN_PLAYS = 50
 export const STALE_MONTHS = 6
@@ -34,6 +35,7 @@ export const topShelf = {
   filter: album => album.topShelfPosition !== null,
   sort: (a, b) => a.topShelfPosition - b.topShelfPosition,
   browseQuery: { shelf: 'top' },
+  style: 'spines',
 }
 
 export const queueShelf = {
@@ -112,10 +114,10 @@ export function topStyles(albums, limit) {
     .slice(0, limit)
 }
 
-function styleShelf(style, count) {
+function styleShelf(style) {
   return {
     id: `style:${style}`,
-    title: `${style[0].toUpperCase()}${style.slice(1)} · ${count}`,
+    title: `${style[0].toUpperCase()}${style.slice(1)}`,
     subtitle: 'One of your most common styles',
     filter: album => album.styles.includes(style),
     sort: byPlays,
@@ -135,6 +137,7 @@ export function savedShelf(saved, tagNames) {
     filter: album => matchesFilters(album, saved.filters),
     sort: comparatorFor(saved.sort, { tagIds: saved.filters.tag || [] }),
     browseQuery: { ...saved.filters, sort: saved.sort, sortChosen: true, saved: saved.id },
+    style: saved.style ?? 'ledge',
   }
 }
 
@@ -143,7 +146,7 @@ export function savedShelf(saved, tagNames) {
 export function allShelves(albums, saved = []) {
   return [
     topShelf, queueShelf, ...saved, recentlyAdded, rated, reviewed, notInAWhile, heardPart,
-    ...topStyles(albums, STYLE_SHELVES).map(([style, count]) => styleShelf(style, count)),
+    ...topStyles(albums, STYLE_SHELVES).map(([style]) => styleShelf(style)),
   ]
 }
 

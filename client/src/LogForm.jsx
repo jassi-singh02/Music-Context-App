@@ -94,7 +94,7 @@ function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUn
         <button type="submit" className="button button--primary" disabled={saving}>
           {saving ? 'Saving…' : submitLabel}
         </button>
-        <button type="button" className="link-button" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="button" className="button" onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </form>
   )

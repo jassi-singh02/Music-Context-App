@@ -5,6 +5,7 @@ const { ValidationError } = require('./shelf-rules');
 
 // Browse all's filter keys and sorts (client/src/collection/browse.js).
 const FILTER_KEYS = ['tag', 'queue', 'rated', 'rating', 'reviewed', 'source', 'style', 'decade', 'country', 'artist', 'label'];
+const STYLES = ['ledge', 'spines'];
 const SORTS = ['plays', 'added', 'year', 'artist', 'rating', 'logged', 'lastListened', 'tagged'];
 const MAX_NAME = 60;
 const MAX_VALUES = 50;
@@ -54,12 +55,18 @@ function parseSort(value) {
   return value;
 }
 
-// { name, filters, sort } for a new shelf; with partial, only the fields given.
+function parseStyle(value) {
+  if (!STYLES.includes(value)) throw new ValidationError('A shelf is drawn as a ledge or as spines');
+  return value;
+}
+
+// { name, filters, sort, style } for a new shelf; with partial, only the fields given.
 function parseShelfInput(body = {}, { partial = false } = {}) {
   const out = {};
   if (!partial || body.name !== undefined) out.name = parseName(body.name);
   if (!partial || body.filters !== undefined) out.filters = parseFilters(body.filters);
   if (!partial || body.sort !== undefined) out.sort = parseSort(body.sort ?? 'added');
+  if (!partial || body.style !== undefined) out.style = parseStyle(body.style ?? 'ledge');
   if (partial && Object.keys(out).length === 0) throw new ValidationError('Nothing to update');
   return out;
 }
@@ -70,7 +77,7 @@ const isPinOf = (filters, tagId) => {
   return keys.length === 1 && keys[0] === 'tag' && filters.tag.length === 1 && filters.tag[0] === String(tagId);
 };
 
-const toShelf = row => ({ id: Number(row.id), name: row.name, filters: row.filters, sort: row.sort, position: row.position });
+const toShelf = row => ({ id: Number(row.id), name: row.name, filters: row.filters, sort: row.sort, style: row.style, position: row.position });
 
 function createSavedShelves(db) {
   async function list(client = db) {
@@ -94,9 +101,9 @@ function createSavedShelves(db) {
       const duplicate = (await list(client)).find(s => sameRules(s.filters, input.filters));
       if (duplicate) return { duplicate };
       const { rows } = await client.query(
-        `INSERT INTO saved_shelves (name, filters, sort, position)
-         VALUES ($1, $2, $3, COALESCE((SELECT max(position) + 1 FROM saved_shelves), 0)) RETURNING *`,
-        [input.name, JSON.stringify(input.filters), input.sort],
+        `INSERT INTO saved_shelves (name, filters, sort, style, position)
+         VALUES ($1, $2, $3, $4, COALESCE((SELECT max(position) + 1 FROM saved_shelves), 0)) RETURNING *`,
+        [input.name, JSON.stringify(input.filters), input.sort, input.style],
       );
       return { shelf: toShelf(rows[0]) };
     });
@@ -116,8 +123,8 @@ function createSavedShelves(db) {
         if (duplicate) return { duplicate };
       }
       const { rows } = await client.query(
-        'UPDATE saved_shelves SET name = $2, filters = $3, sort = $4 WHERE id = $1 RETURNING *',
-        [id, next.name, JSON.stringify(next.filters), next.sort],
+        'UPDATE saved_shelves SET name = $2, filters = $3, sort = $4, style = $5 WHERE id = $1 RETURNING *',
+        [id, next.name, JSON.stringify(next.filters), next.sort, next.style],
       );
       return { shelf: toShelf(rows[0]) };
     });
@@ -174,6 +181,6 @@ async function renameTagInShelves(client, tagId, oldName, newName) {
 }
 
 module.exports = {
-  FILTER_KEYS, SORTS, canonicalFilters, sameRules, parseShelfInput, isPinOf, createSavedShelves,
+  FILTER_KEYS, SORTS, STYLES, canonicalFilters, sameRules, parseShelfInput, isPinOf, createSavedShelves,
   dropTagFromShelves, mergeTagInShelves, renameTagInShelves,
 };

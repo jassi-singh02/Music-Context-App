@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import Cover from './Cover'
 import { apiFetch } from './api'
 import { formatRating } from './shelf'
+import Expandable from './Expandable'
 
 function monthLabel(isoDate) {
   const [y, m] = isoDate.split('-').map(Number)
@@ -89,7 +90,7 @@ function ReviewsPage() {
                     {e.album.artist}
                     {e.album.year && <span className="diary-year"> · {e.album.year}</span>}
                   </p>
-                  {e.note && <p className="diary-note">{e.note}</p>}
+                  {e.note && <Expandable text={e.note} id={`review-note-${e.id}`} paraClass="diary-note" wholeIfShort />}
                 </div>
                 {e.rating !== null && <span className="diary-rating">{formatRating(e.rating)}</span>}
               </li>

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import Cover from './Cover'
 import { apiFetch } from './api'
 import { formatTimestamp } from './shelf'
+import Icon from './icons'
 
 function ArchivedRow({ entry, onGone }) {
   const [busy, setBusy] = useState(false)
@@ -38,7 +39,7 @@ function ArchivedRow({ entry, onGone }) {
               >
                 Delete forever
               </button>
-              <button type="button" className="link-button" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className="button" disabled={busy} onClick={() => setConfirming(false)}>Keep</button>
             </>
           ) : (
             <>
@@ -48,10 +49,11 @@ function ArchivedRow({ entry, onGone }) {
                 disabled={busy}
                 onClick={() => act(apiFetch(`/shelf/${entry.id}/restore`, { method: 'POST' }))}
               >
-                Restore
+                <Icon name="archive" size={14} />Restore
               </button>
-              <button type="button" className="link-button link-button--danger" disabled={busy} onClick={() => setConfirming(true)}>
-                Delete…
+              <button type="button" className="k-icon k-icon--danger" disabled={busy} onClick={() => setConfirming(true)}
+                aria-label={`Delete ${entry.album.title} for good`} title="Delete for good">
+                <Icon name="trash" />
               </button>
             </>
           )}

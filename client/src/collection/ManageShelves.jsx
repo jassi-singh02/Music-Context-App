@@ -2,9 +2,11 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { browseSearch, describeFilters } from './browse'
 import { deleteShelf, reorderShelves, updateShelf } from '../savedShelves'
+import Icon, { CloseButton } from '../icons'
 
 // Manage shelves (on the Shelves page): your saved shelves in order, with
-// rename, up/down, delete and a link to edit the rules in Browse all.
+// rename, up/down, delete, how it's drawn (face-out ledge or spines) and a
+// link to edit the rules in Browse all.
 // Built-in shelves aren't here: their order is fixed.
 function ManageShelves({ shelves, tagNames, onChanged }) {
   const dialog = useRef(null)
@@ -44,15 +46,16 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
 
   return (
     <>
-      <button type="button" className="link-button" onClick={open}>Manage your shelves</button>
+      <button type="button" className="k-tool" onClick={open}><Icon name="gear" size={14} />Manage your shelves</button>
       <dialog ref={dialog} className="manage-tags" aria-labelledby="manage-shelves-title"
         onClick={e => { if (e.target === dialog.current) dialog.current.close() }}>
         <div className="manage-tags-head">
           <h3 className="shelf-title" id="manage-shelves-title">Your shelves</h3>
-          <button type="button" className="link-button" onClick={() => dialog.current.close()}>Close</button>
+          <CloseButton onClick={() => dialog.current.close()} />
         </div>
         <p className="shelf-subtitle manage-shelves-intro">
           They sit after Queue, in this order. Empty ones are hidden on the Shelves page but stay saved.
+          Each stands face-out on a ledge (8 covers) unless you file it as spines (up to 20).
         </p>
         {error && <p className="status status--error" role="alert">{error}</p>}
         <ol className="manage-tags-list">
@@ -63,8 +66,8 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
                   <label className="visually-hidden" htmlFor={`shelf-name-${shelf.id}`}>New name for {shelf.name}</label>
                   <input id={`shelf-name-${shelf.id}`} className="text-input" value={editing.draft} maxLength={60} autoFocus
                     onChange={e => setEditing({ id: shelf.id, draft: e.target.value })} disabled={busy} />
-                  <button type="submit" className="button" disabled={busy}>Save</button>
-                  <button type="button" className="link-button" onClick={() => setEditing(null)} disabled={busy}>Cancel</button>
+                  <button type="submit" className="button button--primary" disabled={busy}>Save</button>
+                  <button type="button" className="button" onClick={() => setEditing(null)} disabled={busy}>Cancel</button>
                 </form>
               ) : (
                 <>
@@ -72,20 +75,29 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
                     {shelf.name}
                     <span className="manage-shelves-rules">{describeFilters(shelf.filters, tagNames)}</span>
                   </span>
-                  <span className="manage-shelves-move">
-                    <button type="button" className="link-button" onClick={() => move(i, -1)} disabled={busy || i === 0}
-                      aria-label={`Move ${shelf.name} up`}>↑</button>
-                    <button type="button" className="link-button" onClick={() => move(i, 1)} disabled={busy || i === shelves.length - 1}
-                      aria-label={`Move ${shelf.name} down`}>↓</button>
+                  <label className="manage-shelves-style">
+                    <span className="visually-hidden">How {shelf.name} is shown</span>
+                    <select value={shelf.style ?? 'ledge'} disabled={busy}
+                      onChange={e => run(() => updateShelf(shelf.id, { style: e.target.value }))}>
+                      <option value="ledge">Face-out</option>
+                      <option value="spines">Spines</option>
+                    </select>
+                  </label>
+                  <span className="row-tools">
+                    <button type="button" className="k-icon" onClick={() => move(i, -1)} disabled={busy || i === 0}
+                      aria-label={`Move ${shelf.name} up`} title="Move up"><Icon name="up" /></button>
+                    <button type="button" className="k-icon" onClick={() => move(i, 1)} disabled={busy || i === shelves.length - 1}
+                      aria-label={`Move ${shelf.name} down`} title="Move down"><Icon name="down" /></button>
+                    <Link className="k-icon" onClick={() => dialog.current.close()}
+                      to={`/${browseSearch({ ...shelf.filters, sort: shelf.sort, sortChosen: true, saved: shelf.id })}`}
+                      aria-label={`Edit the rules for ${shelf.name}`} title="Edit rules"><Icon name="filter" /></Link>
+                    <button type="button" className="k-icon" disabled={busy}
+                      onClick={() => { setConfirmId(null); setEditing({ id: shelf.id, draft: shelf.name }) }}
+                      aria-label={`Rename ${shelf.name}`} title="Rename"><Icon name="edit" /></button>
+                    <button type="button" className="k-icon k-icon--danger" disabled={busy}
+                      onClick={() => { setEditing(null); setConfirmId(shelf.id) }}
+                      aria-label={`Delete ${shelf.name}`} title="Delete"><Icon name="trash" /></button>
                   </span>
-                  <Link className="link-button" onClick={() => dialog.current.close()}
-                    to={`/${browseSearch({ ...shelf.filters, sort: shelf.sort, sortChosen: true, saved: shelf.id })}`}>
-                    Edit rules
-                  </Link>
-                  <button type="button" className="link-button" disabled={busy}
-                    onClick={() => { setConfirmId(null); setEditing({ id: shelf.id, draft: shelf.name }) }}>Rename</button>
-                  <button type="button" className="link-button link-button--danger" disabled={busy}
-                    onClick={() => { setEditing(null); setConfirmId(shelf.id) }}>Delete</button>
                 </>
               )}
               {confirmId === shelf.id && (
@@ -96,7 +108,7 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
                       onClick={() => run(() => deleteShelf(shelf.id).then(() => setConfirmId(null)))}>
                       Delete shelf
                     </button>
-                    <button type="button" className="link-button" onClick={() => setConfirmId(null)} disabled={busy}>Cancel</button>
+                    <button type="button" className="button" onClick={() => setConfirmId(null)} disabled={busy}>Keep</button>
                   </div>
                 </div>
               )}

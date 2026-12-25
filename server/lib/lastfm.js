@@ -123,7 +123,42 @@ function createLastfmClient({ apiKey, username }) {
     }
   }
 
-  return { getTopAlbums, getLibraryPage, getRecentTracksPage, getTrackCount, getSimilarArtists, getArtistTopAlbums };
+  // All Last.fm listeners' totals for an album: { listeners, playcount }, or null when Last.fm doesn't know it.
+  async function getAlbumInfo(artist, title) {
+    try {
+      const data = await call({ method: 'album.getinfo', artist: String(artist).slice(0, 200), album: String(title).slice(0, 300), autocorrect: '1' });
+      const listeners = Number(data.album?.listeners);
+      const playcount = Number(data.album?.playcount);
+      return Number.isFinite(listeners) && Number.isFinite(playcount) ? { listeners, playcount } : null;
+    } catch (error) {
+      if (error.body?.error === 6) return null;
+      throw error;
+    }
+  }
+
+  // One page (up to 1000) of an artist's tracks by all listeners, every spelling
+  // Last.fm has filed separately: { tracks: [{ name, playcount }], totalPages },
+  // or null when Last.fm doesn't know the artist.
+  async function getArtistTopTracksPage(artist, page = 1) {
+    try {
+      const data = await call(
+        { method: 'artist.gettoptracks', artist: String(artist).slice(0, 200), limit: '1000', page: String(page), autocorrect: '1' },
+        { timeoutMs: 30_000 },
+      );
+      const tracks = asArray(data.toptracks?.track)
+        .map(t => ({ name: t?.name, playcount: Number(t?.playcount) }))
+        .filter(t => typeof t.name === 'string' && t.name && Number.isFinite(t.playcount) && t.playcount >= 0);
+      return { tracks, totalPages: Number(data.toptracks?.['@attr']?.totalPages) || 1 };
+    } catch (error) {
+      if (error.body?.error === 6) return null;
+      throw error;
+    }
+  }
+
+  return {
+    getTopAlbums, getLibraryPage, getRecentTracksPage, getTrackCount, getSimilarArtists, getArtistTopAlbums,
+    getAlbumInfo, getArtistTopTracksPage,
+  };
 }
 
 module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS, PERIOD_LABELS };

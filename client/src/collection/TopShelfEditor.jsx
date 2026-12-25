@@ -8,6 +8,7 @@ import Cover from '../Cover'
 import { apiFetch } from '../api'
 import { searchIndex } from './browse'
 import { TOP_SHELF_MAX } from './shelves'
+import Icon from '../icons'
 
 const RESULTS = 8
 
@@ -32,8 +33,9 @@ function PinnedItem({ album, index, onRemove }) {
       <span className="pinned-rank">{index + 1}</span>
       <span className="album-tile-title">{album.title}</span>
       <span className="album-tile-artist">{album.artist}</span>
-      <button type="button" className="link-button pinned-remove" onClick={() => onRemove(album.id)}>
-        Remove<span className="visually-hidden"> {album.title}</span>
+      <button type="button" className="k-icon k-icon--sm k-icon--danger pinned-remove" onClick={() => onRemove(album.id)}
+        aria-label={`Take ${album.title} off the Top shelf`} title="Take off the Top shelf">
+        <Icon name="close" size={14} />
       </button>
     </li>
   )

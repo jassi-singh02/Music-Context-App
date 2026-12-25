@@ -4,6 +4,7 @@ import { apiFetch } from '../api'
 import { browseSearch, readState } from './browse'
 import ShelvesView from './ShelvesView'
 import BrowseView from './BrowseView'
+import Icon from '../icons'
 
 // The Collection: Shelves (default) or Browse all, one fetch for both.
 // Everything below the fetch (shelves, search, filters, groups) runs in the
@@ -93,7 +94,7 @@ function CollectionPage() {
 
       {error && (
         <p className="status status--error" role="alert">
-          {error} <button type="button" className="link-button" onClick={load}>Try again</button>
+          {error} <button type="button" className="k-tool k-tool--sm" onClick={load}><Icon name="refresh" size={13} />Try again</button>
         </p>
       )}
       {!data && !error && <p className="status" aria-live="polite">Loading your collection…</p>}

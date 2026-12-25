@@ -8,6 +8,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Liner notes for your Last.fm listening: context, history, and recommendations for your top albums." />
     <title>Music Console</title>
+    <script>
+      // The theme in use before the first paint (src/theme.js keeps it in step).
+      try {
+        var pref = localStorage.getItem('theme')
+        var dark = pref === 'dark' || (pref !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -66,7 +66,7 @@ function SourcePicker({ entry, onSaved, onSkip, skipLabel = 'Skip' }) {
         <button type="submit" className="button button--primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save source'}
         </button>
-        <button type="button" className="link-button" onClick={onSkip} disabled={saving}>
+        <button type="button" className="button" onClick={onSkip} disabled={saving}>
           {skipLabel}
         </button>
       </div>

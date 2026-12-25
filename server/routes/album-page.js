@@ -2,13 +2,14 @@ const express = require('express');
 const { enrichInBackground, needsEnrichment } = require('../lib/resolver');
 const { ModelOutputError } = require('../lib/parse-json');
 const { trackPlays } = require('../lib/track-plays');
+const { listening } = require('../lib/listening');
 
 const ID = /^\d{1,12}$/;
 
 // The album page, by album id: any album the app knows, on your shelf or not.
 // The Context tab shows what's been written about the album (writeups), from
 // sources only; Claude is called here only for recommendations.
-function albumPageRouter({ db, shelf, tags, recs, writeups }) {
+function albumPageRouter({ db, shelf, tags, recs, writeups, everyone }) {
   const router = express.Router();
 
   function handle(fn) {
@@ -57,6 +58,23 @@ function albumPageRouter({ db, shelf, tags, recs, writeups }) {
   // Discogs, live (its terms cap caching at six hours): { discogs } or { discogs: null }.
   router.get('/:id/discogs', handle(async (id, req, res) => {
     res.json({ discogs: await writeups.discogsFor(id) });
+  }));
+
+  // All Last.fm listeners: { everyone: { listeners, playcount, tracks: [plays | null], fetchedAt } }
+  // or { everyone: null }. Waits for the first fetch (a few seconds); later ones refresh quietly.
+  router.get('/:id/everyone', handle(async (id, req, res) => {
+    const album = await shelf.getAlbum(id);
+    if (!album) return res.status(404).json({ error: 'No such album' });
+    res.json({ everyone: await everyone.forAlbum(album) });
+  }));
+
+  // Your scrobbles of the album, charted: { listening } (see lib/listening.js).
+  // ?tz= is the browser's IANA time zone; anything unknown reads as UTC.
+  router.get('/:id/listening', handle(async (id, req, res) => {
+    const album = await shelf.getAlbum(id);
+    if (!album) return res.status(404).json({ error: 'No such album' });
+    const tz = typeof req.query.tz === 'string' ? req.query.tz : undefined;
+    res.json({ listening: await listening(db, album, { tz }) });
   }));
 
   // Stored recs ({ recs, generatedAt }); generated on first request for albums

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from './api'
 import { formatAgo } from './shelf'
+import Icon from './icons'
 
 const POLL_MS = 3000
 
@@ -49,24 +50,26 @@ function SyncStatus({ onSynced }) {
   if (!status) return null
 
   const button = (
-    <button type="button" className="link-button" onClick={syncNow} disabled={status.running}>
-      {status.error ? 'Try again' : 'Sync now'}
+    <button type="button" className="k-tool k-tool--sm" onClick={syncNow} disabled={status.running}>
+      <Icon name="sync" size={14} />{status.error ? 'Try again' : 'Sync now'}
     </button>
   )
   return (
-    <p className="sync-status" aria-live="polite">
+    <div className="sync-status" aria-live="polite">
       {status.running ? (
-        'Syncing your Last.fm library… (under a minute)'
+        <span>Syncing your Last.fm library… (under a minute)</span>
       ) : (
         <>
-          {status.syncedAt
-            ? `Plays from Last.fm, synced ${formatAgo(status.syncedAt)}.`
-            : 'Plays appear after the first Last.fm sync.'}
-          {status.error && ` The last sync failed: ${status.error}`}
-          {' '}{button}
+          <span>
+            {status.syncedAt
+              ? `Plays from Last.fm, synced ${formatAgo(status.syncedAt)}.`
+              : 'Plays appear after the first Last.fm sync.'}
+            {status.error && ` The last sync failed: ${status.error}`}
+          </span>
+          {button}
         </>
       )}
-    </p>
+    </div>
   )
 }
 

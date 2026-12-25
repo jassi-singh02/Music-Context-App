@@ -11,6 +11,7 @@ import { UndoToast } from '../RecCard'
 const TOAST_MS = 8000 // as long as the other Undo toasts
 import { shelfById } from './shelves'
 import ManageTags from './ManageTags'
+import Icon, { CloseButton } from '../icons'
 
 const FACET_PREVIEW = 8
 
@@ -54,8 +55,9 @@ function FacetGroup({ facet, counts, selected, onToggle, tagNames, onTagsChanged
         })}
       </ul>
       {counts.length > FACET_PREVIEW && (
-        <button type="button" className="link-button facet-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <button type="button" className="k-more facet-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>
           {open ? 'Show fewer' : `Show all ${counts.length}`}
+          <span className={`k-more-chev${open ? ' is-open' : ''}`} aria-hidden="true"><Icon name="chevron" size={12} /></span>
         </button>
       )}
       {facet.matchAll && <ManageTags onChanged={onTagsChanged} />}
@@ -72,7 +74,7 @@ function Facets({ counts, state, onToggle, tagNames, onTagsChanged }) {
 
 function ActiveChips({ state, shelf, update, tagNames }) {
   const chips = []
-  if (shelf) chips.push({ key: 'shelf', text: `Shelf: ${shelf.title.replace(/ · \d+$/, '')}`, clear: { shelf: null } })
+  if (shelf) chips.push({ key: 'shelf', text: `Shelf: ${shelf.title}`, clear: { shelf: null } })
   for (const f of FACETS) {
     for (const v of state[f.key]) {
       chips.push({ key: `${f.key}:${v}`, text: facetLabel(f.key, v, tagNames), clear: { [f.key]: state[f.key].filter(x => x !== v) } })
@@ -90,8 +92,8 @@ function ActiveChips({ state, shelf, update, tagNames }) {
       ))}
       {chips.length > 1 && (
         <li>
-          <button type="button" className="link-button" onClick={() => update({ shelf: null, ...NO_FILTERS })}>
-            Clear all
+          <button type="button" className="k-tool k-tool--sm" onClick={() => update({ shelf: null, ...NO_FILTERS })}>
+            <Icon name="close" size={13} />Clear all
           </button>
         </li>
       )}
@@ -113,7 +115,7 @@ function FilterSheet({ counts, state, onToggle, resultCount, tagNames, onTagsCha
         <div className="filter-sheet-body">
           <div className="filter-sheet-head">
             <h3 className="shelf-title" id="filter-sheet-title">Filters</h3>
-            <button type="button" className="link-button" onClick={() => dialog.current.close()}>Close</button>
+            <CloseButton onClick={() => dialog.current.close()} />
           </div>
           <Facets counts={counts} state={state} onToggle={onToggle} tagNames={tagNames} onTagsChanged={onTagsChanged} />
         </div>
@@ -183,7 +185,7 @@ function ShelfBar({ state, savedShelves, tagNames, update, onReload, onSaved }) 
           </button>
         )}
         {changed && (
-          <button type="button" className="link-button" disabled={busy}
+          <button type="button" className="button" disabled={busy}
             onClick={() => update({ ...NO_FILTERS, ...current.filters, sort: current.sort, sortChosen: true })}>
             Undo changes
           </button>
@@ -211,7 +213,7 @@ function ShelfBar({ state, savedShelves, tagNames, update, onReload, onSaved }) 
             onChange={e => setName(e.target.value)} disabled={busy} />
         </label>
         <button type="submit" className="button button--primary" disabled={busy || !name.trim()}>Save shelf</button>
-        <button type="button" className="link-button" onClick={() => setName(null)} disabled={busy}>Cancel</button>
+        <button type="button" className="button" onClick={() => setName(null)} disabled={busy}>Cancel</button>
         <span className="shelf-bar-note">
           Sorted by {SORTS.find(([v]) => v === sort)?.[1].toLowerCase()}; it sits after Queue on the Shelves page.
         </span>
@@ -224,12 +226,12 @@ function ShelfBar({ state, savedShelves, tagNames, update, onReload, onSaved }) 
       {onlyTag ? (
         <button type="button" className="button" disabled={busy}
           onClick={() => save({ name: (tagNames.get(filters.tag[0]) || 'Tag').slice(0, MAX_SHELF_NAME), filters, sort: 'tagged' })}>
-          Pin as shelf
+          <Icon name="pin" size={14} />Pin as shelf
         </button>
       ) : (
         <button type="button" className="button" disabled={busy}
           onClick={() => setName(describeFilters(filters, tagNames).slice(0, MAX_SHELF_NAME))}>
-          Save as shelf
+          <Icon name="save" size={14} />Save as shelf
         </button>
       )}
       {error && <span className="status status--error" role="alert">{error}</span>}
@@ -281,7 +283,7 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
   function shelfSaved(shelf) {
     showToast({
       text: `Saved “${shelf.name}” to your Shelves.`,
-      link: <Link className="link-button" to="/" onClick={() => showToast(null)}>View</Link>,
+      link: <Link className="toast-link" to="/" onClick={() => showToast(null)}>View</Link>,
       shelf,
     })
   }

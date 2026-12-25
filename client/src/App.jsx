@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
 import CollectionPage from './collection/CollectionPage'
 import ReviewsPage from './ReviewsPage'
@@ -11,6 +11,7 @@ import LoginPage from './LoginPage'
 import InboxPage from './InboxPage'
 import { INBOX_CHANGED } from './recFeedback'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
+import AccountMenu from './AccountMenu'
 
 // Mailbox icon with the number of recs that arrived since the inbox was last
 // opened. Rechecked on every page change and whenever the inbox changes.
@@ -117,19 +118,10 @@ function App() {
               <NavLink to="/history" className="site-nav-link">History</NavLink>
               <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
               <InboxLink />
+              <AccountMenu username={auth.lastfmUsername} onLogout={handleLogout} />
             </nav>
           )}
         </div>
-        {auth.status === 'in' && (
-          <p className="masthead-user">
-            Listening data for <strong>{auth.lastfmUsername}</strong>
-            <span className="masthead-user-sep" aria-hidden="true"></span>
-            <Link to="/archive" className="masthead-link">Archive</Link>
-            <button type="button" className="link-button" onClick={handleLogout}>
-              Log out
-            </button>
-          </p>
-        )}
       </header>
 
       <main>{content}</main>
