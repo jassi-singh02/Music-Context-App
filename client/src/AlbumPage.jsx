@@ -13,7 +13,8 @@ import RecsPanel from './RecsPanel'
 import WriteupsPanel, { ReviewsPanel } from './WriteupsPanel'
 import StatCards from './album/StatCards'
 import Tracklist from './album/Tracklist'
-import LinerNotes from './album/LinerNotes'
+import LinerNotes, { LinerSheet, SleeveStrip } from './album/LinerNotes'
+import { useMediaQuery } from './useMediaQuery'
 import ListeningCharts from './album/ListeningCharts'
 import Diary from './album/Diary'
 import { releaseDate } from './album/facts'
@@ -31,6 +32,8 @@ const TABS = [
   { id: 'context', label: 'Context' },
   { id: 'recs', label: 'Recommendations' },
 ]
+
+const NARROW = '(max-width: 980px)'
 
 const TIME_ZONE = (() => {
   try {
@@ -75,6 +78,10 @@ function AlbumPage({ id }) {
   const logHead = useRef(null)
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  // Below 980px the side column would fall under every tab, so phones get
+  // the sleeve strip and its sheet instead (matches .album-body's breakpoint).
+  const narrow = useMediaQuery(NARROW)
+  const [sheetOpen, setSheetOpen] = useState(false)
   // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
   const [writeups, setWriteups] = useState({ status: 'loading' })
   const base = `/albums/${encodeURIComponent(id)}`
@@ -159,6 +166,51 @@ function AlbumPage({ id }) {
   const released = releaseDate(w?.firstReleaseDate) || album.year
   const facts = [released, countryName(album.country), ...genres].filter(Boolean)
 
+  // The liner notes: a side column on wide screens, a sheet on phones.
+  const linerProps = { album, entry, archived, writeups: w, discogs, everyone, listening, genres, onLog: openLog }
+  const linerRemove = entry && !archived && (
+    <div className="liner-remove">
+      {confirmArchive ? (
+        <div className="confirm" role="group" aria-label="Remove from your Collection?">
+          <span>It goes to the Archive: ratings, notes and log stay, and you can restore it.</span>
+          <button type="button" className="btn btn--danger btn--sm" onClick={handleArchive} disabled={busy}>Remove from collection</button>
+          <button type="button" className="btn btn--sm" onClick={() => setConfirmArchive(false)}>Keep</button>
+        </div>
+      ) : (
+        <button type="button" className="k-tool k-tool--quiet" onClick={() => setConfirmArchive(true)}>
+          <Icon name="archive" size={14} />Remove from collection
+        </button>
+      )}
+    </div>
+  )
+  const linerFoot = entry && (
+    <>
+      <div className="foot-source">
+        {editingSource ? (
+          <SourcePicker
+            entry={entry}
+            skipLabel="Cancel"
+            onSaved={updated => { setEntry(updated); setEditingSource(false) }}
+            onSkip={() => setEditingSource(false)}
+          />
+        ) : (
+          <>
+            <span className="source-stamp">{sourceLabel(entry.sourceType)}</span>
+            <span className="foot-text">
+              {entry.sourceDetail && <>{entry.sourceDetail} · </>}
+              {entry.captureNote && <span className="capture-note">“{entry.captureNote}” · </span>}
+              {entry.addedAt && <>added {new Date(entry.addedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</>}
+            </span>
+            <button type="button" className="k-icon k-icon--sm" onClick={() => setEditingSource(true)} aria-label="Edit where it came from" title="Edit">
+              <Icon name="edit" size={14} />
+            </button>
+          </>
+        )}
+      </div>
+      <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />
+    </>
+  )
+
   return (
     <article className="album-page">
       <nav className="crumbs" aria-label="Breadcrumb">
@@ -226,6 +278,7 @@ function AlbumPage({ id }) {
         )}
       </div>
       {!entry && <p className="shelf-note">Not in your Collection yet.</p>}
+      {narrow && <SleeveStrip {...linerProps} onOpen={() => setSheetOpen(true)} />}
 
       <div className="album-body">
         <div className="album-main">
@@ -295,61 +348,14 @@ function AlbumPage({ id }) {
           )}
         </div>
 
-        <LinerNotes
-          album={album}
-          entry={entry}
-          archived={archived}
-          writeups={w}
-          discogs={discogs}
-          everyone={everyone}
-          listening={listening}
-          genres={genres}
-          onLog={openLog}
-          after={entry && !archived && (
-            <div className="liner-remove">
-              {confirmArchive ? (
-                <div className="confirm" role="group" aria-label="Remove from your Collection?">
-                  <span>It goes to the Archive: ratings, notes and log stay, and you can restore it.</span>
-                  <button type="button" className="btn btn--danger btn--sm" onClick={handleArchive} disabled={busy}>Remove from collection</button>
-                  <button type="button" className="btn btn--sm" onClick={() => setConfirmArchive(false)}>Keep</button>
-                </div>
-              ) : (
-                <button type="button" className="k-tool k-tool--quiet" onClick={() => setConfirmArchive(true)}>
-                  <Icon name="archive" size={14} />Remove from collection
-                </button>
-              )}
-            </div>
-          )}
-        >
-          {entry && (
-            <>
-              <div className="foot-source">
-                {editingSource ? (
-                  <SourcePicker
-                    entry={entry}
-                    skipLabel="Cancel"
-                    onSaved={updated => { setEntry(updated); setEditingSource(false) }}
-                    onSkip={() => setEditingSource(false)}
-                  />
-                ) : (
-                  <>
-                    <span className="source-stamp">{sourceLabel(entry.sourceType)}</span>
-                    <span className="foot-text">
-                      {entry.sourceDetail && <>{entry.sourceDetail} · </>}
-                      {entry.captureNote && <span className="capture-note">“{entry.captureNote}” · </span>}
-                      {entry.addedAt && <>added {new Date(entry.addedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</>}
-                    </span>
-                    <button type="button" className="k-icon k-icon--sm" onClick={() => setEditingSource(true)} aria-label="Edit where it came from" title="Edit">
-                      <Icon name="edit" size={14} />
-                    </button>
-                  </>
-                )}
-              </div>
-              <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />
-            </>
-          )}
-        </LinerNotes>
+        {!narrow && <LinerNotes {...linerProps} after={linerRemove}>{linerFoot}</LinerNotes>}
       </div>
+
+      {narrow && sheetOpen && (
+        <LinerSheet album={album} onClose={() => { setSheetOpen(false); setEditingSource(false); setConfirmArchive(false) }}>
+          <LinerNotes {...linerProps} inSheet after={linerRemove}>{linerFoot}</LinerNotes>
+        </LinerSheet>
+      )}
     </article>
   )
 }
