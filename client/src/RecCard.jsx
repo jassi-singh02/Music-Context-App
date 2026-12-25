@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import AddChoice from './AddChoice'
 import Cover from './Cover'
 import RateDialog from './RateDialog'
 import ThumbIcon from './ThumbIcon'
+import { Facts, StatusPill } from './badges'
+import { inkStamp } from './inkStamp'
 
-// "sampled" (plays but not one full listen) or "≈3 full listens".
+// "sampled" (plays but not one full listen, a status) or "≈3 full listens" (a fact).
 function listenNote(rec) {
   if (!rec.plays) return null
   if (!rec.fullListens) return 'sampled'
@@ -23,19 +25,29 @@ export function RecCard({ rec, busy, feedback }) {
   const [rating, setRating] = useState(false)
   const note = listenNote(rec)
   const added = rec.feedback === 'saved'
+  const actions = useRef(null)
+  const wasAdded = useRef(added)
+  useEffect(() => {
+    if (added && !wasAdded.current) inkStamp(actions.current, rec.shelf === 'queued' ? 'Queued' : 'Added')
+    wasAdded.current = added
+  }, [added, rec.shelf])
   const title = (rec.verified || added) && album.id
     ? <Link to={`/album/${album.id}`}>{album.title}</Link>
     : album.title
   return (
     <li className={`rec${rec.verified ? '' : ' rec--unverified'}`}>
-      <Cover src={album.coverUrl} />
+      <Cover src={album.coverUrl} size="rec" />
       <div className="rec-info">
         <p className="result-title">{title}</p>
         <p className="result-artist">{album.artist}</p>
-        <p className="result-meta">
-          {[album.year, rec.source === 'lastfm' ? 'Last.fm similar artists' : 'Claude'].filter(Boolean).join(' · ')}
-          {note && <span className="badge">{note}</span>}
-          {!rec.verified && <span className="badge badge--unverified">Unverified</span>}
+        <p className="result-meta badge-line">
+          <Facts label="About this pick" items={[
+            album.year,
+            rec.source === 'lastfm' ? 'Last.fm similar artists' : 'Claude',
+            note !== 'sampled' && note,
+          ]} />
+          {note === 'sampled' && <StatusPill status="sampled" small title="You've played some of it, not a full listen" />}
+          {!rec.verified && <StatusPill status="unverified" small />}
         </p>
         {rec.reason && <p className="rec-reason">{rec.reason}</p>}
         {!rec.verified && !added && (
@@ -53,7 +65,7 @@ export function RecCard({ rec, busy, feedback }) {
             </span>
           </button>
         )}
-        <div className="action-row rec-actions" role="group" aria-label={`${album.title}: actions`}>
+        <div className="action-row rec-actions" ref={actions} role="group" aria-label={`${album.title}: actions`}>
           {added ? (
             <Link className="rec-added" to={`/album/${album.id}`}>✓ {SHELF_TEXT[rec.shelf] ?? 'Added'}</Link>
           ) : (

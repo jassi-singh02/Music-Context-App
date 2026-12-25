@@ -114,10 +114,11 @@ export function formatAgo(iso) {
 }
 
 // "1991 · Album · 12 tracks" for a search or match candidate.
-export function candidateMeta(c) {
-  const parts = []
-  if (c.year) parts.push(c.year)
-  if (c.recordType) parts.push(c.recordType.toLowerCase() === 'album' ? 'Album' : c.recordType)
-  if (c.trackCount) parts.push(`${c.trackCount} tracks`)
-  return parts.join(' · ')
+// A search result's facts, each shown in its own box: year, record type, tracks.
+export function candidateFacts(c) {
+  return [
+    c.year,
+    c.recordType && (c.recordType.toLowerCase() === 'album' ? 'Album' : c.recordType),
+    c.trackCount && `${c.trackCount} tracks`,
+  ].filter(Boolean)
 }

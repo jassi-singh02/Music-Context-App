@@ -797,23 +797,6 @@ select.text-input {
   box-shadow: none;
 }
 
-.badge {
-  display: inline-block;
-  margin-left: 0.5rem;
-  padding: 0.05rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--muted);
-  vertical-align: 0.1em;
-}
-
-.badge--unverified {
-  border-color: var(--accent);
-  color: var(--ink);
-}
 
 .action-row {
   display: flex;
@@ -1026,10 +1009,6 @@ select.text-input {
   font-family: var(--font-ui);
   font-size: 0.9rem;
   color: var(--muted);
-}
-
-.album-page-facts .badge {
-  margin-left: 0.5rem;
 }
 
 .album-page-rating {
@@ -1400,11 +1379,6 @@ select.text-input {
 /* The heading already draws a rule above the list. */
 .section-head + .result-list {
   border-top: 0;
-}
-
-.badge--new {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* View heading with sort / filter controls. */
@@ -2187,10 +2161,6 @@ select.text-input {
   border-top: 1px solid var(--line);
 }
 
-.inbox-batch-head .badge {
-  vertical-align: 0.05em;
-}
-
 .inbox-seed {
   margin-top: 0.35rem;
   font-family: var(--font-ui);
@@ -2213,13 +2183,6 @@ select.text-input {
   color: var(--accent);
 }
 
-/* Phone: the nav wraps instead of running off the screen. */
-@media (max-width: 600px) {
-  .site-nav {
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-  }
-}
 
 /* ------------------------------------------------------------------
    Collection: Shelves and Browse all (design slice D1)
@@ -2438,26 +2401,7 @@ select.text-input {
   display: block;
 }
 
-.queued-mark {
-  position: absolute;
-  top: 0.4rem;
-  left: 0.4rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-family: var(--font-ui);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
 
-.queued-mark--inline {
-  position: static;
-  margin-left: 0.45rem;
-  vertical-align: 0.1em;
-}
 
 .album-tile-artist {
   font-family: var(--font-serif);
@@ -2840,8 +2784,8 @@ select.text-input {
   text-overflow: ellipsis;
 }
 
-.album-line-title .queued-mark,
-.album-line-title .tag-mark {
+.album-line-title .status-pill,
+.album-line-title .ticket {
   flex-shrink: 0;
 }
 
@@ -3112,48 +3056,10 @@ select.text-input {
   margin-top: 0.6rem;
 }
 
-.tag-chips {
-  gap: 0.35rem;
-}
 
-/* Personal tags: their own colour (mustard / cobalt) and a tag mark, so
-   they never read as the genre chips next to them. */
-.tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding-left: 0.55rem;
-  padding-right: 0.2rem;
-  border-color: color-mix(in srgb, var(--tag) 50%, transparent);
-  background: color-mix(in srgb, var(--tag) 14%, var(--bg));
-  color: var(--tag);
-  font-weight: 500;
-}
 
-.tag-icon {
-  flex-shrink: 0;
-}
 
-.tag-chip-remove {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: color-mix(in srgb, var(--tag) 75%, var(--bg));
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
 
-.tag-chip-remove:hover:not(:disabled),
-.tag-chip-remove:focus-visible {
-  color: var(--tag);
-  background: var(--sunken);
-}
 
 .tag-input-row {
   display: flex;
@@ -3187,22 +3093,6 @@ select.text-input {
   color: var(--tag);
 }
 
-/* A tag in Browse all's list view, after the title. */
-.tag-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.45rem;
-  border: 1px solid color-mix(in srgb, var(--tag) 40%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tag) 12%, var(--bg));
-  color: var(--tag);
-  font-family: var(--font-ui);
-  font-size: 0.68rem;
-  font-weight: 500;
-  vertical-align: 0.1em;
-}
 
 .facet-hint {
   font-weight: 400;
@@ -6492,4 +6382,489 @@ details.fix .plays-variants {
 
 .diary-entry .writeup-text.is-faded .writeup-body::after {
   background: linear-gradient(transparent, color-mix(in srgb, var(--surface) 45%, var(--bg)));
+}
+
+/* ------------------------------------------------------------------
+   Badges, set B, everywhere (design pass, part 2): facts in square
+   boxes, status as symbol-led round pills, your tags as tickets.
+   ------------------------------------------------------------------ */
+
+.badge-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+}
+
+.facts--inline {
+  display: inline-flex;
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.facts--inline .fact {
+  padding: 0.08rem 0.42rem;
+}
+
+.status-pill--muted i {
+  background: var(--muted);
+}
+
+.status-pill--sm {
+  gap: 0.28rem;
+  padding: 0.08rem 0.5rem 0.08rem 0.14rem;
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.status-pill--sm i {
+  width: 14px;
+  height: 14px;
+  font-size: 0.56rem;
+}
+
+.status-pill--on-cover {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 1;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--ink);
+}
+
+.album-line-title .status-pill,
+.album-line-title .ticket {
+  margin-left: 0.45rem;
+  align-self: center;
+}
+
+.ticket--sm {
+  padding: 0.14rem 0.45rem 0.14rem 0.85rem;
+  font-size: 0.56rem;
+  line-height: 1.35;
+}
+
+.ticket--sm::before {
+  clip-path: polygon(0.45rem 0, 100% 0, 100% 100%, 0.45rem 100%, 0 50%);
+}
+
+.ticket--sm::after {
+  left: 0.38rem;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+}
+
+.tag-tickets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket--removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding-right: 0.15rem;
+  font-size: 0.66rem;
+}
+
+.ticket-x {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: color-mix(in srgb, var(--bg) 80%, transparent);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ticket-x:hover:not(:disabled),
+.ticket-x:focus-visible {
+  background: color-mix(in srgb, var(--bg) 22%, transparent);
+  color: var(--bg);
+}
+
+/* Whole-row clicks (design pass, part 2): in History, the Listened pile and
+   Add's search results, the title link stretches over its row once the album
+   has a page; buttons, fields and forms sit above it and keep working. */
+.row-link {
+  position: relative;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.row-link .row-link-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row-link :where(button, a:not(.row-link-target), input, select, textarea, label, summary, form, [role="group"]) {
+  position: relative;
+  z-index: 1;
+}
+
+.row-link:hover {
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+.row-link:hover .row-link-target,
+.row-link .row-link-target:focus-visible {
+  background-size: 100% 40%;
+}
+
+/* Rec cards: a bigger cover. */
+.cover--rec {
+  width: var(--rec-cover);
+  height: var(--rec-cover);
+}
+
+.rec {
+  --rec-cover: clamp(88px, 13vw, 128px);
+  grid-template-columns: var(--rec-cover) minmax(0, 1fr) auto;
+}
+
+.rec .fetching-cover {
+  width: var(--rec-cover);
+}
+
+@media (max-width: 600px) {
+  .rec {
+    --rec-cover: 88px;
+    grid-template-columns: var(--rec-cover) minmax(0, 1fr);
+  }
+
+  /* The pinned × only sits beside the title and artist: the reason, badges
+     and buttons below get the full width. */
+  .rec-info {
+    padding-right: 0;
+  }
+
+  .rec-info > .result-title,
+  .rec-info > .result-artist {
+    padding-right: calc(var(--tap) + 0.25rem);
+  }
+}
+
+/* ------------------------------------------------------------------
+   Phone top bar (design pass, part 3): one line with the title, + Add,
+   the inbox and the account chip. Collection, Reviews and History move
+   into the account menu; no bottom tab bar.
+   ------------------------------------------------------------------ */
+
+.masthead-home {
+  color: inherit;
+  text-decoration: none;
+}
+
+.acct-main {
+  display: none;
+}
+
+.acct-main .acct-item.active {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+@media (max-width: 600px) {
+  .masthead {
+    padding-bottom: 0.7rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .masthead-top {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .masthead-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 1.55rem;
+    white-space: nowrap;
+  }
+
+  .site-nav {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.9rem;
+    flex: none;
+  }
+
+  .site-nav-link--main,
+  .site-nav-long {
+    display: none;
+  }
+
+  .site-nav-link--add {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .acct-main {
+    display: block;
+  }
+
+  /* Just the initial: the name is in the menu's first line. */
+  .acct-name {
+    display: none;
+  }
+
+  .acct {
+    padding-right: 0.4rem;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Shorter History rows (design pass, part 4): a 72 px cover and the
+   shelf actions on the right of the row instead of under it. While Add's
+   choice, the log form or a note is open, the actions drop below.
+   ------------------------------------------------------------------ */
+
+.chart .album-card {
+  --cover-size: 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1rem;
+}
+
+.chart .album-row {
+  padding-block: 0.65rem;
+}
+
+.chart .album-card > .listening-actions {
+  padding: 0 0.5rem 0 0;
+}
+
+.chart .album-card > .listening-actions .shelf-actions {
+  justify-items: end;
+}
+
+.chart .album-card:has(.add-choice, .log-form, .source-picker, .shelf-note) > .listening-actions {
+  grid-column: 1 / -1;
+  padding: 0 0.5rem 0.85rem calc(var(--rank-width) + var(--cover-size) + 2 * var(--row-gap));
+}
+
+.chart .album-card:has(.add-choice, .log-form, .source-picker, .shelf-note) > .listening-actions .shelf-actions {
+  justify-items: start;
+}
+
+@media (max-width: 600px) {
+  .chart .album-card {
+    --cover-size: 56px;
+  }
+
+  .chart .album-row {
+    gap: 0.75rem;
+  }
+
+  .chart .album-card:has(.add-choice, .log-form, .source-picker, .shelf-note) > .listening-actions {
+    padding-left: 0.5rem;
+  }
+
+  /* + Queue over Log, so the title keeps its width. */
+  .chart .album-card > .listening-actions .action-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chart .album-card > .listening-actions .action-button {
+    justify-content: center;
+  }
+
+  .chart .album-card:has(.add-choice, .log-form, .source-picker, .shelf-note) > .listening-actions .action-row {
+    flex-direction: row;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Zine extras (design pass, part 2): duotone covers on hover, the New
+   sticker, halftone bands between sections, the ink stamp on Add and Log.
+   Effects and animations are off under reduced motion or high contrast;
+   long lists (rows, History, search, the pile) keep plain covers.
+   ------------------------------------------------------------------ */
+
+/* The filters live in index.html; keep their <svg> out of the layout
+   (display: none would switch the filters off in some browsers). */
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Duotone: a cover reprinted in the theme's two inks while you point at it.
+   Tiles, shelves, rec cards and the album page cover only. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
+  :root {
+    --duotone: url(#duo-light);
+  }
+
+  :root[data-theme="dark"] {
+    --duotone: url(#duo-dark);
+  }
+
+  .album-tile-link:is(:hover, :focus-visible) img.cover,
+  .ledge-link:is(:hover, :focus-visible) img.cover,
+  .album-plate:hover img.cover,
+  .rec:hover img.cover {
+    filter: var(--duotone);
+  }
+}
+
+/* The New sticker, slapped on a batch that arrived since your last visit. */
+.inbox-batch-head {
+  position: relative;
+}
+
+.inbox-batch-head:has(.sticker) {
+  padding-right: 4.75rem;
+}
+
+.sticker {
+  position: absolute;
+  top: -0.6rem;
+  right: 0.25rem;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  outline: 1.5px dashed color-mix(in srgb, var(--on-accent) 55%, transparent);
+  outline-offset: -5px;
+  box-shadow: 3px 3px 0 var(--ink2-shadow);
+  transform: rotate(-12deg);
+}
+
+@media (max-width: 600px) {
+  .inbox-batch-head:has(.sticker) {
+    padding-right: 3.75rem;
+  }
+
+  .sticker {
+    width: 3rem;
+    height: 3rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* Halftone bands: a printed fade of dots in the second ink between the big
+   sections of a page (Inbox batches, History's chart and report, Add's
+   search and recently added). */
+.inbox-batch + .inbox-batch {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.chart + .report {
+  margin-top: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+/* The band is the divider: no hairline above it. */
+.inbox-batch:has(+ .inbox-batch) .rec:last-child {
+  border-bottom: 0;
+}
+
+.inbox-batch + .inbox-batch::before,
+.chart + .report::before,
+.add + .recent::before {
+  --band-ink: color-mix(in srgb, var(--tag) 70%, transparent);
+  content: "";
+  display: block;
+  height: 24px;
+  margin-bottom: clamp(1.5rem, 3vw, 2rem);
+  background:
+    radial-gradient(circle, var(--band-ink) 2.3px, transparent 2.7px) 0 0 / 10px 6px repeat-x,
+    radial-gradient(circle, var(--band-ink) 1.8px, transparent 2.2px) 5px 6px / 10px 6px repeat-x,
+    radial-gradient(circle, var(--band-ink) 1.25px, transparent 1.65px) 0 12px / 10px 6px repeat-x,
+    radial-gradient(circle, var(--band-ink) 0.75px, transparent 1.15px) 5px 18px / 10px 6px repeat-x;
+  mask-image: linear-gradient(90deg, #000 55%, transparent);
+  mix-blend-mode: var(--blend);
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .inbox-batch + .inbox-batch::before,
+  .chart + .report::before,
+  .add + .recent::before {
+    height: 0;
+    border-top: 1px solid var(--line);
+    background: none;
+    mask-image: none;
+  }
+
+  .sticker {
+    border: 2px solid currentColor;
+    box-shadow: none;
+    outline: 0;
+    transform: none;
+  }
+}
+
+/* The ink stamp (inkStamp.js puts it in the page over the row). */
+.ink-stamp {
+  position: absolute;
+  z-index: 1000;
+  padding: 0.32rem 0.7rem 0.26rem;
+  border: 3px double var(--accent);
+  border-radius: 3px;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  mix-blend-mode: var(--blend);
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(-10deg);
+  animation: ink-stamp 1.5s ease-out forwards;
+}
+
+@keyframes ink-stamp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-3deg) scale(1.9);
+  }
+
+  14% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(-10deg) scale(0.92);
+  }
+
+  22% {
+    transform: translate(-50%, -50%) rotate(-10deg) scale(1);
+  }
+
+  70% {
+    opacity: 0.92;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(-10deg) scale(1);
+  }
 }

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import ActionRow from './ActionRow'
 import AddChoice from './AddChoice'
 import LogForm from './LogForm'
+import { inkStamp } from './inkStamp'
 import { addAlbum, isEmptyLog, logListen, toggleQueue } from './shelf'
 
 // The action row plus what follows it: Add's choice (Queue or Collect, with
@@ -17,6 +18,7 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
   const [error, setError] = useState('')
   const [mode, setMode] = useState(null) // null | 'choose' | 'log'
   const [unverified, setUnverified] = useState(false)
+  const root = useRef(null)
 
   if (entry?.archived) {
     return (
@@ -31,6 +33,9 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
 
   function report(result, meta = {}) {
     if (result.created && result.entry.album && !result.entry.album.verified) setUnverified(true)
+    // Stamp before onChange: the album page remounts this row with its new entry.
+    const stamp = meta.logged ? 'Logged' : result.created ? (result.entry.queued ? 'Queued' : 'Added') : null
+    if (stamp) inkStamp(root.current?.querySelector('.action-row'), stamp)
     setMode(null)
     onChange?.(result.entry, { created: Boolean(result.created), ...meta })
   }
@@ -57,7 +62,7 @@ function ShelfActions({ entry, pick, sourceType, label, onChange, onLog }) {
   const albumLink = entry && `/album/${entry.album?.id ?? entry.albumId}`
 
   return (
-    <div className="shelf-actions">
+    <div className="shelf-actions" ref={root}>
       <ActionRow entry={entry} busy={busy || mode === 'log'} adding={mode === 'choose'} onAction={handleAction} label={label} />
       {mode === 'choose' && (
         <AddChoice

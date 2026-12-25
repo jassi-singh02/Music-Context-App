@@ -4,8 +4,9 @@ import ShelfActions from './ShelfActions'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import { apiFetch } from './api'
-import { candidateMeta, sourceLabel } from './shelf'
+import { candidateFacts, sourceLabel } from './shelf'
 import Icon from './icons'
+import { Facts, StatusPill } from './badges'
 
 const DEBOUNCE_MS = 350
 
@@ -22,18 +23,17 @@ function CandidateRow({ candidate, onSaved }) {
   }
 
   return (
-    <li className="result">
+    <li className={`result${entry ? ' row-link' : ''}`}>
       <div className="result-row">
         <Cover src={candidate.coverUrl} />
         <div className="result-info">
           <p className="result-title">
-            {entry ? <Link to={`/album/${entry.album?.id ?? entry.albumId}`}>{candidate.title}</Link> : candidate.title}
+            {entry ? <Link className="row-link-target" to={`/album/${entry.album?.id ?? entry.albumId}`}>{candidate.title}</Link> : candidate.title}
           </p>
           <p className="result-artist">{candidate.artist}</p>
-          <p className="result-meta">
-            {candidateMeta(candidate)}
-            {candidate.source === 'musicbrainz' && <span className="badge">MusicBrainz</span>}
-            {entry?.archived && <span className="badge">archived</span>}
+          <p className="result-meta badge-line">
+            <Facts label="About this release" items={[...candidateFacts(candidate), candidate.source === 'musicbrainz' && 'MusicBrainz']} />
+            {entry?.archived && <StatusPill status="archived" small />}
           </p>
         </div>
       </div>
@@ -140,13 +140,13 @@ function RecentlyAdded({ refreshKey }) {
               <span className="recent-text">
                 <span className="result-title">{e.album.title}</span>
                 <span className="result-artist">{e.album.artist}</span>
-                <span className="result-meta">
-                  {[
-                    e.queued && 'Queued',
+                <span className="result-meta badge-line">
+                  {e.queued && <StatusPill status="queued" small />}
+                  {!e.album.verified && <StatusPill status="unverified" small />}
+                  <Facts label="About this entry" items={[
                     e.logCount > 0 && `Logged ${e.logCount}×`,
                     e.sourceType !== 'manual' && sourceLabel(e.sourceType),
-                  ].filter(Boolean).join(' · ')}
-                  {!e.album.verified && <span className="badge badge--unverified">unverified</span>}
+                  ]} />
                 </span>
               </span>
             </Link>

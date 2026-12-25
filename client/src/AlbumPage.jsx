@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import ShelfActions from './ShelfActions'
 import LogForm from './LogForm'
@@ -19,6 +19,7 @@ import Diary from './album/Diary'
 import { releaseDate } from './album/facts'
 import { TabList, TabPanel } from './Tabs'
 import { apiFetch } from './api'
+import { inkStamp } from './inkStamp'
 import { countryName, formatTimestamp, sourceLabel } from './shelf'
 
 // The Listening log tab shows only for albums in the Collection (or archived
@@ -71,6 +72,7 @@ function AlbumPage({ id }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
+  const logHead = useRef(null)
   const [editingSource, setEditingSource] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
   // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
@@ -232,7 +234,7 @@ function AlbumPage({ id }) {
           {shownTab === 'log' && entry && (
             <TabPanel id="log">
               <section className="album-section album-section--first" aria-labelledby="log-title">
-                <div className="album-section-head">
+                <div className="album-section-head" ref={logHead}>
                   <h3 className="album-section-title" id="log-title">Your history with it</h3>
                   {!logOpen && (
                     <button type="button" className="btn btn--accent btn--sm" onClick={openLog}>
@@ -248,6 +250,7 @@ function AlbumPage({ id }) {
                     onCancel={() => setLogOpen(false)}
                     onSubmit={(fields, { keepInQueue }) =>
                       apiFetch(`/shelf/${entry.id}/log`, { method: 'POST', body: { ...fields, keepInQueue } }).then(() => {
+                        inkStamp(logHead.current, 'Logged', { align: 'end' })
                         setLogOpen(false)
                         return load()
                       })

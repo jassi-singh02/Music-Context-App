@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import HomePage from './HomePage'
 import CollectionPage from './collection/CollectionPage'
 import ReviewsPage from './ReviewsPage'
@@ -110,13 +110,18 @@ function App() {
     <div className="app">
       <header className="masthead">
         <div className="masthead-top">
-          <h1 className="masthead-title">Music Console</h1>
+          <h1 className="masthead-title">
+            {auth.status === 'in' ? <Link to="/" className="masthead-home">Music Console</Link> : 'Music Console'}
+          </h1>
           {auth.status === 'in' && (
             <nav className="site-nav" aria-label="Main">
-              <NavLink to="/" end className="site-nav-link">Collection</NavLink>
-              <NavLink to="/reviews" className="site-nav-link">Reviews</NavLink>
-              <NavLink to="/history" className="site-nav-link">History</NavLink>
-              <NavLink to="/add" className="site-nav-link site-nav-link--add">+ Add album</NavLink>
+              {/* On phones these three move into the account menu (a one-line top bar). */}
+              <NavLink to="/" end className="site-nav-link site-nav-link--main">Collection</NavLink>
+              <NavLink to="/reviews" className="site-nav-link site-nav-link--main">Reviews</NavLink>
+              <NavLink to="/history" className="site-nav-link site-nav-link--main">History</NavLink>
+              <NavLink to="/add" className="site-nav-link site-nav-link--add" aria-label="Add album">
+                + Add<span className="site-nav-long"> album</span>
+              </NavLink>
               <InboxLink />
               <AccountMenu username={auth.lastfmUsername} onLogout={handleLogout} />
             </nav>
