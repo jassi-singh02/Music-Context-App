@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Home screen icon: the favicon's record on paper. Square and full-bleed (phones
+       round the corners); the record stays inside the 80% circle Android may crop to.
+       The PNGs beside this file are exported from it. -->
+  <rect width="512" height="512" fill="#f7f3ec"/>
+  <circle cx="256" cy="256" r="200" fill="#1c1917"/>
+  <g fill="none" stroke="#f7f3ec" stroke-width="5">
+    <circle cx="256" cy="256" r="166" opacity="0.22"/>
+    <circle cx="256" cy="256" r="133" opacity="0.32"/>
+    <circle cx="256" cy="256" r="100" opacity="0.22"/>
+  </g>
+  <circle cx="256" cy="256" r="67" fill="#9a3412"/>
+  <circle cx="256" cy="256" r="15" fill="#f7f3ec"/>
+</svg>
