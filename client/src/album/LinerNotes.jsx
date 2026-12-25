@@ -1,4 +1,5 @@
-import Icon from '../icons'
+import { useEffect, useId, useRef } from 'react'
+import Icon, { CloseButton } from '../icons'
 import { compact, guestList, lastListened, daysAgo, agoText, newStyles, shortLabel } from './facts'
 
 // The side column, printed like the back of a record sleeve: a label band
@@ -7,19 +8,20 @@ import { compact, guestList, lastListened, daysAgo, agoText, newStyles, shortLab
 // peak and certification, and how the world plays and collects it. Every
 // fact here appears nowhere else on the page. Housekeeping (source, Last.fm
 // sync, plays fixes) sits in a shaded footer; children render there.
-function LinerNotes({ album, entry, archived, writeups, discogs, everyone, listening, genres, onLog, children, after }) {
-  const record = writeups?.record || null
+// On phones the card opens in a sheet (inSheet): the sleeve strip above the
+// tabs already says when you last listened, so that section stays out.
+function LinerNotes({ album, entry, archived, writeups, discogs, everyone, listening, genres, onLog, inSheet, children, after }) {
   const catalogue = discogs?.catalogue || null
   const labelName = shortLabel(writeups?.label || catalogue?.name)
   const sections = [
-    lastSection({ entry, listening, archived, onLog }),
-    recordSection({ album, record, discogs, genres }),
-    worldSection({ discogs, everyone }),
+    !inSheet && lastSection({ entry, listening, archived, onLog }),
+    ...laterSections({ album, writeups, discogs, everyone, genres }),
   ].filter(Boolean)
   const numbers = ['A1', 'A2', 'B1', 'B2']
+  const Wrap = inSheet ? 'div' : 'aside'
 
   return (
-    <aside className="album-aside" aria-label="Liner notes">
+    <Wrap className="album-aside" aria-label={inSheet ? undefined : 'Liner notes'}>
       <div className="liner-card">
         {labelName && (
           <p className="liner-band">
@@ -39,7 +41,91 @@ function LinerNotes({ album, entry, archived, writeups, discogs, everyone, liste
         {children && <div className="liner-foot">{children}</div>}
       </div>
       {after}
-    </aside>
+    </Wrap>
+  )
+}
+
+// The sections after Last listened: the record, and out in the world.
+function laterSections({ album, writeups, discogs, everyone, genres }) {
+  return [
+    recordSection({ album, record: writeups?.record || null, discogs, genres }),
+    worldSection({ discogs, everyone }),
+  ].filter(Boolean)
+}
+
+// Phones only: one strip above the tabs in place of the side column. It says
+// when you last listened, and opens the rest of the liner notes in a sheet.
+// With nothing more to show (not in the Collection, no credits, no counts)
+// it is a plain line, not a button.
+export function SleeveStrip({ album, entry, writeups, discogs, everyone, listening, genres, onOpen }) {
+  const last = lastListened(entry?.lastListenedOn, listening?.lastPlayedAt)
+  const contents = laterSections({ album, writeups, discogs, everyone, genres }).map(s => s.title)
+  const canOpen = Boolean(entry) || contents.length > 0
+  if (!last && !entry && !canOpen) return null
+  const heard = Boolean(last || entry)
+
+  const body = (
+    <>
+      {last && (
+        <span className="date-block date-block--sm" aria-hidden="true">
+          <span className="date-mo">{last.date.toLocaleDateString(undefined, { month: 'short' })}</span>
+          <span className="date-d">{last.date.getDate()}</span>
+        </span>
+      )}
+      <span className="strip-text">
+        <span className="strip-label">{heard ? 'Last listened' : 'Liner notes'}</span>
+        <span className="strip-main">
+          {last ? (
+            <>
+              <span className="visually-hidden">{last.date.toLocaleDateString(undefined, { dateStyle: 'long' })}: </span>
+              <b>{agoText(daysAgo(last.date))}</b>, {last.from === 'log' ? 'from your log' : 'on Last.fm'}
+            </>
+          ) : heard ? 'Not played or logged yet' : contents.join(' · ')}
+        </span>
+        {last?.other && (
+          <span className="strip-sub">
+            {last.other.from === 'log' ? 'Last logged' : 'Last.fm last heard it'}{' '}
+            {last.other.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(last.other.date.getFullYear() !== last.date.getFullYear() ? { year: 'numeric' } : {}) })}
+          </span>
+        )}
+      </span>
+      {canOpen && (
+        <span className="strip-pill">{heard ? 'Liner notes' : 'Open'}<Icon name="chevron" size={12} /></span>
+      )}
+    </>
+  )
+
+  const className = `sleeve-strip${last ? '' : ' sleeve-strip--undated'}`
+  return canOpen
+    ? <button type="button" className={className} aria-haspopup="dialog" onClick={onOpen}>{body}</button>
+    : <p className={className}>{body}</p>
+}
+
+// The bottom sheet the strip opens: a modal dialog, closed by its ×, Escape,
+// or a tap on the dimmed page behind it. Focus goes back to the strip.
+export function LinerSheet({ album, onClose, children }) {
+  const dialog = useRef(null)
+  const id = useId()
+
+  useEffect(() => {
+    const el = dialog.current
+    el.showModal()
+    return () => { if (el.open) el.close() }
+  }, [])
+
+  return (
+    <dialog ref={dialog} className="liner-sheet" aria-labelledby={`${id}-title`} onClose={onClose}
+      onClick={e => { if (e.target === dialog.current) dialog.current.close() }}>
+      <div className="sheet-head">
+        <span className="sheet-grip" aria-hidden="true" />
+        <div>
+          <h2 className="sheet-title" id={`${id}-title`}>Liner notes</h2>
+          <p className="sheet-sub">{album.title} · {album.artist}</p>
+        </div>
+        <CloseButton onClick={() => dialog.current.close()} />
+      </div>
+      <div className="sheet-body">{children}</div>
+    </dialog>
   )
 }
 
