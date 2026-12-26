@@ -12,8 +12,10 @@ const { ValidationError } = require('./shelf-rules');
 const RECHECK_DAYS = 30;
 const SWEEP_FIRST_MS = 3 * 60 * 1000;
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
-// Spread the sweep's requests out rather than sending bursts.
-const SWEEP_GAP_MS = 400;
+// Spread the sweep's requests out rather than sending bursts. Each album costs
+// 2–4 requests; at 400 ms apart (about 4 a second) the Personal tier answered
+// with a 429 asking for a day's wait, so stay near one request a second.
+const SWEEP_GAP_MS = 5000;
 
 // Whether an album row needs a (re)check now.
 function needsCheck(row, now = Date.now()) {
@@ -138,12 +140,14 @@ function createSpotifyAlbums({ db, spotify, sleep = ms => new Promise(r => setTi
     const ids = await albumsToSweep();
     if (!ids.length) return;
     let failed = 0;
+    let checked = 0;
     for (const id of ids) {
       if (spotify.isPaused()) {
         console.log('Spotify sweep: Spotify asked us to wait; the rest waits for the next sweep.');
         break;
       }
       try {
+        checked += 1;
         await ensure(id);
       } catch (error) {
         failed += 1;
@@ -156,7 +160,8 @@ function createSpotifyAlbums({ db, spotify, sleep = ms => new Promise(r => setTi
         WHERE s.archived_at IS NULL GROUP BY 1 ORDER BY 1`,
     );
     const counts = rows.map(r => `${r.n} ${r.match ?? 'unchecked'}`).join(', ');
-    console.log(`Spotify sweep: ${ids.length} albums checked${failed ? `, ${failed} failed` : ''}. Collection: ${counts}.`);
+    const left = ids.length - checked;
+    console.log(`Spotify sweep: ${checked} albums checked${left ? ` (${left} left for later)` : ''}${failed ? `, ${failed} failed` : ''}. Collection: ${counts}.`);
   }
 
   function start() {
