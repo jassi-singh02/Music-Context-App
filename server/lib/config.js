@@ -33,6 +33,9 @@ function loadConfig(env = process.env) {
     claudeModel: env.CLAUDE_MODEL || 'claude-sonnet-5-5',
     // Optional: without it the Context tab skips Discogs quietly.
     discogsToken: env.DISCOGS_TOKEN || null,
+    // Optional: the app's Spotify key. Without it albums keep Spotify search links.
+    spotifyClientId: env.SPOTIFY_CLIENT_ID || null,
+    spotifyClientSecret: env.SPOTIFY_CLIENT_SECRET || null,
     // Listened pile: Last.fm albums with at least this many plays and no shelf entry.
     listenedPileMinPlays: parseMinPlays(env.LISTENED_PILE_MIN_PLAYS),
     appPassword: env.APP_PASSWORD,

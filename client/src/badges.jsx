@@ -1,6 +1,7 @@
 // The badge system (design pass, set B), told apart by shape as well as colour:
 // - facts (year, genre, record type, source) in square-cornered boxes;
-// - status (Verified ✓, Unverified !, Queued +, Sampled ~, Archived −) as
+// - status (Verified ✓, Unverified !, Queued +, Sampled ~, Archived −,
+//   Spotify's Exact ✓ and Spotify guess ~) as
 //   round pills led by a symbol;
 // - your own tags as tickets with a punched hole.
 
@@ -25,6 +26,8 @@ const PILLS = {
   queued: { kind: 'accent', icon: '+', text: 'Queued' },
   sampled: { kind: 'muted', icon: '~', text: 'Sampled' },
   archived: { kind: 'muted', icon: '−', text: 'Archived' },
+  exact: { kind: 'ok', icon: '✓', text: 'Exact' },
+  guess: { kind: 'muted', icon: '~', text: 'Spotify guess' },
 }
 
 // status: a key of PILLS; children replace its words. small: rows and cards.

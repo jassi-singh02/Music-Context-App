@@ -7,6 +7,7 @@ import ThumbIcon from './ThumbIcon'
 import { Facts, StatusPill } from './badges'
 import { inkStamp } from './inkStamp'
 import { findAlbumPath } from './shelf'
+import { SpotifyLink } from './icons'
 
 // "sampled" (plays but not one full listen, a status) or "≈3 full listens" (a fact).
 function listenNote(rec) {
@@ -79,6 +80,7 @@ export function RecCard({ rec, busy, feedback }) {
           <button type="button" className="action-button rec-rate" disabled={busy} onClick={() => setRating(true)}>
             <ThumbIcon size={15} /> {rec.verdict ? 'Edit rating' : 'Rate recommendation'}
           </button>
+          <SpotifyLink url={album.spotifyUrl} label={`${album.title} by ${album.artist}`} className="rec-spotify" />
         </div>
         {adding && !added && (
           <AddChoice

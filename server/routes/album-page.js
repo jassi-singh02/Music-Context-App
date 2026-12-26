@@ -11,7 +11,7 @@ const ID = /^\d{1,12}$/;
 // The album page, by album id: any album the app knows, on your shelf or not.
 // The Context tab shows what's been written about the album (writeups), from
 // sources only; Claude is called here only for recommendations.
-function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup }) {
+function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums = null, spotify = null }) {
   const router = express.Router();
 
   // An album page for a name you've heard (History, the Listened pile, a rec):
@@ -61,6 +61,7 @@ function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLooku
     const entry = await shelf.getEntryByAlbum(id);
     if (needsEnrichment(album)) enrichInBackground(db, id);
     writeups.onPageLoad(id).catch(error => console.error(`Writeups for album ${id}:`, error.message));
+    spotifyAlbums?.onPageLoad(album);
     res.json({
       album,
       entry,
@@ -68,8 +69,65 @@ function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLooku
       tags: entry ? await tags.forAlbum(id) : [],
       facts: await writeups.facts(id),
       trackPlays: await trackPlays(db, album),
+      // Whether this server has a Spotify key (exact links, "Wrong album?").
+      spotifyConfigured: Boolean(spotify?.configured),
     });
   }));
+
+  // The album's Spotify match: { spotifyId, spotifyMatch, spotifyUrl, configured }.
+  // ?wait=1 waits for a lookup already running (or starts one if unchecked).
+  router.get('/:id/spotify', handle(async (id, req, res) => {
+    let album = await shelf.getAlbum(id);
+    if (!album) return res.status(404).json({ error: 'No such album' });
+    if (req.query.wait && spotifyAlbums && spotify?.configured) {
+      await spotifyAlbums.ensure(id).catch(error => console.error(`Spotify match for album ${id}:`, error.message));
+      album = await shelf.getAlbum(id);
+    }
+    res.json(spotifyState(album));
+  }));
+
+  // "Wrong album?": Spotify's top results for this album's name.
+  router.get('/:id/spotify/candidates', handle(async (id, req, res) => {
+    if (!spotify?.configured) return res.status(503).json({ error: 'Spotify isn’t set up on this server.' });
+    try {
+      const candidates = await spotifyAlbums.candidates(id);
+      if (!candidates) return res.status(404).json({ error: 'No such album' });
+      res.json({ candidates });
+    } catch (error) {
+      if (error instanceof UpstreamError) {
+        console.error('Spotify candidates:', error.message);
+        return res.status(502).json({ error: 'Couldn’t reach Spotify. Try again in a moment.' });
+      }
+      throw error;
+    }
+  }));
+
+  // Your choice, locked: { spotifyId } | { url } | { none: true } ("Not on
+  // Spotify") | { auto: true } (back to automatic). Returns the new state.
+  router.put('/:id/spotify', handle(async (id, req, res) => {
+    if (!spotify?.configured) return res.status(503).json({ error: 'Spotify isn’t set up on this server.' });
+    try {
+      const result = await spotifyAlbums.setManual(id, req.body ?? {});
+      if (!result) return res.status(404).json({ error: 'No such album' });
+      res.json(spotifyState(await shelf.getAlbum(id)));
+    } catch (error) {
+      if (error instanceof ValidationError) return res.status(400).json({ error: error.message });
+      if (error instanceof UpstreamError) {
+        console.error('Spotify match (manual):', error.message);
+        return res.status(502).json({ error: 'Couldn’t reach Spotify. Try again in a moment.' });
+      }
+      throw error;
+    }
+  }));
+
+  function spotifyState(album) {
+    return {
+      configured: Boolean(spotify?.configured),
+      spotifyId: album.spotifyId,
+      spotifyMatch: album.spotifyMatch,
+      spotifyUrl: album.spotifyUrl,
+    };
+  }
 
   // What's been written about the album. Waits for a fetch already running,
   // or runs the first one if nothing is stored yet.

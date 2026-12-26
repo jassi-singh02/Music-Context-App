@@ -31,6 +31,8 @@ const { createDiscogs } = require('./lib/writeups/discogs');
 const { createEveryone } = require('./lib/everyone');
 const { createAlbumLookup } = require('./lib/album-lookup');
 const { createAlbumPrep } = require('./lib/album-prep');
+const { createSpotify } = require('./lib/spotify');
+const { createSpotifyAlbums } = require('./lib/spotify-albums');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
@@ -57,6 +59,12 @@ const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
 const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
+// Exact Spotify albums (the app's own key; no login). Without SPOTIFY_CLIENT_ID
+// and SPOTIFY_CLIENT_SECRET albums keep search links. Daily sweep over the
+// Collection; off when SPOTIFY_SWEEP=off (test servers).
+const spotify = createSpotify({ clientId: config.spotifyClientId, clientSecret: config.spotifyClientSecret });
+const spotifyAlbums = db.configured ? createSpotifyAlbums({ db, spotify }) : null;
+if (spotifyAlbums && process.env.SPOTIFY_SWEEP !== 'off') spotifyAlbums.start();
 // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
 if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
 // Album pages for albums off the shelf: found or matched by name, writeups fetched once made.
@@ -64,7 +72,7 @@ const albumLookup = writeups ? createAlbumLookup({ db, onSaved: id => writeups.e
 // Daily: albums you've just started hearing get their page ready. Off when ALBUM_PREP=off (test servers).
 const albumPrep = albumLookup ? createAlbumPrep({ db, albumLookup, writeups }) : null;
 if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
-const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups }) : null;
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.
 // Off when INBOX_RECS=off (test servers too, since each batch calls Claude).
@@ -101,11 +109,11 @@ function requireDb(req, res, next) {
   next();
 }
 app.use('/api/search', requireDb, searchRouter({ shelf }));
-app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups, spotifyAlbums }));
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums, spotify }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));
@@ -123,7 +131,7 @@ app.get('/{*path}', (req, res) => {
 });
 
 app.listen(config.port, () => {
-  console.log(`Server running on port ${config.port} (model: ${config.claudeModel}, database: ${db.configured ? 'configured' : 'not configured'})`);
+  console.log(`Server running on port ${config.port} (model: ${config.claudeModel}, database: ${db.configured ? 'configured' : 'not configured'}, Spotify: ${spotify.configured ? 'configured' : 'not configured'})`);
   if (db.configured) checkSchema();
 });
 

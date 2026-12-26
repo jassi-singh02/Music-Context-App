@@ -4,12 +4,14 @@
 // Discogs (its terms forbid storing its data) and never Claude.
 const { PLAYS_JOIN } = require('./shelf-store');
 const { genreChain } = require('./writeups/derive');
+const { spotifyUrlFor } = require('./normalize');
 
 const TOP_SHELF_MAX = 20;
 
 const COLLECTION_SELECT = `
   SELECT s.id AS entry_id, s.added_at, s.queued_at, s.top_shelf_position, s.source_type,
          a.id, a.artist, a.title, a.year, a.cover_url, a.country, a.label, a.verified,
+         a.spotify_id, a.spotify_match,
          pc.plays, pc.track_count, pc.full_listens,
          r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
@@ -75,6 +77,10 @@ function toCollectionAlbum(row) {
     lastReviewedOn: row.last_reviewed_on ?? null,
     sourceType: row.source_type,
     verified: row.verified,
+    // Exact album link when Spotify has a match, else a search; spotifyMatch
+    // is exact | guess | manual | none | null (unchecked).
+    spotifyUrl: spotifyUrlFor(row.spotify_id, row.artist, row.title),
+    spotifyMatch: row.spotify_match ?? null,
     // Personal tags, A–Z: [{ id, name, taggedAt }].
     tags: (row.tags || []).map(t => ({ id: Number(t.id), name: t.name, taggedAt: t.taggedAt })),
   };

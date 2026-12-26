@@ -3,7 +3,7 @@
 // Model (round 6): an album is in the Collection when its entry isn't
 // archived. queued_at is the queue tag. Nothing is archived automatically.
 const { applyEntryPatch } = require('./shelf-rules');
-const { spotifySearchUrl, stripEdition, toKey } = require('./normalize');
+const { spotifyUrlFor, stripEdition, toKey } = require('./normalize');
 const { PRUNE_TAGS_SQL } = require('./tags');
 
 // Latest rating: newest dated rated entry, else an undated one.
@@ -35,7 +35,7 @@ const PLAYS_JOIN = `
 
 const ENTRY_SELECT = `
   SELECT s.*, a.artist, a.title, a.year, a.cover_url, a.country, a.verified, a.deezer_id,
-         a.musicbrainz_id, a.performers, a.tracklist,
+         a.musicbrainz_id, a.performers, a.tracklist, a.spotify_id, a.spotify_match, a.spotify_checked_at,
          r.rating AS current_rating, st.log_count, st.last_listened_on,
          pc.plays, pc.track_count AS plays_track_count, pc.full_listens
   FROM shelf_entries s
@@ -90,7 +90,12 @@ function toAlbum(row, id, { withTracklist = false } = {}) {
     deezerId: row.deezer_id,
     musicbrainzId: row.musicbrainz_id,
     performers: row.performers,
-    spotifyUrl: spotifySearchUrl(row.artist, row.title),
+    spotifyUrl: spotifyUrlFor(row.spotify_id, row.artist, row.title),
+    // exact | guess | manual | none, or null until checked. manual with no
+    // spotifyId means you said it isn't on Spotify.
+    spotifyId: row.spotify_id ?? null,
+    spotifyMatch: row.spotify_match ?? null,
+    spotifyCheckedAt: row.spotify_checked_at ?? null,
     ...(withTracklist ? { tracklist: row.tracklist || [] } : {}),
   };
 }

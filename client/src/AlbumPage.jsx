@@ -5,7 +5,8 @@ import LogForm from './LogForm'
 import SourcePicker from './SourcePicker'
 import Cover from './Cover'
 import TagBox from './TagBox'
-import Icon from './icons'
+import Icon, { SpotifyIcon } from './icons'
+import { SpotifyMatchLine } from './SpotifyMatch'
 import { addTagToEntry, removeTagFromEntry } from './tags'
 import MatchPanel from './MatchPanel'
 import PlaysPanel from './PlaysPanel'
@@ -42,15 +43,6 @@ const TIME_ZONE = (() => {
     return 'UTC'
   }
 })()
-
-function SpotifyIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <circle cx="12" cy="12" r="10" />
-      <path d="M7 9.5c3.5-1 7-.6 10 1M7.5 12.8c3-.8 5.8-.4 8.3.9M8 16c2.3-.6 4.5-.3 6.4.7" />
-    </svg>
-  )
-}
 
 // One request per album page, kept out of the way of the page's first paint.
 // Returns undefined while loading, then the value (or null on failure).
@@ -183,9 +175,13 @@ function AlbumPage({ id }) {
       )}
     </div>
   )
-  const linerFoot = entry && (
+  // The Spotify match: any album, once this server has a Spotify key.
+  const spotifyLine = data.spotifyConfigured && (
+    <SpotifyMatchLine album={album} onChange={state => setData(d => ({ ...d, album: { ...d.album, ...state } }))} />
+  )
+  const linerFoot = (entry || spotifyLine) && (
     <>
-      <div className="foot-source">
+      {entry && <div className="foot-source">
         {editingSource ? (
           <SourcePicker
             entry={entry}
@@ -206,8 +202,9 @@ function AlbumPage({ id }) {
             </button>
           </>
         )}
-      </div>
-      <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />
+      </div>}
+      {spotifyLine}
+      {entry && <PlaysPanel key={`plays-${entry.id}`} entry={entry} onEntry={() => load()} />}
     </>
   )
 
@@ -263,7 +260,7 @@ function AlbumPage({ id }) {
       <div className="album-actions">
         {album.spotifyUrl && (
           <a className="spotify-button" href={album.spotifyUrl} target="_blank" rel="noreferrer">
-            <SpotifyIcon />Play on Spotify<span className="visually-hidden"> (opens Spotify)</span>
+            <SpotifyIcon />{album.spotifyId ? 'Play on Spotify' : 'Search Spotify'}<span className="visually-hidden"> (opens Spotify)</span>
           </a>
         )}
         {!archived && (
