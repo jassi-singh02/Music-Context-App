@@ -60,6 +60,12 @@ export const syncShelfNow = key => announced(apiFetch(`${shelfPath(key)}/sync`, 
 export const disconnectSpotify = () => announced(apiFetch('/spotify', { method: 'DELETE' }))
 export const backfillLibrary = () => announced(apiFetch('/spotify/library/backfill', { method: 'POST' }))
 
+// Spotify answered a 429 with a long Retry-After: every call, Connect's
+// included, waits until then.
+export function isPaused(status) {
+  return Boolean(status?.pausedUntil && new Date(status.pausedUntil).getTime() > Date.now())
+}
+
 export function formatWhen(iso) {
   if (!iso) return ''
   return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })

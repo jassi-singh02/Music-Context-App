@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { SpotifyIcon } from './icons'
-import { CONNECT_HREF, backfillLibrary, disconnectSpotify, formatDay, useSpotifyStatus } from './spotify'
+import { CONNECT_HREF, backfillLibrary, disconnectSpotify, formatDay, formatWhen, isPaused, useSpotifyStatus } from './spotify'
 
 // The Spotify part of the account menu: Connect, who's connected, Save my
 // Collection (once), Disconnect. Nothing when the server has no Spotify key.
@@ -23,6 +23,14 @@ export function SpotifyMenu() {
 
   if (status.status !== 'connected') {
     const expired = status.status === 'expired'
+    if (isPaused(status)) {
+      return (
+        <>
+          <p className="acct-spotify acct-spotify--paused"><SpotifyIcon size={14} /><span>Spotify is paused until <strong>{formatWhen(status.pausedUntil)}</strong></span></p>
+          <hr className="acct-sep" />
+        </>
+      )
+    }
     return (
       <>
         <a className="acct-item" href={CONNECT_HREF}>
@@ -75,6 +83,9 @@ const RETURN_NOTES = {
   connected: name => `Spotify connected${name ? ` as ${name}` : ''}. Switch a shelf on in “Manage your shelves” to keep it as a playlist.`,
   denied: () => 'Spotify wasn’t connected: the permission was declined.',
   failed: () => 'Couldn’t connect Spotify. Try again from the account menu.',
+  paused: status => (status?.pausedUntil
+    ? `Spotify has paused this app until ${formatWhen(status.pausedUntil)}. Connect again after that.`
+    : 'Spotify has paused this app for a while. Connect again later.'),
 }
 
 // Under the masthead: what happened on the way back from Spotify, a lost
@@ -100,7 +111,7 @@ export function SpotifyBanner() {
   let tone = 'info'
   let reconnect = false
   if (returned && RETURN_NOTES[returned]) {
-    message = RETURN_NOTES[returned](status?.displayName)
+    message = RETURN_NOTES[returned](returned === 'paused' ? status : status?.displayName)
     tone = returned === 'connected' ? 'ok' : 'warn'
   } else if (status?.status === 'expired') {
     message = 'Spotify disconnected: synced shelves are paused until you reconnect.'

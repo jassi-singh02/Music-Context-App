@@ -7173,6 +7173,10 @@ button.sleeve-strip:focus-visible {
   color: var(--ok);
 }
 
+.acct-spotify--paused svg {
+  color: var(--muted);
+}
+
 .acct-note {
   padding: 0.2rem 0.85rem 0.45rem;
   color: var(--muted);
