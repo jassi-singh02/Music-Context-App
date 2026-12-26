@@ -81,6 +81,7 @@ function toCollectionAlbum(row) {
     // is exact | guess | manual | none | null (unchecked).
     spotifyUrl: spotifyUrlFor(row.spotify_id, row.artist, row.title),
     spotifyMatch: row.spotify_match ?? null,
+    spotifyId: row.spotify_id ?? null,
     // Personal tags, A–Z: [{ id, name, taggedAt }].
     tags: (row.tags || []).map(t => ({ id: Number(t.id), name: t.name, taggedAt: t.taggedAt })),
   };

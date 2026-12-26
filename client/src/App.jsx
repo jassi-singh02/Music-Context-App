@@ -13,6 +13,7 @@ import InboxPage from './InboxPage'
 import { INBOX_CHANGED } from './recFeedback'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
 import AccountMenu from './AccountMenu'
+import { SpotifyBanner } from './SpotifyConnect'
 
 // Mailbox icon with the number of recs that arrived since the inbox was last
 // opened. Rechecked on every page change and whenever the inbox changes.
@@ -130,6 +131,7 @@ function App() {
           )}
         </div>
       </header>
+      {auth.status === 'in' && <SpotifyBanner />}
 
       <main>{content}</main>
 

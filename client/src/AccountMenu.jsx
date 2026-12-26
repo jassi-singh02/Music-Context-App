@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import Icon from './icons'
 import { useTheme } from './theme'
+import { SpotifyMenu } from './SpotifyConnect'
 
 const MENU_WIDTH = 220
 
@@ -34,7 +35,7 @@ function ThemeIcon({ pref }) {
 }
 
 // The account menu at the end of the nav: Archive, the theme (Auto → Light →
-// Dark) and Log out, under your Last.fm name. A disclosure: Escape, a click
+// Dark), your Spotify connection and Log out, under your Last.fm name. A disclosure: Escape, a click
 // outside or moving to another page closes it.
 function AccountMenu({ username, onLogout }) {
   const [open, setOpen] = useState(false)
@@ -99,6 +100,7 @@ function AccountMenu({ username, onLogout }) {
           <span className="acct-val">{THEME_LABEL[pref]}</span>
         </button>
         <hr className="acct-sep" />
+        <SpotifyMenu />
         <button type="button" className="acct-item" onClick={onLogout}>
           <span><Icon name="logout" size={14} />Log out</span>
         </button>

@@ -3,17 +3,22 @@ import { Link } from 'react-router'
 import { browseSearch, describeFilters } from './browse'
 import { deleteShelf, reorderShelves, updateShelf } from '../savedShelves'
 import Icon, { CloseButton } from '../icons'
+import { SyncSwitch } from './SpotifyShelf'
 
 // Manage shelves (on the Shelves page): your saved shelves in order, with
 // rename, up/down, delete, how it's drawn (face-out ledge or spines) and a
-// link to edit the rules in Browse all.
-// Built-in shelves aren't here: their order is fixed.
-function ManageShelves({ shelves, tagNames, onChanged }) {
+// link to edit the rules in Browse all. With Spotify connected, each shelf
+// also gets a switch to keep it as a playlist, and the built-in shelves
+// (fixed rules and order) appear below with only that switch.
+// spotify: the connection status; playlists: Map of shelf key → { title, builtIn, available, sync }.
+function ManageShelves({ shelves, tagNames, onChanged, spotify = null, playlists = null }) {
   const dialog = useRef(null)
   const [editing, setEditing] = useState(null) // { id, draft }
   const [confirmId, setConfirmId] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const syncing = Boolean(spotify?.connected && playlists)
+  const builtIn = syncing ? [...playlists.values()].filter(s => s.builtIn) : []
 
   function open() {
     setEditing(null)
@@ -53,10 +58,21 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
           <h3 className="shelf-title" id="manage-shelves-title">Your shelves</h3>
           <CloseButton onClick={() => dialog.current.close()} />
         </div>
-        <p className="shelf-subtitle manage-shelves-intro">
-          They sit after Queue, in this order. Empty ones are hidden on the Shelves page but stay saved.
-          Each stands face-out on a ledge (8 covers) unless you file it as spines (up to 20).
-        </p>
+        {shelves.length > 0 ? (
+          <p className="shelf-subtitle manage-shelves-intro">
+            They sit after Queue, in this order. Empty ones are hidden on the Shelves page but stay saved.
+            Each stands face-out on a ledge (8 covers) unless you file it as spines (up to 20).
+          </p>
+        ) : (
+          <p className="shelf-subtitle manage-shelves-intro">
+            None yet. Make your own shelf: pick filters in Browse all and press “Save as shelf”, or pin a tag.
+          </p>
+        )}
+        {spotify?.configured && !spotify.connected && (
+          <p className="shelf-subtitle manage-shelves-intro">
+            {spotify.status === 'expired' ? 'Reconnect' : 'Connect'} Spotify in the account menu to keep a shelf as a playlist.
+          </p>
+        )}
         {error && <p className="status status--error" role="alert">{error}</p>}
         <ol className="manage-tags-list">
           {shelves.map((shelf, i) => (
@@ -83,6 +99,10 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
                       <option value="spines">Spines</option>
                     </select>
                   </label>
+                  {syncing && (
+                    <SyncSwitch shelfKey={`saved:${shelf.id}`} title={shelf.name}
+                      sync={playlists.get(`saved:${shelf.id}`)?.sync} disabled={busy} onError={setError} />
+                  )}
                   <span className="row-tools">
                     <button type="button" className="k-icon" onClick={() => move(i, -1)} disabled={busy || i === 0}
                       aria-label={`Move ${shelf.name} up`} title="Move up"><Icon name="up" /></button>
@@ -115,6 +135,23 @@ function ManageShelves({ shelves, tagNames, onChanged }) {
             </li>
           ))}
         </ol>
+        {builtIn.length > 0 && (
+          <section className="manage-builtin" aria-labelledby="manage-builtin-title">
+            <h4 className="manage-builtin-title" id="manage-builtin-title">Built-in shelves</h4>
+            <p className="shelf-subtitle manage-shelves-intro">Their rules and order are fixed; switch one on to keep it as a Spotify playlist.</p>
+            <ul className="manage-tags-list">
+              {builtIn.map(s => (
+                <li key={s.key} className="manage-tags-row">
+                  <span className="manage-tags-name">
+                    {s.title}
+                    {!s.available && <span className="manage-shelves-rules">After your Last.fm history has synced</span>}
+                  </span>
+                  <SyncSwitch shelfKey={s.key} title={s.title} sync={s.sync} disabled={!s.available} onError={setError} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </dialog>
     </>
   )

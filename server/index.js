@@ -31,8 +31,13 @@ const { createDiscogs } = require('./lib/writeups/discogs');
 const { createEveryone } = require('./lib/everyone');
 const { createAlbumLookup } = require('./lib/album-lookup');
 const { createAlbumPrep } = require('./lib/album-prep');
-const { createSpotify } = require('./lib/spotify');
+const { createSpotify, createGate } = require('./lib/spotify');
 const { createSpotifyAlbums } = require('./lib/spotify-albums');
+const { createSpotifyUser } = require('./lib/spotify-user');
+const { createSpotifyLibrary } = require('./lib/spotify-library');
+const { createSpotifySync } = require('./lib/spotify-sync');
+const { createShelfMembership } = require('./lib/shelf-membership');
+const spotifyRouter = require('./routes/spotify');
 
 const config = loadConfig();
 const lastfm = createLastfmClient({ apiKey: config.lastfmApiKey, username: config.lastfmUsername });
@@ -58,13 +63,49 @@ const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPl
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
-const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
 // Exact Spotify albums (the app's own key; no login). Without SPOTIFY_CLIENT_ID
 // and SPOTIFY_CLIENT_SECRET albums keep search links. Daily sweep over the
 // Collection; off when SPOTIFY_SWEEP=off (test servers).
-const spotify = createSpotify({ clientId: config.spotifyClientId, clientSecret: config.spotifyClientSecret });
-const spotifyAlbums = db.configured ? createSpotifyAlbums({ db, spotify }) : null;
-if (spotifyAlbums && process.env.SPOTIFY_SWEEP !== 'off') spotifyAlbums.start();
+// One pause for every Spotify call (the quota covers the whole developer
+// account), stored so a restart doesn't call before Spotify said to.
+const spotifyGate = createGate({
+  onPause: until => {
+    if (db.configured) {
+      db.query('UPDATE spotify_account SET paused_until = $1 WHERE id = 1', [new Date(until)])
+        .catch(error => console.error('Spotify pause:', error.message));
+    }
+  },
+});
+const spotify = createSpotify({ clientId: config.spotifyClientId, clientSecret: config.spotifyClientSecret, gate: spotifyGate });
+// Your Spotify login (S3): shelves synced to playlists, Collect saved to your
+// library. Background syncing is off when SPOTIFY_SYNC=off (test servers).
+const spotifyUser = db.configured
+  ? createSpotifyUser({ db, clientId: config.spotifyClientId, clientSecret: config.spotifyClientSecret, gate: spotifyGate })
+  : null;
+let spotifySync = null;
+const markSpotifyDirty = () => spotifySync?.markDirty();
+const spotifyLibrary = spotifyUser ? createSpotifyLibrary({ db, user: spotifyUser, onChange: markSpotifyDirty }) : null;
+const spotifyAlbums = db.configured ? createSpotifyAlbums({ db, spotify, onChange: markSpotifyDirty }) : null;
+const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
+if (spotifyUser) {
+  spotifySync = createSpotifySync({
+    db, user: spotifyUser, spotify, membership: createShelfMembership({ db }), everyone, library: spotifyLibrary,
+  });
+}
+const spotifyBackground = process.env.SPOTIFY_SYNC !== 'off';
+if (spotifySync && !spotifyBackground) spotifySync.markDirty = () => {};
+async function startSpotify() {
+  if (!db.configured) return;
+  try {
+    const { rows } = await db.query('SELECT paused_until FROM spotify_account WHERE id = 1');
+    spotifyGate.restore(rows[0]?.paused_until);
+  } catch (error) {
+    console.error('Spotify pause (read):', error.message);
+  }
+  if (spotifyAlbums && process.env.SPOTIFY_SWEEP !== 'off') spotifyAlbums.start();
+  if (spotifySync && spotify.configured && spotifyBackground) spotifySync.start();
+}
+startSpotify();
 // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
 if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
 // Album pages for albums off the shelf: found or matched by name, writeups fetched once made.
@@ -72,7 +113,7 @@ const albumLookup = writeups ? createAlbumLookup({ db, onSaved: id => writeups.e
 // Daily: albums you've just started hearing get their page ready. Off when ALBUM_PREP=off (test servers).
 const albumPrep = albumLookup ? createAlbumPrep({ db, albumLookup, writeups }) : null;
 if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
-const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums }) : null;
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.
 // Off when INBOX_RECS=off (test servers too, since each batch calls Claude).
@@ -108,8 +149,15 @@ function requireDb(req, res, next) {
   if (!db.configured) return res.status(503).json({ error: 'Database not configured' });
   next();
 }
+// A write that could move a synced shelf (or the library): sync in ~10 s.
+app.use(['/api/shelf', '/api/log', '/api/collection', '/api/tags', '/api/shelves', '/api/recs', '/api/albums'], (req, res, next) => {
+  if (req.method !== 'GET' && spotifySync) {
+    res.on('finish', () => { if (res.statusCode < 400) spotifySync.markDirty(); });
+  }
+  next();
+});
 app.use('/api/search', requireDb, searchRouter({ shelf }));
-app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups, spotifyAlbums }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary }));
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
@@ -120,6 +168,7 @@ app.use('/api/log', requireDb, logRouter({ shelf }));
 app.use('/api/pile', requireDb, pileRouter({ pile }));
 app.use('/api/tags', requireDb, tagsRouter({ tags }));
 app.use('/api/shelves', requireDb, savedShelvesRouter({ savedShelves }));
+app.use('/api/spotify', requireDb, spotifyRouter({ user: spotifyUser, sync: spotifySync, library: spotifyLibrary, redirectUri: config.spotifyRedirectUri }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Serve the React client build in production. The bundle holds no data; the
