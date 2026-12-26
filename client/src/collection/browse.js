@@ -91,9 +91,10 @@ export function readState(params) {
   }
 }
 
-// Query string for Browse all with these settings (defaults left out).
-export function browseSearch(state = {}) {
-  const params = new URLSearchParams({ view: 'browse' })
+// Query string for Browse all with these settings (defaults left out), or
+// for the mood map, which reads the same filters.
+export function browseSearch(state = {}, view = 'browse') {
+  const params = new URLSearchParams({ view })
   if (state.q) params.set('q', state.q)
   for (const key of FACET_KEYS) for (const v of state[key] || []) params.append(key, v)
   if (state.shelf) params.set('shelf', state.shelf)
@@ -135,6 +136,12 @@ export function orderOf(state, shelf = null) {
   return shelf ? 'shelf' : state.sort
 }
 
+// Filtered albums in that order.
+export function inOrder(albums, order, state, shelf = null) {
+  if (order === 'best') return albums // baseResults already has the best match first
+  return order === 'shelf' ? [...albums].sort(shelf.sort) : sortAlbums(albums, order, { tagIds: state.tag })
+}
+
 // Albums after search and the shelf filter (before facets), a search's best
 // matches first.
 export function baseResults(albums, index, state, now = new Date()) {
@@ -157,8 +164,15 @@ export function describeFilters(filters, tagNames) {
   return parts.join(' · ')
 }
 
-// Every filter cleared (for "Clear all").
+// Every filter cleared.
 export const NO_FILTERS = Object.fromEntries(FACET_KEYS.map(key => [key, []]))
+
+// What "Clear all" takes off: the filters and a built-in shelf. The search
+// box and a saved shelf you came from stay.
+export const CLEAR_ALL = { shelf: null, ...NO_FILTERS }
+
+// How many filters are on, a built-in shelf counting as one.
+export const activeFilterCount = state => (state.shelf ? 1 : 0) + FACET_KEYS.reduce((n, key) => n + state[key].length, 0)
 
 export function applyFacets(list, state) {
   return list.filter(a => matchesFacets(a, state))

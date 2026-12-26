@@ -456,7 +456,11 @@ Finding an album in Browse all meant scrolling checkboxes: the rail opened with 
   - Words: Calm under 40, Steady 40–64, Loud from 65; Dark under 40, Mixed 40–55, Bright over 55 (`energyOf` and `feelOf` in `shared/shelf-rules.mjs`). On all 276 local albums: 229 scored (83%); Calm 53, Steady 91, Loud 85; Dark 115, Mixed 61, Bright 53; every Energy and Feel pair has albums. Calmest: Thomas Köner, Brian Eno, Chet Baker. Loudest: Dinosaur Jr., JPEGMAFIA, Ride. Of the 47 without a score, 11 have no certain Spotify match, 11 are in ReccoBeats without enough tracks, and 25 aren't in it at all (loveless, Endtroducing....., Either/Or).
   - The list shows two bars, Energy and Feel, each with its own sort. "No mood score" is a filter too, found by name. Danceability, acousticness and instrumentalness are stored but not shown.
 - **M2: backup scores.** AcousticBrainz, shipped only if its words agree with ReccoBeats on at least 70% of about 50 albums that have both.
-- **M3: the mood map.**
+  - Checked and not built (Dec 26). On 78 albums that have both, the best mapping from its numbers gave the same Energy word 67% of the time and the same Feel word 50%, where always guessing the commonest word gets 47% and 49%. Its Feel put 13% of albums at the opposite end (Dark for Bright). Cut-offs were fitted on half the albums and tested on the other half, 40 times over. It would have filled 16 of the 18 gaps checked, but with a different Feel word about half the time, so albums ReccoBeats lacks keep a dash. Energy alone came close, so that's the part to retry if the gaps start to matter.
+- **M3: the mood map.** The third Collection view, `/?view=map`.
+  - Built (Dec 26, branch `slice-mood-map-m3`): `client/src/collection/MoodMap.jsx`, with the geometry in `shared/mood-map.mjs` (pure and tested). Nine areas from the same bands as the word buttons (`ENERGY_BANDS` and `FEEL_BANDS`). A cover starts at its album's exact scores and is nudged apart from its neighbours inside its own area, so none sits under the wrong word; all are one size, set by the fullest area. An area too full to settle falls back to rows.
+  - Picking an area sets the Energy and Feel filters, so the map enlarges it, lists its albums under it with Browse all's own headers, and offers Open in Browse all and Save as shelf. Search and every other filter narrow the map too, and going between Browse all and the map keeps them. The covers are for the mouse; by keyboard you pick an area and use its list. Phones get the nine areas as a grid of buttons with their most played covers.
+  - `BrowseView.jsx` was split so both views share the filters (`hooks.jsx`), `ActiveChips.jsx`, `FilterSheet.jsx` and `ShelfBar.jsx`.
 
 ### Phase 3: Spotify, shelves as playlists (reworked Dec 25)
 
@@ -540,7 +544,7 @@ Good ideas that aren't in any phase yet.
 - Artist deep-dive mode: work through a discography in order.
 - New-release alerts for artists you rate highly.
 - Native phone app.
-- A small mood map on the album page ("sits near…"), once the mood map exists.
+- A small mood map on the album page ("sits near…").
 
 ## Open questions
 

@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { apiFetch } from '../api'
-import { browseSearch, readState } from './browse'
+import { browseSearch, filtersOf, readState } from './browse'
 import ShelvesView from './ShelvesView'
 import BrowseView from './BrowseView'
+import MoodMap from './MoodMap'
 import Icon from '../icons'
 
-// The Collection: Shelves (default) or Browse all, one fetch for both.
-// Everything below the fetch (shelves, search, filters, groups) runs in the
-// browser; the view and Browse all's settings live in the URL.
+// The views other than Shelves, by ?view=. Both read the same filters.
+const VIEWS = [['browse', 'Browse all'], ['map', 'Mood map']]
+const viewOf = params => (VIEWS.some(([key]) => key === params.get('view')) ? params.get('view') : 'shelves')
+
+// The Collection: Shelves (default), Browse all or the mood map, one fetch
+// for all. Everything below the fetch (shelves, search, filters, groups) runs
+// in the browser; the view and its settings live in the URL.
 function CollectionPage() {
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState(null) // { albums, scrobblesReady }
   const [error, setError] = useState('')
   const [pileCount, setPileCount] = useState(null)
-  const view = params.get('view') === 'browse' ? 'browse' : 'shelves'
+  const view = viewOf(params)
   const state = useMemo(() => readState(params), [params])
 
   const load = useCallback(() => apiFetch('/collection')
@@ -28,18 +33,18 @@ function CollectionPage() {
     apiFetch('/pile/count').then(d => setPileCount(d.total)).catch(() => {})
   }, [])
 
-  // Browse all's settings: typing replaces the history entry, everything else
+  // The view's settings: typing replaces the history entry, everything else
   // adds one. Built from the latest URL, not this render's.
   const update = useCallback((patch, { replace = false } = {}) => {
-    setParams(prev => new URLSearchParams(browseSearch({ ...readState(prev), ...patch }).slice(1)), { replace })
+    setParams(prev => new URLSearchParams(browseSearch({ ...readState(prev), ...patch }, viewOf(prev) === 'map' ? 'map' : 'browse').slice(1)), { replace })
   }, [setParams])
 
   // The search box keeps its own text (the URL catches up a moment later, so
   // fast typing never loses letters) and follows the URL when it changes
   // elsewhere: Back, Clear, a link.
-  const [q, setQ] = useState(view === 'browse' ? state.q : '')
+  const [q, setQ] = useState(view === 'shelves' ? '' : state.q)
   const sent = useRef(q)
-  const urlQ = view === 'browse' ? state.q : ''
+  const urlQ = view === 'shelves' ? '' : state.q
   useEffect(() => {
     if (urlQ !== sent.current) { sent.current = urlQ; setQ(urlQ) }
   }, [urlQ])
@@ -49,10 +54,12 @@ function CollectionPage() {
     setQ(next)
     sent.current = next
     // Typing on Shelves switches to Browse all (same input, so focus stays).
-    update({ q: next }, { replace: view === 'browse' })
+    update({ q: next }, { replace: view !== 'shelves' })
   }
 
   const total = data?.albums.length ?? 0
+  // Going between Browse all and the map keeps the search and filters.
+  const kept = view === 'shelves' ? {} : { q: state.q, shelf: state.shelf, ...filtersOf(state) }
 
   return (
     <section className="collection" aria-labelledby="collection-title">
@@ -80,9 +87,12 @@ function CollectionPage() {
             <Link to="/" className={`choice${view === 'shelves' ? ' choice--on' : ''}`} aria-current={view === 'shelves' ? 'page' : undefined}>
               Shelves
             </Link>
-            <Link to={`/${browseSearch()}`} className={`choice${view === 'browse' ? ' choice--on' : ''}`} aria-current={view === 'browse' ? 'page' : undefined}>
-              Browse all
-            </Link>
+            {VIEWS.map(([key, name]) => (
+              <Link key={key} to={`/${browseSearch(view === key ? {} : kept, key)}`} className={`choice${view === key ? ' choice--on' : ''}`}
+                aria-current={view === key ? 'page' : undefined}>
+                {name}
+              </Link>
+            ))}
           </nav>
           {pileCount > 0 && (
             <Link to="/pile" className="pile-link" title="Albums you've played a lot that aren't in your Collection">
@@ -103,9 +113,15 @@ function CollectionPage() {
           Albums you love go here. Use <strong>Add to collection</strong> on any album; it doesn’t need a log entry.
         </p>
       )}
-      {data && total > 0 && (view === 'browse'
-        ? <BrowseView albums={data.albums} savedShelves={data.savedShelves} state={state} update={update} onReload={load} />
-        : <ShelvesView albums={data.albums} savedShelves={data.savedShelves} scrobblesReady={data.scrobblesReady} onChanged={load} />)}
+      {data && total > 0 && view === 'browse' && (
+        <BrowseView albums={data.albums} savedShelves={data.savedShelves} state={state} update={update} onReload={load} />
+      )}
+      {data && total > 0 && view === 'map' && (
+        <MoodMap albums={data.albums} savedShelves={data.savedShelves} state={state} update={update} onReload={load} />
+      )}
+      {data && total > 0 && view === 'shelves' && (
+        <ShelvesView albums={data.albums} savedShelves={data.savedShelves} scrobblesReady={data.scrobblesReady} onChanged={load} />
+      )}
     </section>
   )
 }

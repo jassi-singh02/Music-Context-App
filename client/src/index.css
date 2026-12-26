@@ -2662,6 +2662,47 @@ select.text-input {
   align-items: center;
 }
 
+/* Clear all: first in the row and in the accent, so it reads as an action,
+   not one more filter. */
+.clear-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.15rem 0.4rem 0.15rem 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.clear-all:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.clear-all-count {
+  min-width: 1.4em;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 0.72rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.clear-all:hover .clear-all-count {
+  background: var(--bg);
+  color: var(--accent);
+}
+
 .browse-count {
   margin: 0.85rem 0 0.25rem;
   font-family: var(--font-ui);
@@ -2814,12 +2855,19 @@ select.text-input {
 }
 
 .filter-sheet-foot {
+  display: flex;
+  gap: 0.6rem;
   padding: 0.75rem var(--page-pad) calc(0.75rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 
-.filter-sheet-foot .button {
-  width: 100%;
+.filter-sheet-foot .button--primary {
+  flex: 1;
+}
+
+.filter-sheet-foot .filter-sheet-clear {
+  flex: none;
+  color: var(--accent);
 }
 
 .jump-strip {
@@ -3199,6 +3247,12 @@ select.text-input {
 
 .shelf-bar-label strong {
   color: var(--accent);
+}
+
+.shelf-bar-note a,
+.mood-hint a {
+  color: var(--accent);
+  text-underline-offset: 3px;
 }
 
 .shelf-bar-note {
@@ -7998,6 +8052,287 @@ button.sleeve-strip:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .mood-choice {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   The mood map (slice M3, Dec 2026): covers by Energy (up) and Feel
+   (right), nine areas to pick. Phones get the areas as a grid.
+   ------------------------------------------------------------------ */
+
+.mood-page {
+  margin-top: 1.25rem;
+}
+
+/* As wide as Browse all. */
+.mood-page--wide {
+  --wide: min(100vw - 2 * var(--page-pad), 86rem);
+  margin-inline: calc((100% - var(--wide)) / 2);
+}
+
+.mood-page .active-chips {
+  margin-top: 0;
+}
+
+.mood-frame {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  margin-top: 1rem;
+}
+
+.mood-axis {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  margin: 0;
+  padding-top: 0.35rem;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+}
+
+/* Reads upwards: Calmer at the bottom, Louder at the top. */
+.mood-axis--up {
+  grid-column: 1;
+  padding: 0;
+  transform: rotate(180deg);
+  writing-mode: vertical-rl;
+}
+
+.mood-map {
+  position: relative;
+  outline: 1px solid var(--line);
+}
+
+.mood-area {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: 0 0 0 0.5px var(--line);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.mood-area:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.mood-area:focus-visible {
+  outline-offset: -3px;
+}
+
+.mood-area[aria-pressed='true'] {
+  color: var(--ink);
+  cursor: zoom-out;
+}
+
+.mood-area:disabled {
+  cursor: default;
+}
+
+.mood-area-name {
+  white-space: nowrap;
+}
+
+.mood-area-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.mood-area.is-dim,
+.mood-cover.is-dim {
+  opacity: 0.25;
+}
+
+.mood-cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.35s var(--ease), width 0.35s var(--ease), height 0.35s var(--ease);
+}
+
+.mood-cover .cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: scale 0.12s var(--ease);
+}
+
+/* Zoomed in, an album without a cover shows its title instead. */
+.mood-cover-title {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 0.4rem;
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.mood-cover:hover {
+  z-index: 2;
+  opacity: 1;
+}
+
+.mood-cover:hover .cover {
+  scale: 1.6;
+}
+
+.mood-cover-name {
+  position: absolute;
+  top: calc(100% + 0.7rem);
+  left: 50%;
+  display: none;
+  flex-direction: column;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.mood-cover-name b {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.mood-cover:hover .mood-cover-name {
+  display: flex;
+}
+
+.mood-cover.is-left .mood-cover-name {
+  left: 0;
+  transform: none;
+}
+
+.mood-cover.is-right .mood-cover-name {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.mood-cover.is-low .mood-cover-name {
+  top: auto;
+  bottom: calc(100% + 0.7rem);
+}
+
+.mood-list {
+  margin-top: 1.5rem;
+}
+
+.mood-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+
+.mood-hint {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+}
+
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 1rem;
+}
+
+.mood-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  min-height: 92px;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mood-cell-count {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
+}
+
+.mood-cell-covers {
+  display: flex;
+  gap: 3px;
+  margin-top: auto;
+}
+
+.mood-cell-covers .cover {
+  width: 26px;
+  height: 26px;
+}
+
+.mood-cell.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.mood-cell.is-on .mood-cell-count {
+  color: inherit;
+}
+
+.mood-cell:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* Off phones, the filters open in a box in the middle. */
+@media (min-width: 601px) {
+  .filter-sheet {
+    width: 25rem;
+    max-width: calc(100% - 2rem);
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .filter-sheet-body,
+  .filter-sheet-foot {
+    padding-inline: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-area,
+  .mood-cover,
+  .mood-cover .cover {
     transition: none;
   }
 }
