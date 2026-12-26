@@ -1219,29 +1219,6 @@ select.text-input {
   border-bottom: 1px solid var(--line);
 }
 
-.diary-item {
-  display: grid;
-  grid-template-columns: 2.5rem 72px minmax(0, 1fr) auto;
-  gap: 1rem;
-  align-items: start;
-  padding: 0.9rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.diary-day {
-  padding-top: 0.15rem;
-  font-family: var(--font-serif);
-  font-size: 1.6rem;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink);
-}
-
-.diary-year {
-  color: var(--muted);
-}
-
 .diary-note {
   margin-top: 0.45rem;
   max-width: var(--measure);
@@ -1250,31 +1227,122 @@ select.text-input {
   white-space: pre-line;
 }
 
-.diary-rating {
-  min-width: 2.75rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: var(--accent);
-  text-align: center;
+/* The Reviews page: a toolbar, then diary cards (one per album per day). */
+.reviews-head {
+  margin-bottom: 0;
+}
+
+.reviews-search {
+  max-width: 24rem;
+}
+
+.reviews-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.reviews-years {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.reviews-years .choice {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
+.review-list {
+  display: grid;
+  gap: 10px;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-card {
+  display: grid;
+  grid-template-columns: 56px 64px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+}
+
+/* A small printed plate: the second ink offset behind the cover. */
+.review-plate {
+  position: relative;
+  width: 58px;
+  height: 58px;
+}
+
+.review-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translate(5px, 5px);
+  background: var(--accent);
+  mix-blend-mode: var(--blend);
+  opacity: 0.85;
+}
+
+.review-plate .cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.review-year {
+  color: var(--muted);
+}
+
+.review-lines {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+/* Two entries on one card: a hairline between them. */
+.review-lines > .diary-line + .diary-line {
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--line);
+}
+
+.review-card .diary-note {
+  margin-top: 0;
+}
+
+/* Stamp and tools side by side, so a rated card stays short. */
+.review-card .diary-side {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 @media (max-width: 600px) {
-  .diary-item {
-    grid-template-columns: 1.75rem 56px minmax(0, 1fr);
+  .reviews-tools {
+    gap: 0.5rem 0.75rem;
   }
 
-  .diary-day {
-    font-size: 1.25rem;
+  .review-card {
+    grid-template-columns: 48px 48px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
   }
 
-  .diary-rating {
-    grid-column: 3;
-    justify-self: start;
+  .review-plate {
+    width: 44px;
+    height: 44px;
+  }
+
+  .review-plate::before {
+    transform: translate(4px, 4px);
   }
 }
 
@@ -5204,7 +5272,7 @@ details.tv th {
 
 .diary-entry {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: start;
   gap: 14px;
   padding: 12px 14px;
@@ -5213,8 +5281,26 @@ details.tv th {
   background: color-mix(in srgb, var(--surface) 45%, var(--bg));
 }
 
-.diary-entry--editing {
+/* One entry's note, then its stamp and tools (DiaryLine: the album page's
+   diary and the Reviews page). */
+.diary-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+}
+
+.diary-line--editing {
   display: block;
+}
+
+/* Editing on the album page: the form takes the whole card. */
+.diary-entry:has(.diary-line--editing) {
+  display: block;
+}
+
+.diary-entry:has(.diary-line--editing) > .date-block {
+  display: none;
 }
 
 .diary-entry--before {
@@ -6212,8 +6298,17 @@ button.sleeve-strip:focus-visible {
     grid-template-columns: 52px minmax(0, 1fr);
   }
 
+  .diary-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  /* Tools stay on the right, stamp or not. */
+  .diary-side > .row-tools {
+    grid-column: 2;
+  }
+
   .diary-side {
-    grid-column: 1 / -1;
     grid-template-columns: auto auto;
     justify-content: space-between;
     align-items: center;
@@ -6567,10 +6662,6 @@ button.sleeve-strip:focus-visible {
 /* Long log notes fade under Read more, like the write-ups. */
 .writeup-text .diary-note {
   margin: 0;
-}
-
-.diary-text .writeup-text {
-  margin-top: 0.45rem;
 }
 
 .diary-entry .writeup-text.is-faded .writeup-body::after {

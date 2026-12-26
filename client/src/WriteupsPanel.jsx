@@ -4,14 +4,14 @@ import Expandable from './Expandable'
 import { formatTimestamp } from './shelf'
 import { aggregateScores } from './album/facts'
 
-// The Context and Reviews tabs: what's been written about the album, from
+// The Context and Critics tabs: what's been written about the album, from
 // Wikipedia and MusicBrainz (stored) and Discogs (live). Context has the
-// article, the people and the links; Reviews has the critics (Wikipedia's
+// article, the people and the links; Critics has the critics (Wikipedia's
 // ratings box and reception section) and the Discogs community rating.
 // Nothing here comes from Claude. The album page requests the writeups when
 // it opens and passes them in as `state`, and Discogs (live) as `discogs`.
 // One home per fact: scene, styles and "Start with" live elsewhere on the
-// page (header, liner notes, tracklist), and AllMusic only under Reviews.
+// page (header, liner notes, tracklist), and AllMusic only under Critics.
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
 
@@ -186,7 +186,7 @@ function DiscogsCredit({ url }) {
 }
 
 // The release notes, as a card (Context tab). Styles are in the liner
-// notes; the community rating is on the Reviews tab.
+// notes; the community rating is on the Critics tab.
 function DiscogsNotes({ discogs }) {
   if (!discogs.notes) return null
   return (
@@ -229,7 +229,7 @@ function WriteupsPanel({ state, discogs }) {
     ? [[w.artist, 'About the composer'], [w.performer, 'About the performer']]
     : [[w.artist, 'About the artist']]
   const shownPeople = people.filter(([p]) => p?.summary || (p === w.artist && w.circle?.length > 1))
-  // AllMusic lives under Reviews.
+  // AllMusic lives under Critics.
   const links = w.links.filter(l => l.label !== 'AllMusic')
 
   return (
@@ -270,7 +270,7 @@ function WriteupsPanel({ state, discogs }) {
 // Where to read more reviews, from the links the writeups already carry.
 const REVIEW_SITES = new Set(['AllMusic', 'Rate Your Music'])
 
-// The Reviews tab: what critics and listeners made of the album. Your own
+// The Critics tab: what critics and listeners made of the album. Your own
 // rating isn't here: it's the first stat card.
 export function ReviewsPanel({ state, discogs }) {
   if (state.status !== 'done') return <WriteupsStatus state={state} />
