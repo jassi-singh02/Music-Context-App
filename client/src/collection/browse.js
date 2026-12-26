@@ -164,8 +164,15 @@ export function describeFilters(filters, tagNames) {
   return parts.join(' · ')
 }
 
-// Every filter cleared (for "Clear all").
+// Every filter cleared.
 export const NO_FILTERS = Object.fromEntries(FACET_KEYS.map(key => [key, []]))
+
+// What "Clear all" takes off: the filters and a built-in shelf. The search
+// box and a saved shelf you came from stay.
+export const CLEAR_ALL = { shelf: null, ...NO_FILTERS }
+
+// How many filters are on, a built-in shelf counting as one.
+export const activeFilterCount = state => (state.shelf ? 1 : 0) + FACET_KEYS.reduce((n, key) => n + state[key].length, 0)
 
 export function applyFacets(list, state) {
   return list.filter(a => matchesFacets(a, state))

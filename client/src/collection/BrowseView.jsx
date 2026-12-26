@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { AlbumCard, AlbumRow } from './cards'
 import {
-  GROUPS, SORTS, applyFacets, artistLetter, defaults, filtersKey, groupAlbums, inOrder, orderOf, sortName,
+  CLEAR_ALL, GROUPS, SORTS, applyFacets, artistLetter, defaults, filtersKey, groupAlbums, inOrder, orderOf, sortName,
 } from './browse'
 import { UndoToast } from '../RecCard'
 import { useIsPhone, useFilters, useShelfToast } from './hooks'
@@ -73,7 +73,7 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
       )}
       <div className="browse-main">
         <div className="browse-toolbar">
-          {phone && <FilterSheet {...rail} resultCount={results.length} />}
+          {phone && <FilterSheet {...rail} resultCount={results.length} onClearAll={() => update(CLEAR_ALL)} />}
           <Select label="Group by" value={state.group} options={GROUPS} onChange={group => update({ group })} />
           <Select label="Sort" value={order} options={sortOptions} onChange={setSort} />
           <div className="choices" role="group" aria-label="Layout">

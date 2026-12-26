@@ -1,13 +1,20 @@
 import { useRef } from 'react'
-import { FACETS } from './browse'
+import { FACETS, activeFilterCount } from './browse'
 import FilterRail from './FilterRail'
-import { CloseButton } from '../icons'
+import Icon, { CloseButton } from '../icons'
 
 // The filters behind a button, in a modal dialog so focus stays inside: a
-// bottom sheet on phones, a box on the mood map.
-function FilterSheet({ state, resultCount, ...rail }) {
+// bottom sheet on phones, a box on the mood map. With two or more filters on,
+// Clear all sits in the footer beside Show, where the thumb already is.
+function FilterSheet({ state, resultCount, onClearAll, ...rail }) {
   const dialog = useRef(null)
+  const show = useRef(null)
   const active = FACETS.reduce((n, f) => n + state[f.key].length, 0)
+  const clearable = activeFilterCount(state) > 1
+  function clearAll() {
+    onClearAll()
+    show.current?.focus() // Clear all goes away once it's done
+  }
   return (
     <>
       <button type="button" className="chip chip--button" onClick={() => dialog.current.showModal()}>
@@ -23,7 +30,12 @@ function FilterSheet({ state, resultCount, ...rail }) {
           <FilterRail state={state} {...rail} />
         </div>
         <div className="filter-sheet-foot">
-          <button type="button" className="button button--primary" onClick={() => dialog.current.close()}>
+          {clearable && (
+            <button type="button" className="button filter-sheet-clear" onClick={clearAll}>
+              <Icon name="close" size={14} />Clear all
+            </button>
+          )}
+          <button ref={show} type="button" className="button button--primary" onClick={() => dialog.current.close()}>
             Show {resultCount.toLocaleString()} {resultCount === 1 ? 'album' : 'albums'}
           </button>
         </div>

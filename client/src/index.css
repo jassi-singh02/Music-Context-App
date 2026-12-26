@@ -2662,6 +2662,47 @@ select.text-input {
   align-items: center;
 }
 
+/* Clear all: first in the row and in the accent, so it reads as an action,
+   not one more filter. */
+.clear-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.15rem 0.4rem 0.15rem 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.clear-all:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.clear-all-count {
+  min-width: 1.4em;
+  padding: 0 0.35em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 0.72rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.clear-all:hover .clear-all-count {
+  background: var(--bg);
+  color: var(--accent);
+}
+
 .browse-count {
   margin: 0.85rem 0 0.25rem;
   font-family: var(--font-ui);
@@ -2814,12 +2855,19 @@ select.text-input {
 }
 
 .filter-sheet-foot {
+  display: flex;
+  gap: 0.6rem;
   padding: 0.75rem var(--page-pad) calc(0.75rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 
-.filter-sheet-foot .button {
-  width: 100%;
+.filter-sheet-foot .button--primary {
+  flex: 1;
+}
+
+.filter-sheet-foot .filter-sheet-clear {
+  flex: none;
+  color: var(--accent);
 }
 
 .jump-strip {

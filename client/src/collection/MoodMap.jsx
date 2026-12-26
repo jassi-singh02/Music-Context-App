@@ -4,7 +4,7 @@ import Cover from '../Cover'
 import Icon from '../icons'
 import { UndoToast } from '../RecCard'
 import { AREAS, areaBox, areaOf, placeCovers } from '../../../shared/mood-map.mjs'
-import { NO_FILTERS, applyFacets, browseSearch, describeFilters, facetLabel, filtersKey, inOrder, orderOf, sortAlbums } from './browse'
+import { CLEAR_ALL, NO_FILTERS, applyFacets, browseSearch, describeFilters, facetLabel, filtersKey, inOrder, orderOf, sortAlbums } from './browse'
 import { useFilters, useIsPhone, useShelfToast } from './hooks'
 import { AlbumRow } from './cards'
 import ActiveChips from './ActiveChips'
@@ -141,7 +141,7 @@ function MoodMap({ albums, savedShelves = [], state, update, onReload }) {
   return (
     <div className={`mood-page${phone ? '' : ' mood-page--wide'}`}>
       <div className="browse-toolbar">
-        <FilterSheet {...rail} resultCount={picked ? inside.length : scored.length} />
+        <FilterSheet {...rail} resultCount={picked ? inside.length : scored.length} onClearAll={() => update(CLEAR_ALL)} />
         <ActiveChips state={state} shelf={shelf} update={update} tagNames={tagNames} />
       </div>
 
