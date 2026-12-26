@@ -8340,3 +8340,310 @@ button.sleeve-strip:focus-visible {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------
+   Rate your Collection (D2): one album card at a time, the cover on a
+   printed plate, a halftone progress bar in the second ink.
+   ------------------------------------------------------------------ */
+.rate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+.rate-progress {
+  margin: 0.85rem 0 clamp(1.5rem, 3.5vw, 2.25rem);
+}
+
+.rate-progress-text {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rate-bar {
+  --band-ink: color-mix(in srgb, var(--tag) 70%, transparent);
+  position: relative;
+  height: 10px;
+  margin-top: 0.45rem;
+  border-bottom: 1px solid var(--line);
+  /* The track: the faintest row of the halftone band. */
+  background: radial-gradient(circle, var(--band-ink) 0.7px, transparent 1.1px) 0 50% / 6px 6px repeat-x;
+  mix-blend-mode: var(--blend);
+}
+
+.rate-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 2px;
+  background: radial-gradient(circle, var(--band-ink) 2.2px, transparent 2.6px) 0 50% / 6px 6px repeat-x;
+  transition: width var(--duration) var(--ease);
+}
+
+.rate-card {
+  display: grid;
+  grid-template-columns: minmax(0, clamp(200px, 30vw, 340px)) minmax(0, 1fr);
+  gap: clamp(1.25rem, 4vw, 3rem);
+  align-items: start;
+  max-width: 980px;
+}
+
+.rate-body {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.rate-album {
+  display: grid;
+  gap: 0.3rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rate-flag {
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.rate-title {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  line-height: 1.1;
+}
+
+.rate-title a {
+  color: inherit;
+  text-decoration: none;
+  background: linear-gradient(var(--hl, color-mix(in srgb, var(--accent) 26%, transparent)), var(--hl, color-mix(in srgb, var(--accent) 26%, transparent))) 0 88% / 0 0.32em no-repeat;
+  transition: background-size var(--duration) var(--ease);
+}
+
+.rate-title a:is(:hover, :focus-visible) {
+  background-size: 100% 0.32em;
+}
+
+.rate-artist {
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+
+.rate-plays,
+.rate-top {
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rate-plays {
+  margin-top: 0.4rem;
+  color: var(--ink);
+}
+
+.rate-top-title {
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 0.95rem;
+}
+
+.rate-top-plays::before {
+  content: "· ";
+}
+
+.rate-spotify {
+  justify-self: start;
+  margin-top: 0.5rem;
+}
+
+.rate-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.rate-form .field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field-hint {
+  font-weight: 400;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.check .field-hint::before {
+  content: "· ";
+}
+
+.rate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.rate-actions .k-tool {
+  margin-left: auto;
+}
+
+.rate-keys {
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.rate-keys kbd {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+  text-align: center;
+  color: var(--ink);
+}
+
+.rate-summary {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+  max-width: var(--measure);
+  padding: clamp(1.25rem, 3vw, 2rem) 0;
+}
+
+.rate-summary-lead {
+  font-family: var(--font-serif);
+  font-size: clamp(1.3rem, 3vw, 1.75rem);
+  line-height: 1.25;
+}
+
+.rate-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.rate-summary-note,
+.rate-summary-links {
+  color: var(--muted);
+}
+
+/* "All rated": the ink stamp, pressed once and left on the page. */
+.rate-stamp {
+  justify-self: start;
+  padding: 0.4rem 0.9rem 0.32rem;
+  border: 3px double var(--accent);
+  border-radius: 3px;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  mix-blend-mode: var(--blend);
+  transform: rotate(-8deg);
+}
+
+/* Phone: a smaller cover beside the title, so the rating is on the first
+   screen; everything after the album spans the card. */
+@media (max-width: 700px) {
+  .rate-card {
+    grid-template-columns: clamp(96px, 30vw, 140px) minmax(0, 1fr);
+    gap: 1.1rem 1rem;
+  }
+
+  .rate-body {
+    display: contents;
+  }
+
+  .rate-plate {
+    width: auto; /* not the album page's phone width */
+    margin: 0 6px 6px 0;
+  }
+
+  .rate-plate::before {
+    transform: translate(6px, 6px);
+  }
+
+  .rate-album {
+    align-self: center;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .rate-title {
+    font-size: clamp(1.25rem, 5.5vw, 1.6rem);
+  }
+
+  .rate-artist {
+    font-size: 1rem;
+  }
+
+  .rate-form,
+  .rate-body > .status,
+  .rate-actions,
+  .rate-keys {
+    grid-column: 1 / -1;
+  }
+
+  .rate-form {
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .check:has(.field-hint) {
+    flex-wrap: wrap;
+  }
+
+  .check .field-hint {
+    flex-basis: 100%;
+    padding-left: 1.6rem;
+  }
+
+  .check .field-hint::before {
+    content: none;
+  }
+
+  .rate-keys {
+    display: none;
+  }
+
+  .rate-actions .button {
+    flex: 1 1 40%;
+  }
+
+  .rate-actions .k-tool {
+    margin-left: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .rate-keys {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .rate-bar,
+  .rate-bar-fill {
+    background: none;
+    mix-blend-mode: normal;
+  }
+
+  .rate-bar-fill {
+    background: CanvasText;
+  }
+}
