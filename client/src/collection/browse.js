@@ -1,33 +1,16 @@
 // Browse all: search, filters, grouping and sorting over the whole
 // Collection, all in the browser. State lives in the URL query string.
+// The rules themselves (facets, sorts, shelves) live in shared/shelf-rules.mjs,
+// shared with the server; this file adds search, labels, URL state, counts
+// and groups.
 import Fuse from 'fuse.js'
 import { countryName, sourceLabel } from '../shelf'
-import { shelfById } from './shelves'
+import {
+  FACETS, FACET_KEYS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey,
+  matchesFacets, matchesFilters, filtersOf, comparatorFor, shelfById,
+} from '../../../shared/shelf-rules.mjs'
 
-// Rating bands: 9 means 9–9.5; 10 is its own.
-export const ratingBand = rating => (rating === null || rating === undefined ? null : String(Math.floor(rating)))
-
-// Filters. The first six are yours (tags, queue, ratings, reviews, source),
-// the rest describe the music. order: 'fixed' keeps `options` order, 'desc'
-// sorts values high to low, otherwise most albums first. Picking several
-// values matches any of them, except matchAll (tags: "car" and "sadder").
-export const FACETS = [
-  { key: 'tag', label: 'Tags', matchAll: true, values: a => a.tags.map(t => String(t.id)) },
-  { key: 'queue', label: 'Queue', order: 'fixed', options: ['queued', 'not-queued'],
-    values: a => [a.queuedAt ? 'queued' : 'not-queued'] },
-  { key: 'rated', label: 'Rated', order: 'fixed', options: ['rated', 'unrated'],
-    values: a => [a.rating !== null ? 'rated' : 'unrated'] },
-  { key: 'rating', label: 'Rating', order: 'desc', values: a => (a.rating !== null ? [ratingBand(a.rating)] : []) },
-  { key: 'reviewed', label: 'Reviewed', order: 'fixed', options: ['reviewed', 'not-reviewed'],
-    values: a => [a.reviewed ? 'reviewed' : 'not-reviewed'] },
-  { key: 'source', label: 'Source', values: a => (a.sourceType ? [a.sourceType] : []) },
-  { key: 'style', label: 'Style', values: a => a.styles },
-  { key: 'decade', label: 'Decade', order: 'desc', values: a => (decadeOf(a.year) ? [decadeOf(a.year)] : []) },
-  { key: 'country', label: 'Country', values: a => (a.country ? [a.country] : []) },
-  { key: 'artist', label: 'Artist', values: a => (a.artist ? [a.artist] : []) },
-  { key: 'label', label: 'Label', values: a => (a.label ? [a.label] : []) },
-]
-const FACET_KEYS = FACETS.map(f => f.key)
+export { FACETS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey, matchesFilters, filtersOf, comparatorFor }
 
 const FIXED_LABELS = {
   queued: 'Queued', 'not-queued': 'Not queued', rated: 'Rated', unrated: 'Not rated',
@@ -37,24 +20,6 @@ const FIXED_LABELS = {
 export const GROUPS = [
   ['none', 'None'], ['style', 'Style'], ['decade', 'Decade'], ['country', 'Country'], ['artist', 'Artist A–Z'],
 ]
-
-export const SORTS = [
-  ['plays', 'Most played'], ['added', 'Recently added'], ['year', 'Year'], ['artist', 'Artist A–Z'],
-  ['rating', 'Your rating'], ['logged', 'Times logged'], ['lastListened', 'Last listened'],
-  ['tagged', 'Recently tagged'],
-]
-
-// The later of the newest dated log entry and the last scrobble, as a time
-// (0 when neither exists).
-export function lastListenedTime(album) {
-  const logged = album.lastLoggedOn ? new Date(`${album.lastLoggedOn}T12:00:00`).getTime() : 0
-  const played = album.lastPlayedAt ? new Date(album.lastPlayedAt).getTime() : 0
-  return Math.max(logged, played)
-}
-
-export function decadeOf(year) {
-  return Number.isInteger(year) && year > 1000 ? `${Math.floor(year / 10) * 10}s` : null
-}
 
 // tagNames: Map of tag id (as text) to name, for key 'tag'.
 export function facetLabel(key, value, tagNames = null) {
@@ -72,35 +37,9 @@ export function defaultMeta(album) {
   return [album.year, album.styles[0] && facetLabel('style', album.styles[0])].filter(Boolean).join(' · ')
 }
 
-// "The Beatles" sorts under B.
-export function artistSortKey(artist) {
-  return String(artist || '').replace(/^the\s+/i, '').toLocaleLowerCase()
-}
-
 export function artistLetter(artist) {
   const first = artistSortKey(artist).normalize('NFD').replace(/[̀-ͯ]/g, '')[0] || '#'
   return /[a-z]/.test(first) ? first.toUpperCase() : '#'
-}
-
-// When the album last got one of these tags (any tag when none are given).
-function lastTaggedTime(album, tagIds) {
-  let latest = 0
-  for (const t of album.tags) {
-    if (tagIds.length && !tagIds.includes(String(t.id))) continue
-    latest = Math.max(latest, new Date(t.taggedAt).getTime() || 0)
-  }
-  return latest
-}
-
-const byArtist = (a, b) => artistSortKey(a.artist).localeCompare(artistSortKey(b.artist)) || a.title.localeCompare(b.title)
-const SORTERS = {
-  plays: (a, b) => (b.plays ?? -1) - (a.plays ?? -1) || byArtist(a, b),
-  added: (a, b) => new Date(b.addedAt) - new Date(a.addedAt),
-  year: (a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity) || byArtist(a, b),
-  artist: byArtist,
-  rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || byArtist(a, b),
-  logged: (a, b) => b.logCount - a.logCount || byArtist(a, b),
-  lastListened: (a, b) => lastListenedTime(b) - lastListenedTime(a) || byArtist(a, b),
 }
 
 // ---- URL state ----------------------------------------------------------
@@ -166,16 +105,6 @@ export function searchIndex(albums) {
   })
 }
 
-function matchesFacets(album, state, skip = null) {
-  return FACETS.every(f => {
-    if (f.key === skip) return true
-    const wanted = state[f.key] || []
-    if (!wanted.length) return true
-    const values = f.values(album)
-    return f.matchAll ? wanted.every(w => values.includes(w)) : wanted.some(w => values.includes(w))
-  })
-}
-
 // Albums after search and the shelf filter (before facets): search keeps
 // Fuse's best-first order only when there's no explicit sort to apply.
 export function baseResults(albums, index, state, now = new Date()) {
@@ -189,22 +118,7 @@ export function baseResults(albums, index, state, now = new Date()) {
 
 // ---- Saved shelves (R6e) ----------------------------------------------
 
-// The filters in a state (or a saved shelf's rules), non-empty lists only, in
-// a fixed order with sorted values: equal strings mean equal rules.
-export function filtersOf(state) {
-  const out = {}
-  for (const key of FACET_KEYS) {
-    const values = [...new Set(state[key] || [])].sort()
-    if (values.length) out[key] = values
-  }
-  return out
-}
-
 export const filtersKey = state => JSON.stringify(filtersOf(state))
-
-export function matchesFilters(album, filters) {
-  return matchesFacets(album, filters)
-}
 
 // "car · 1970s · Rated": a shelf's rules in words (its suggested name).
 export function describeFilters(filters, tagNames) {
@@ -256,12 +170,6 @@ export function facetCounts(list, state, allTags = []) {
     out[f.key] = sorted
   }
   return out
-}
-
-// "Recently tagged" goes by the tags being filtered on (tagIds), if any.
-export function comparatorFor(sort, { tagIds = [] } = {}) {
-  if (sort === 'tagged') return (a, b) => lastTaggedTime(b, tagIds) - lastTaggedTime(a, tagIds) || byArtist(a, b)
-  return SORTERS[sort] || SORTERS.plays
 }
 
 export function sortAlbums(list, sort, options) {
