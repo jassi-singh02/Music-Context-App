@@ -1,7 +1,7 @@
 // Recommendations: Generate → Resolve → Filter → Rank → Store → Show.
 // Claude and Last.fm only propose artist + title; the resolver decides whether
 // each album is real, and your shelf, feedback and plays decide what you see.
-const { stripEdition, toKey } = require('./normalize');
+const { stripEdition, toKey, spotifyUrlFor } = require('./normalize');
 const { prepareFromName, upsertAlbum, enrichInBackground } = require('./resolver');
 const { PLAYS_JOIN } = require('./shelf-store');
 const { PRUNE_TAGS_SQL } = require('./tags');
@@ -165,13 +165,15 @@ function toRec(row) {
       title: row.album_title ?? row.title,
       year: row.album_year ?? null,
       coverUrl: verified ? row.album_cover_url : null,
+      // Exact album when matched, else a search on the rec's own names.
+      spotifyUrl: spotifyUrlFor(row.album_spotify_id, row.album_artist ?? row.artist, row.album_title ?? row.title),
     },
     plays: row.plays ?? null,
     fullListens: row.full_listens ?? null,
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null }) {
+function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null }) {
   const inFlight = new Map();
   const topUps = new Map();
 
@@ -355,7 +357,7 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
 
   const REC_SELECT = `
     SELECT r.*, a.artist AS album_artist, a.title AS album_title, a.year AS album_year,
-           a.cover_url AS album_cover_url, a.verified AS album_verified,
+           a.cover_url AS album_cover_url, a.verified AS album_verified, a.spotify_id AS album_spotify_id,
            pc.plays, pc.full_listens,
            se.id AS shelf_entry_id, se.queued_at AS shelf_queued_at, se.archived_at AS shelf_archived_at
       FROM recommendations r
@@ -597,6 +599,7 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
     if (savedAlbumId !== null) {
       if (writeups) writeups.ensureInBackground(savedAlbumId);
       else enrichInBackground(db, savedAlbumId);
+      spotifyAlbums?.ensureInBackground(savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
     }
     // × fetches a replacement once the spares run out.

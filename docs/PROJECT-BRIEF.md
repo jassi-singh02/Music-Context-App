@@ -1,6 +1,6 @@
 # Music Console: project brief
 
-Last updated Dec 23, 2026. Context for an AI collaborator joining the project. The full, detailed plan is `MUSIC-CONSOLE-PLAN.md` in the repo root; this brief summarizes it.
+Last updated Dec 25, 2026. Context for an AI collaborator joining the project. The full, detailed plan is `MUSIC-CONSOLE-PLAN.md` in the repo root; this brief summarizes it.
 
 ## What it is
 
@@ -43,7 +43,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Plays:** Last.fm scrobbles, synced daily. Shown as plays, ≈full listens (plays ÷ track count) and plays per track in the tracklist.
 - **Listened pile:** an inbox of albums Last.fm says I've played 50+ times that aren't in the Collection. Each row can be Added or Dismissed.
 - **Shelves:** rows on the Collection's home view. Built-in shelves are computed from data: Top shelf (hand-picked, up to 20), Queue, Recently added, Rated, Reviewed, Haven't played in a while, Only heard part of, and my top styles.
-- **Personal tags:** my own free-text labels on albums ("car", "sadder"). Spellings are unified by a match key ("Lo-Fi" = "lo fi" = "lofi"), near-duplicates get "Did you mean…?", and tags show in gold with a tag icon so they never read as genres.
+- **Personal tags:** my own free-text labels on albums ("car", "sadder"). Spellings are unified by a match key ("Lo-Fi" = "lo fi" = "lofi"), near-duplicates get "Did you mean…?", and tags show as tickets with a punched hole (mustard in dark, cobalt in light) so they never read as genres.
 - **Saved shelves:** any combination of Browse all filters saved as a shelf row. Pinning a tag is a shortcut for a shelf whose only rule is that tag.
 - **Browse all:** search, filters (tags, queue, rating, reviewed, source, style, decade, country, artist, label), grouping and sorting over the whole Collection, all in the browser.
 - **Archive:** soft delete ("Remove from collection"). Restorable; permanent delete only from the Archive page.
@@ -61,7 +61,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 ## Stack and data
 
-- **Client:** React 19 + Vite, react-router, Fuse.js for search. Hand-written CSS, dark green "Lifted baize" palette, Archivo + Source Serif 4. Phone-first layouts.
+- **Client:** React 19 + Vite, react-router, Fuse.js for search. Hand-written CSS in a Riso × Japandi look with two themes, light "Paper and ink" and dark "Record sleeve" (Auto / Light / Dark), Archivo + Source Serif 4. Phone-first layouts.
 - **Server:** Express 5 (Node 20), `server/lib/` modules for each concern, `node-pg-migrate` SQL migrations, `node --test` unit tests.
 - **Database:** Postgres on Railway, with a nightly `pg_dump` backup. Main tables: `albums`, `shelf_entries`, `log_entries`, `lastfm_library`, `scrobbles`, `album_writeups`, `artists`, `album_lastfm`, `recommendations`, `pile_dismissals`, `tags`, `album_tags`, `saved_shelves`, `claude_usage`.
 - **Sources:** Last.fm (library, scrobbles, similar artists), Deezer (search, tracklists), MusicBrainz (release groups, country, original year, label), Wikidata and Wikipedia (summaries, reception, ratings, genres), Discogs (live only, per its terms), Claude (recommendations only, logged in `claude_usage`).
@@ -77,24 +77,25 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Design pass, part 1 (Dec 25):** light ("Paper and ink") and dark ("Record sleeve") themes with an Auto/Light/Dark choice, the Riso × Japandi look, record shelves in an oak cabinet, the album page rebuilt (stat cards, a tracklist with your plays and everyone's Last.fm plays, liner notes with the record's facts, listening charts, diary cards, your plays under the artist's other names), and one style for links and buttons across the app (account menu, icon row tools, red confirms with Keep). Rule: each fact appears once per page.
 
-- **Design pass, part 2 (Dec 25, branch `slice-design-2`, not merged yet):** fact boxes, status pills and tag tickets everywhere; whole-row clicks in History, the pile and search; bigger rec covers; a one-line phone top bar, with Collection, Reviews and History in the account menu; shorter History rows; the Zine extras (duotone covers on hover, a "New" sticker on new batches, halftone bands between sections, an ink stamp on Add and Log).
+- **Design pass, part 2 (Dec 25):** fact boxes, status pills and tag tickets everywhere; whole-row clicks in History, the pile and search; bigger rec covers; a one-line phone top bar, with Collection, Reviews and History in the account menu; shorter History rows; the Zine extras (duotone covers on hover, a "New" sticker on new batches, halftone bands between sections, an ink stamp on Add and Log).
 
-Everything through the design pass, part 1, is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
+Also done: album pages for every album, the liner notes as a sleeve strip on phones, and the installable phone app (PWA). Everything is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
 
 **Next**
 
-- **Exact Spotify albums:** each album's Spotify ID looked up once (UPC, then catalog search), for one-click buttons; waits on Spotify developer keys.
+- **Phase 3, Spotify, shelves as playlists (reworked Dec 25):** any shelf you switch on becomes a private Spotify playlist that follows it (one track per album: your most-played with 5+ plays, else Last.fm's #1, else track 1; one-way, the console wins). Collecting an album saves it to your Spotify library. Slices: S1 exact Spotify albums with match fixing (no login), S2 shelf rules on the server, S3 login, sync and library.
 
 - **D2, Rate your Collection:** a pass through unrated, unqueued Collection albums, most played first; each card offers a rating, an optional note and Skip.
 - **D3, Years:** show no year until MusicBrainz confirms it (Deezer often reports reissue years), with a nightly retry.
 
 **Later phases**
 
-- **Phase 3, Spotify and the playlist builder:** one-time Spotify OAuth, exact album IDs via UPC, playlists from any shelf, filter or tag (default the Queue, first track per album), and a rotation playlist that refreshes as I finish albums.
-- **Phase 4, Capture everywhere:** an installable phone app (PWA) with a two-tap quick add, artists and scenes, importing chart images (Claude reads the image, the resolver checks each album), importing Shazam finds.
-- **Phase 5, Dashboard and nudges:** suggestions to log albums I've played through, time listened and plays over time, a listening-by-country map, a source scoreboard, a weekly email.
+- **Phase 4, Capture everywhere:** artists and scenes, importing chart images (Claude reads the image, the resolver checks each album), importing Shazam finds.
+- **Phase 5, Dashboard and nudges:** suggestions to log albums I've played through, time listened, a listening-by-country map, a source scoreboard, a weekly email.
 
-**Parking lot (not scheduled):** an NTS Radio parser as a separate app, reading my existing Spotify playlists, long-form reviews and a review-blog export, bulk tagging, tags and rec ratings as input to recs, a view of past rec ratings, hiding or reordering built-in shelves, a year-in-review, an artist discography mode, new-release alerts, a native phone app.
+**The rec engine** comes last: rec ratings and tags as input, a bigger design job.
+
+**Parking lot (not scheduled):** syncing the style shelves to Spotify, an NTS Radio parser as a separate app, reading my existing Spotify playlists, long-form reviews and a review-blog export, bulk tagging, tags and rec ratings as input to recs, a view of past rec ratings, hiding or reordering built-in shelves, a year-in-review, an artist discography mode, new-release alerts, a native phone app.
 
 **Open questions:** whether scenes are free text or picked from MusicBrainz/Last.fm tags (Phase 4); whether to lower the Listened pile threshold below 50 plays.
 

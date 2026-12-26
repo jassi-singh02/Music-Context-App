@@ -42,4 +42,9 @@ function spotifySearchUrl(artist, title) {
   return `https://open.spotify.com/search/${encodeURIComponent(`${artist} ${title}`.trim())}`;
 }
 
-module.exports = { stripEdition, toKey, spotifySearchUrl };
+// The exact album when Spotify has a match, else a search.
+function spotifyUrlFor(spotifyId, artist, title) {
+  return spotifyId ? `https://open.spotify.com/album/${spotifyId}` : spotifySearchUrl(artist, title);
+}
+
+module.exports = { stripEdition, toKey, spotifySearchUrl, spotifyUrlFor };

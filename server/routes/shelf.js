@@ -40,7 +40,7 @@ function parseQuery(value) {
   return value.trim();
 }
 
-function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null }) {
+function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spotifyAlbums = null }) {
   const router = express.Router();
 
   // Add: resolve the pick to an album and put it in the Collection, queued
@@ -75,6 +75,8 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null }) {
     // Country, release-group link and writeups fill in afterwards (MusicBrainz is slow).
     if (writeups) writeups.ensureInBackground(result.albumId);
     else enrichInBackground(db, result.albumId);
+    // Its Spotify album, for exact links (no-op without a Spotify key).
+    spotifyAlbums?.ensureInBackground(result.albumId);
     // Last.fm track count for ≈full listens, likewise.
     if (result.created && lastfmSync) {
       lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
@@ -158,6 +160,8 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null }) {
     // A rematch is a different album: refetch its writeups from scratch.
     if (writeups) writeups.ensure(result.albumId, { force: true }).catch(error => console.error('Writeups:', error.message));
     else enrichInBackground(db, result.albumId);
+    // It may carry a UPC now: look its Spotify album up again (a manual pick stays).
+    spotifyAlbums?.ensure(result.albumId, { force: true }).catch(error => console.error('Spotify match:', error.message));
     if (lastfmSync) await lastfmSync.fillTrackCounts([result.albumId]).catch(error => console.error('Track count:', error.message));
     res.json({ entry: await shelf.getEntry(id), log: await shelf.listLog(id) });
   }));

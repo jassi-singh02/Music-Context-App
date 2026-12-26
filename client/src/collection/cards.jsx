@@ -3,6 +3,7 @@ import Cover from '../Cover'
 import { countryName } from '../shelf'
 import { defaultMeta, facetLabel } from './browse'
 import { StatusPill, TagTicket } from '../badges'
+import { SpotifyLink } from '../icons'
 
 // Tags after a list row's title; the rest fold into "+N".
 const MAX_ROW_TAGS = 3
@@ -50,6 +51,7 @@ export function AlbumRow({ album, id, showQueued = true }) {
         <span className="album-line-cell album-line-country">{countryName(album.country) ?? '—'}</span>
         <span className="album-line-cell album-line-plays">{album.plays ? plural(album.plays, 'play') : '—'}</span>
       </Link>
+      <SpotifyLink url={album.spotifyUrl} label={`${album.title} by ${album.artist}`} className="album-line-spotify" />
     </li>
   )
 }

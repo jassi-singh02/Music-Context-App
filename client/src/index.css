@@ -7047,3 +7047,90 @@ button.sleeve-strip:focus-visible {
     transform: translate(-50%, -50%) rotate(-10deg) scale(1);
   }
 }
+
+/* ------------------------------------------------------------------
+   Exact Spotify albums (Phase 3, S1, Dec 2026): Spotify buttons on list
+   rows and rec cards, the match line in the liner notes' footer, and the
+   "Wrong album?" dialog.
+   ------------------------------------------------------------------ */
+
+.album-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.album-line > .album-line-link {
+  flex: 1;
+  min-width: 0;
+}
+
+.spotify-link.k-icon {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.spotify-link.k-icon:hover,
+.spotify-link.k-icon:focus-visible {
+  color: var(--accent);
+}
+
+.rec-actions .rec-spotify {
+  margin-left: auto;
+}
+
+.foot-spotify {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.foot-label {
+  color: var(--ink);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.spotify-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: min(90vh, 52rem);
+}
+
+.spotify-dialog-body {
+  position: relative;
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.spotify-choices {
+  max-height: 22rem;
+  overflow-y: auto;
+  margin: 0.4rem 0 0;
+}
+
+.spotify-current {
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.spotify-paste {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+}
+
+.spotify-paste-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.spotify-paste-row .text-input {
+  flex: 1;
+  min-width: 0;
+}

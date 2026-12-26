@@ -58,4 +58,29 @@ export function CloseButton({ onClick, label = 'Close', className = '' }) {
   )
 }
 
+// Spotify's three arcs in a circle, drawn in the page's own ink (not the
+// Spotify logo or its green).
+export function SpotifyIcon({ size = 20 }) {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M7 9.5c3.5-1 7-.6 10 1M7.5 12.8c3-.8 5.8-.4 8.3.9M8 16c2.3-.6 4.5-.3 6.4.7" />
+    </svg>
+  )
+}
+
+// A small Spotify button for rows and rec cards: the exact album when it's
+// matched, else a Spotify search.
+export function SpotifyLink({ url, label, className = '' }) {
+  if (!url) return null
+  const words = url.startsWith('https://open.spotify.com/album/') ? 'Play on Spotify' : 'Search Spotify'
+  return (
+    <a className={`k-icon spotify-link ${className}`} href={url} target="_blank" rel="noreferrer"
+      title={words} aria-label={`${words}: ${label} (opens Spotify)`} onClick={e => e.stopPropagation()}>
+      <SpotifyIcon size={18} />
+    </a>
+  )
+}
+
 export default Icon
