@@ -3,17 +3,15 @@ import { Link } from 'react-router'
 import { AlbumCard, AlbumRow } from './cards'
 import {
   FACETS, GROUPS, NO_FILTERS, SORTS, applyFacets, artistLetter, baseResults, browseSearch, describeFilters, facetCounts,
-  facetLabel, filtersKey, filtersOf, groupAlbums, searchIndex, sortAlbums, tagList,
+  facetLabel, filtersKey, filtersOf, groupAlbums, orderOf, searchIndex, sortAlbums, tagList,
 } from './browse'
 import { createShelf, deleteShelf, updateShelf } from '../savedShelves'
 import { UndoToast } from '../RecCard'
 
 const TOAST_MS = 8000 // as long as the other Undo toasts
 import { shelfById } from './shelves'
-import ManageTags from './ManageTags'
+import FilterRail from './FilterRail'
 import Icon, { CloseButton } from '../icons'
-
-const FACET_PREVIEW = 8
 
 function useIsPhone() {
   const query = '(max-width: 600px)'
@@ -25,51 +23,6 @@ function useIsPhone() {
     return () => mq.removeEventListener('change', onChange)
   }, [])
   return phone
-}
-
-// Tags (matchAll) list every tag, a 0 greyed out and unclickable unless
-// already ticked, and end with Manage tags.
-function FacetGroup({ facet, counts, selected, onToggle, tagNames, onTagsChanged }) {
-  const [open, setOpen] = useState(false)
-  // Ticked values always show, even past the preview.
-  const shown = open ? counts : counts.filter((c, i) => i < FACET_PREVIEW || selected.includes(c[0]))
-  if (!counts.length && !selected.length) return null
-  return (
-    <fieldset className="facet">
-      <legend className="facet-legend">
-        {facet.label}{facet.matchAll && <span className="facet-hint"> · match all</span>}
-      </legend>
-      <ul>
-        {shown.map(([value, count]) => {
-          const ticked = selected.includes(value)
-          const empty = count === 0 && !ticked
-          return (
-            <li key={value}>
-              <label className={`facet-option${empty ? ' facet-option--empty' : ''}`}>
-                <input type="checkbox" checked={ticked} disabled={empty} onChange={() => onToggle(facet.key, value)} />
-                <span className="facet-name">{facetLabel(facet.key, value, tagNames)}</span>
-                <span className="facet-count">{count}</span>
-              </label>
-            </li>
-          )
-        })}
-      </ul>
-      {counts.length > FACET_PREVIEW && (
-        <button type="button" className="k-more facet-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>
-          {open ? 'Show fewer' : `Show all ${counts.length}`}
-          <span className={`k-more-chev${open ? ' is-open' : ''}`} aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        </button>
-      )}
-      {facet.matchAll && <ManageTags onChanged={onTagsChanged} />}
-    </fieldset>
-  )
-}
-
-function Facets({ counts, state, onToggle, tagNames, onTagsChanged }) {
-  return FACETS.map(f => (
-    <FacetGroup key={f.key} facet={f} counts={counts[f.key]} selected={state[f.key]} onToggle={onToggle}
-      tagNames={tagNames} onTagsChanged={onTagsChanged} />
-  ))
 }
 
 function ActiveChips({ state, shelf, update, tagNames }) {
@@ -102,7 +55,7 @@ function ActiveChips({ state, shelf, update, tagNames }) {
 }
 
 // Phone: the filters in a bottom sheet (a modal dialog, so focus stays inside).
-function FilterSheet({ counts, state, onToggle, resultCount, tagNames, onTagsChanged }) {
+function FilterSheet({ state, resultCount, ...rail }) {
   const dialog = useRef(null)
   const active = FACETS.reduce((n, f) => n + state[f.key].length, 0)
   return (
@@ -117,7 +70,7 @@ function FilterSheet({ counts, state, onToggle, resultCount, tagNames, onTagsCha
             <h3 className="shelf-title" id="filter-sheet-title">Filters</h3>
             <CloseButton onClick={() => dialog.current.close()} />
           </div>
-          <Facets counts={counts} state={state} onToggle={onToggle} tagNames={tagNames} onTagsChanged={onTagsChanged} />
+          <FilterRail state={state} {...rail} />
         </div>
         <div className="filter-sheet-foot">
           <button type="button" className="button button--primary" onClick={() => dialog.current.close()}>
@@ -128,6 +81,9 @@ function FilterSheet({ counts, state, onToggle, resultCount, tagNames, onTagsCha
     </>
   )
 }
+
+// Orders that aren't sorts you pick (orderOf).
+const ORDER_NAMES = { best: 'Best match', shelf: 'Shelf order' }
 
 const MAX_SHELF_NAME = 60
 const shelfQuery = s => browseSearch({ ...s.filters, sort: s.sort, sortChosen: true, saved: s.id })
@@ -305,14 +261,17 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
   const allTags = useMemo(() => tagList(albums), [albums])
   const tagNames = useMemo(() => new Map(allTags), [allTags])
   const counts = useMemo(() => facetCounts(base, state, allTags), [base, state, allTags])
+  const allCounts = useMemo(() => facetCounts(albums, NO_FILTERS, allTags), [albums, allTags])
+  const order = orderOf(state, shelf)
   const results = useMemo(() => {
     const filtered = applyFacets(base, state)
-    return shelf && !state.sortChosen ? [...filtered].sort(shelf.sort) : sortAlbums(filtered, state.sort, { tagIds: state.tag })
-  }, [base, state, shelf])
+    if (order === 'best') return filtered // already best match first
+    return order === 'shelf' ? [...filtered].sort(shelf.sort) : sortAlbums(filtered, order, { tagIds: state.tag })
+  }, [base, state, shelf, order])
   const groups = useMemo(() => groupAlbums(results, state.group), [results, state.group])
   const allQueued = results.length > 0 && results.every(a => a.queuedAt)
 
-  const byArtist = state.group === 'artist' || (state.group === 'none' && state.sort === 'artist')
+  const byArtist = state.group === 'artist' || (state.group === 'none' && order === 'artist')
   const list = state.layout === 'list'
   // The first album under each letter is the jump target.
   const firstOfLetter = new Map()
@@ -335,20 +294,20 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
     update({ [key]: current.includes(value) ? current.filter(v => v !== value) : [...current, value] })
   }
 
+  const rail = { all: allCounts, counts, state, onToggle: toggle, tagNames, onTagsChanged: tagsChanged }
+
   return (
     <div className={`browse${phone ? '' : ' browse--rail'}`}>
       {!phone && (
         <aside className="browse-rail" aria-label="Filters">
-          <Facets counts={counts} state={state} onToggle={toggle} tagNames={tagNames} onTagsChanged={tagsChanged} />
+          <FilterRail {...rail} />
         </aside>
       )}
       <div className="browse-main">
         <div className="browse-toolbar">
-          {phone && <FilterSheet counts={counts} state={state} onToggle={toggle} resultCount={results.length}
-            tagNames={tagNames} onTagsChanged={tagsChanged} />}
+          {phone && <FilterSheet {...rail} resultCount={results.length} />}
           <Select label="Group by" value={state.group} options={GROUPS} onChange={group => update({ group })} />
-          <Select label="Sort" value={shelf && !state.sortChosen ? 'shelf' : state.sort}
-            options={shelf && !state.sortChosen ? [['shelf', 'Shelf order'], ...SORTS] : SORTS}
+          <Select label="Sort" value={order} options={ORDER_NAMES[order] ? [[order, ORDER_NAMES[order]], ...SORTS] : SORTS}
             onChange={sort => update({ sort, sortChosen: true })} />
           <div className="choices" role="group" aria-label="Layout">
             {[['grid', 'Grid'], ['list', 'List']].map(([v, text]) => (

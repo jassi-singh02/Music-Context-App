@@ -2629,18 +2629,6 @@ select.text-input {
   padding-right: 0.25rem;
 }
 
-.facet {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.facet ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .facet-legend {
   padding: 0;
   margin-bottom: 0.4rem;
@@ -2649,31 +2637,6 @@ select.text-input {
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--muted);
-}
-
-.facet-option {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 32px;
-  font-family: var(--font-ui);
-  font-size: 0.86rem;
-  cursor: pointer;
-}
-
-.facet-option input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.facet-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .facet-count {
@@ -3097,12 +3060,6 @@ select.text-input {
 .facet-hint {
   font-weight: 400;
   letter-spacing: 0;
-}
-
-/* A tag that would give no albums with the current filters. */
-.facet-option--empty {
-  cursor: default;
-  opacity: 0.5;
 }
 
 .manage-tags {
@@ -7394,4 +7351,318 @@ button.sleeve-strip:focus-visible {
 
 .spotify-shelf-missing a:hover {
   text-decoration-color: var(--accent);
+}
+
+/* ------------------------------------------------------------------
+   Browse all's filter rail (slice B1, Dec 2026): "Find a filter", tags as
+   tickets, decades as bars, every other value a full-width toggle. The
+   phone's filter sheet holds the same thing.
+   ------------------------------------------------------------------ */
+
+.browse--rail {
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+}
+
+.browse-rail {
+  gap: 0;
+  padding: 0 0.5rem 1rem 0;
+  scrollbar-width: thin;
+}
+
+.filter-find {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: 0.75rem;
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.filter-find .icon {
+  position: absolute;
+  top: 13px;
+  left: 0.7rem;
+  pointer-events: none;
+}
+
+.filter-find input {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.4rem 0.6rem 0.4rem 2.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.filter-find input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.filter-find input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.filter-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.filter-more {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.filter-more > .facet-more {
+  align-self: flex-start;
+  margin-top: 0;
+}
+
+.filter-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.filter-row:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.filter-row:focus-visible,
+.decade-bar:focus-visible {
+  outline-offset: -2px;
+}
+
+.filter-row.is-on,
+.filter-row.is-on:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.filter-row.is-on:focus-visible {
+  outline-color: var(--ink);
+}
+
+.filter-row:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.filter-row:disabled .filter-row-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
+}
+
+.filter-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-row-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-row.is-on .filter-row-count {
+  color: inherit;
+}
+
+.filter-none {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+}
+
+/* The rows' names line up with the group's title. */
+.filter-group > .filter-rows {
+  margin: 0 -0.5rem;
+}
+
+.filter-groups {
+  margin-left: 0.5rem;
+}
+
+.tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-toggle {
+  max-width: 100%;
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.tag-toggle .ticket {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tag-toggle:hover:not(:disabled) .ticket::before {
+  background: color-mix(in srgb, var(--tag) 82%, var(--ink));
+}
+
+.tag-toggle.is-on .ticket::before,
+.tag-toggle.is-on:hover:not(:disabled) .ticket::before {
+  background: var(--accent);
+}
+
+.tag-toggle:disabled {
+  cursor: default;
+}
+
+.tag-toggle:disabled .ticket {
+  color: var(--muted);
+}
+
+.tag-toggle:disabled .ticket::before {
+  background: var(--sunken);
+}
+
+.decade-bars {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decade-bars li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.decade-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  width: 100%;
+  height: 72px;
+  padding: 0 1px 0.15rem;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+}
+
+.decade-bar-fill {
+  display: block;
+  background: color-mix(in srgb, var(--muted) 45%, var(--bg));
+  transition: height var(--duration) var(--ease), background-color var(--duration) var(--ease);
+}
+
+.decade-bar:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.decade-bar:hover:not(:disabled) .decade-bar-fill {
+  background: var(--muted);
+}
+
+.decade-bar.is-on {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.decade-bar.is-on .decade-bar-fill,
+.decade-bar.is-on:hover:not(:disabled) .decade-bar-fill {
+  background: var(--accent);
+}
+
+.decade-bar:disabled {
+  cursor: default;
+}
+
+/* In the phone's sheet: finger-sized rows on the sheet's own colour. */
+.filter-sheet-body {
+  gap: 0.75rem;
+}
+
+.filter-sheet .filter-find {
+  top: -1rem;
+  padding-top: 0.25rem;
+  background: var(--surface);
+}
+
+.filter-sheet .filter-find .icon {
+  top: 19px;
+}
+
+/* 16px stops iPhones zooming in on the box. */
+.filter-sheet .filter-find input {
+  min-height: var(--tap);
+  background: var(--bg);
+  font-size: 1rem;
+}
+
+.filter-sheet .filter-row {
+  min-height: var(--tap);
+  font-size: 0.95rem;
+}
+
+.filter-sheet .filter-row:hover:not(:disabled, .is-on) {
+  background: var(--sunken);
+}
+
+.filter-sheet .tag-toggle {
+  min-height: var(--tap);
+}
+
+.filter-sheet .decade-bar {
+  height: 84px;
+  font-size: 0.8rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-row,
+  .decade-bar-fill {
+    transition: none;
+  }
 }

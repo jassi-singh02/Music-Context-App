@@ -12,6 +12,12 @@ import {
 
 export { FACETS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey, matchesFilters, filtersOf, comparatorFor }
 
+// The filter rail, top to bottom. The rest sit under "More filters": few
+// albums are rated or queued, and nearly all share one source.
+const byKey = new Map(FACETS.map(f => [f.key, f]))
+export const RAIL_FACETS = ['tag', 'style', 'decade', 'label', 'artist', 'country'].map(key => byKey.get(key))
+export const MORE_FACETS = FACETS.filter(f => !RAIL_FACETS.includes(f))
+
 const FIXED_LABELS = {
   queued: 'Queued', 'not-queued': 'Not queued', rated: 'Rated', unrated: 'Not rated',
   reviewed: 'Reviewed', 'not-reviewed': 'Not reviewed',
@@ -80,7 +86,9 @@ export function browseSearch(state = {}) {
   if (state.saved) params.set('saved', String(state.saved))
   const d = defaults()
   if (state.group && state.group !== 'none') params.set('group', state.group)
-  if (state.sort && (state.sort !== d.sort || ((state.shelf || state.saved) && state.sortChosen))) params.set('sort', state.sort)
+  // The usual sort is left out, except where picking it means something: a
+  // shelf has its own order, and a search lists its best matches first.
+  if (state.sort && (state.sort !== d.sort || ((state.shelf || state.saved || state.q) && state.sortChosen))) params.set('sort', state.sort)
   if (state.layout && state.layout !== d.layout) params.set('layout', state.layout)
   return `?${params}`
 }
@@ -105,8 +113,16 @@ export function searchIndex(albums) {
   })
 }
 
-// Albums after search and the shelf filter (before facets): search keeps
-// Fuse's best-first order only when there's no explicit sort to apply.
+// The order the results are in: 'best' (a search's best matches first, until
+// you pick a sort), 'shelf' (a built-in shelf's own order, likewise), or a sort.
+export function orderOf(state, shelf = null) {
+  if (state.sortChosen) return state.sort
+  if (state.q) return 'best'
+  return shelf ? 'shelf' : state.sort
+}
+
+// Albums after search and the shelf filter (before facets), a search's best
+// matches first.
 export function baseResults(albums, index, state, now = new Date()) {
   let list = state.q ? index.search(state.q).map(r => r.item.album) : albums
   if (state.shelf) {
@@ -170,6 +186,22 @@ export function facetCounts(list, state, allTags = []) {
     out[f.key] = sorted
   }
   return out
+}
+
+// Other names people type for a country. Its code is matched too.
+const COUNTRY_ALSO = { GB: ['UK', 'Britain', 'England'], US: ['USA', 'America'], KR: ['South Korea'] }
+
+// One filter's values as options for "Find a filter": every value in the
+// Collection (all: facetCounts with no filters on), each with how many albums
+// picking it would show now (0 when your other filters rule it out).
+export function filterOptions(facet, all, now, tagNames) {
+  const counts = new Map(now[facet.key])
+  return all[facet.key].map(([value]) => ({
+    value,
+    text: facetLabel(facet.key, value, tagNames),
+    count: counts.get(value) ?? 0,
+    ...(facet.key === 'country' ? { also: [value, ...(COUNTRY_ALSO[value] ?? [])] } : {}),
+  }))
 }
 
 export function sortAlbums(list, sort, options) {
