@@ -1,6 +1,6 @@
 # Music Console planning doc
 
-Dec 14, 2026 · @Jaskaran · last updated Dec 19, 2026 (round 6: one Collection, the Listened pile, tags)
+Dec 14, 2026 · @Jaskaran · last updated Dec 25, 2026 (Phase 3 reworked: shelves as Spotify playlists)
 
 ## Vision and guiding principles
 
@@ -198,13 +198,16 @@ The core tables by the end of Phase 2 (small support tables like `claude_usage`,
 | artists | Artists and classical performers by MusicBrainz id, fetched once per artist | mbid, name, type, origin, origin\_source (wikipedia / musicbrainz), summary, source\_url, source\_revision, status, error | 2e |
 | recommendations | A rec linking one album (or a listening report) to another | from\_album or report period, to\_album, reason, rec\_source (claude / lastfm), feedback (pending / saved / dismissed / heard / not\_my\_taste / later), snooze\_until, undo; R6f: verdict (up / down), verdict\_note, verdict\_at, cleared\_at | 2 |
 | follows | Artists and scenes alongside the Queue | type (artist / scene), name, musicbrainz\_id, note | 4 |
-| playlists | Spotify playlists the console builds and refreshes | spotify\_playlist\_id, source list, mode (first track / full album), last\_refreshed | 3 |
+| shelf\_playlists | A shelf synced to a Spotify playlist (S3) | shelf\_key (unique: `queue`, `saved:12`, …), spotify\_playlist\_id, enabled, track\_uris (last list written), unmatched, last\_synced\_at, last\_error, removed\_at | 3 |
+| spotify\_account | Your Spotify login, one row (S3) | refresh token, access token and expiry, display name, authorized\_at, status | 3 |
+
+Phase 3 also adds `albums.spotify_match` (exact / guess / manual / none) and `albums.spotify_checked_at` to the existing `albums.spotify_id` (S1).
 
 A recommended album goes through the resolver and lives in `albums` like any other, so saving a rec is one click. Country comes from MusicBrainz (the artist's area), not from Claude.
 
 ## Phases
 
-Six phases, each ending with something usable. The playlist builder, your most-wanted feature, is Phase 3: it needs a shelf to build from and Spotify IDs to build with.
+Six phases, each ending with something usable. The playlist builder, your most-wanted feature, is Phase 3 (since Dec 25: shelves synced as Spotify playlists): it needs a shelf to build from and Spotify IDs to build with.
 
 ### Phase 0: Foundation
 
@@ -428,17 +431,44 @@ The rec engine waits (the biggest design job). First: a design pass over every s
     - **Halftone bands:** they divide Inbox batches, History's chart from its report, and Add's search from Recently added.
     - **Ink stamp:** "Added", "Queued" or "Logged" thumps onto the row after Add or Log (shelf rows, rec cards, and the album page's log form). It's drawn in the page so it survives the row re-rendering, and it's hidden from screen readers.
     - **Reduced motion and high contrast:** duotone and the stamp are off, bands become hairlines, and the sticker is flat.
-  - **Still open:** the exact Spotify slice (waits on the developer keys), D2 and D3. Rec cards repeat the "Claude" source box on every card. The liner notes' Discogs styles still wear tag tickets, though tickets now mean your own tags.
-- **Exact Spotify albums:** look up each album's Spotify ID once (UPC from Deezer, then Spotify's catalog search; client-credentials app, no login, no Premium), cached; search link when there's no match. Spotify buttons on list rows and rec cards, not cover grids. Also gives Phase 3 its IDs.
+  - **Still open:** D2 and D3 (the exact Spotify slice moved into Phase 3 as S1). Rec cards repeat the "Claude" source box on every card. The liner notes' Discogs styles still wear tag tickets, though tickets now mean your own tags.
+- **Exact Spotify albums:** moved into Phase 3 as slice S1 (Dec 25).
 
-### Phase 3: Spotify and the playlist builder
+### Phase 3: Spotify, shelves as playlists (reworked Dec 25)
 
-- One-time Spotify setup screen (OAuth, Personal tier, needs Premium).
-- Exact Spotify album IDs via UPC, looked up once and cached.
-- Build a playlist from any shelf, filter or tag (default the Queue): first track per album by default, or full albums.
-- A rotation playlist that refreshes as you finish albums.
+A shelf can be a Spotify playlist that stays in step with it. This replaces the one-off playlist builder and the rotation playlist (a synced Queue drops an album when you log it). Collecting an album also saves it to your Spotify library. Grilled Dec 25:
 
-**Done when:** one click turns your Queue into a Spotify playlist you can play in the car.
+| Topic | Decision |
+| --- | --- |
+| Which shelves | Opt-in, switched on in Manage your shelves. Built-in shelves get a "Built-in shelves" section there with only a Spotify switch. The style shelves can't sync for now (parked) |
+| Contents | One track per album, every album on the shelf, no cap, in the shelf's own order |
+| Which track | Your most-played track if it has 5+ plays, else Last.fm's #1 for everyone (`album_lastfm`), else track 1 |
+| Direction | One-way: the console owns the playlist, and a sync undoes edits made in Spotify |
+| Timing | About 10 s after any change that affects a synced shelf, a daily pass, and Sync now |
+| Name and visibility | Private, "<Shelf> · Music Console". A shelf rename renames the playlist |
+| Description | "Managed by Music Console. Not on Spotify (3): Artist – Album; …", trimmed to Spotify's ~300 characters with "…and N more" |
+| New or existing | Always a new playlist; existing playlists are never touched |
+| Empty shelf | The playlist stays, with no tracks |
+| Sync off, disconnect, shelf deleted | The playlist stays as last synced and stops updating; turning sync back on reuses it if it's still in your library. The console never deletes playlists |
+| Deleted in the Spotify app | Sync turns off; the shelf chip says "Removed in Spotify · Sync again?", which makes a new playlist |
+| Matching | Best guess allowed. A match is **exact** (UPC, or exact artist + title after stripping edition suffixes), **guess** (Spotify's best match) or **manual**. Guesses carry a "~ Spotify guess" pill. Albums with no match are left out and listed |
+| Fixing a match | On the album page, "Wrong album?" offers Spotify's top results, a box to paste a Spotify album link, or "Not on Spotify". A manual choice is locked: automatic lookups never change it |
+| Catalogue access | The app's own key (Client Credentials) for lookups; your login only for playlists and the library |
+| Stored Spotify data | IDs only (album ID, match kind, playlist IDs, the last URI list written). Track lists are fetched live at sync time: Spotify's terms forbid keeping copies |
+| Spotify library | Collect (not Queue) saves the album, one-way: removing it from the Collection doesn't unsave it; undoing a Collect does. Exact and manual matches only. A one-time "Save my Collection to Spotify" backfills the albums already collected |
+| Login | Refresh token stored as plain text in a one-row table; a rotated token is saved each time. It lasts 180 days: a banner warns 7 days ahead, and on expiry syncing pauses, a banner says "Spotify disconnected · Reconnect" and synced shelves show "Paused" |
+| Links | `https://open.spotify.com/album/<id>`, else the search link |
+| Shelf UI | A Spotify chip in a synced shelf's head ("● Synced · 21 of 24") opening a panel: the switch, Open in Spotify, Sync now, last synced, and the albums not on Spotify, each linking to its album page |
+
+**Spotify facts (Personal tier, checked Dec 25 on developer.spotify.com).** The owner needs Premium. Redirect URIs are `http://127.0.0.1:<port>/…` locally (`localhost` is refused) or HTTPS. Search returns at most 10 results; `upc:` works with `type=album`; `best_match=true` adds one best match. `GET /albums?ids=` takes 20. Playlists: `POST /me/playlists` (send `public:false`), `PUT`/`POST /playlists/{id}/items` (100 a request), `PUT /playlists/{id}` for details, `GET /me/library/contains` to check a playlist is still in the library. Refresh tokens can rotate and expire 180 days after authorizing. A 429 with `reason: QUOTA_EXCEEDED` means stop and wait out `Retry-After`. No popularity or artist top tracks on this tier.
+
+**Slices**
+
+- **S1: exact Spotify albums and match fixing** (no login). Client Credentials lookups: UPC search confirmed by `external_ids.upc`, then `album:` + `artist:` accepted as exact on a normalized match, then Spotify's best match as a guess. `albums.spotify_match` and `spotify_checked_at`; looked up on Add, on an album page visit if unchecked, and in a sweep over the Collection; none and guess are checked again after 30 days, manual never. The album page's liner notes show the match with "Wrong album?". Spotify buttons on list rows and rec cards, not cover grids.
+- **S2: shelf membership on the server.** The pure shelf and filter rules move into one ESM module both sides import, with a parity test. Stable shelf keys: `queue`, `top`, `recent`, `rated`, `reviewed`, `stale`, `partial`, `saved:<id>`.
+- **S3: connect, shelf sync and the library.** Authorization Code login, `spotify_account`, `shelf_playlists`, the track pick, the sync (no write when the URI list is unchanged), the triggers, the library saves and backfill, Manage your shelves switches, the shelf chip and the reconnect banner.
+
+**Done when:** switching on the Queue makes a Spotify playlist that follows it within seconds, and collecting an album saves it to your Spotify library.
 
 ### Phase 4: Capture everywhere
 
@@ -464,6 +494,8 @@ Good ideas that aren't in any phase yet.
 
 - NTS Radio parser: build it as a separate app that feeds the console later.
 - Reading your existing 500 Spotify playlists (the old Spotify Web App's export could be reused).
+- Syncing the style shelves to Spotify: they follow your top styles, which change, so what a synced style playlist should follow is undecided (Dec 25).
+- Mirroring the Spotify library both ways (Phase 3 only saves on Collect).
 - Instagram and TikTok: these stay manual capture with a source tag. No integrations.
 - Bulk tagging from Browse all (select covers → Tag).
 - Hiding or reordering the built-in shelves (Recently added, Haven't played in a while, …).
