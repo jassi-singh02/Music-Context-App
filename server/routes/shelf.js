@@ -40,7 +40,7 @@ function parseQuery(value) {
   return value.trim();
 }
 
-function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null }) {
+function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null, moods = null }) {
   const router = express.Router();
 
   // Add: resolve the pick to an album and put it in the Collection, queued
@@ -77,6 +77,8 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spot
     else enrichInBackground(db, result.albumId);
     // Its Spotify album, for exact links (no-op without a Spotify key).
     spotifyAlbums?.ensureInBackground(result.albumId);
+    // Its mood, if Spotify was matched already (otherwise the match asks for it).
+    moods?.ensureInBackground(result.albumId);
     // Collect (not Queue) saves it to your Spotify library once it has an exact match.
     if (!action.queued && spotifyLibrary) {
       spotifyLibrary.want(result.albumId).catch(error => console.error('Spotify library:', error.message));

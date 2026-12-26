@@ -11,7 +11,7 @@ const ID = /^\d{1,12}$/;
 // The album page, by album id: any album the app knows, on your shelf or not.
 // The Context tab shows what's been written about the album (writeups), from
 // sources only; Claude is called here only for recommendations.
-function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums = null, spotify = null }) {
+function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums = null, spotify = null, moods = null }) {
   const router = express.Router();
 
   // An album page for a name you've heard (History, the Listened pile, a rec):
@@ -109,6 +109,7 @@ function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLooku
     try {
       const result = await spotifyAlbums.setManual(id, req.body ?? {});
       if (!result) return res.status(404).json({ error: 'No such album' });
+      moods?.ensureInBackground(id); // scores for the album you picked
       res.json(spotifyState(await shelf.getAlbum(id)));
     } catch (error) {
       if (error instanceof ValidationError) return res.status(400).json({ error: error.message });

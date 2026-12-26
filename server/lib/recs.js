@@ -173,7 +173,7 @@ function toRec(row) {
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null }) {
+function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null, moods = null }) {
   const inFlight = new Map();
   const topUps = new Map();
 
@@ -604,6 +604,7 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
       if (writeups) writeups.ensureInBackground(savedAlbumId);
       else enrichInBackground(db, savedAlbumId);
       spotifyAlbums?.ensureInBackground(savedAlbumId);
+      moods?.ensureInBackground(savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
       if (action === 'collect') spotifyLibrary?.want(savedAlbumId).catch(error => console.error('Spotify library:', error.message));
     }

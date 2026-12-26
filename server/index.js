@@ -33,6 +33,8 @@ const { createAlbumLookup } = require('./lib/album-lookup');
 const { createAlbumPrep } = require('./lib/album-prep');
 const { createSpotify, createGate } = require('./lib/spotify');
 const { createSpotifyAlbums } = require('./lib/spotify-albums');
+const { createReccoBeats } = require('./lib/reccobeats');
+const { createMoods } = require('./lib/moods');
 const { createSpotifyUser } = require('./lib/spotify-user');
 const { createSpotifyLibrary } = require('./lib/spotify-library');
 const { createSpotifySync } = require('./lib/spotify-sync');
@@ -85,7 +87,12 @@ const spotifyUser = db.configured
 let spotifySync = null;
 const markSpotifyDirty = () => spotifySync?.markDirty();
 const spotifyLibrary = spotifyUser ? createSpotifyLibrary({ db, user: spotifyUser, onChange: markSpotifyDirty }) : null;
-const spotifyAlbums = db.configured ? createSpotifyAlbums({ db, spotify, onChange: markSpotifyDirty }) : null;
+// Mood scores (energy, feel) from ReccoBeats, found by Spotify album id, so a
+// new match asks for one. Daily sweep; off when MOODS_SWEEP=off (test servers).
+const moods = db.configured ? createMoods({ db, reccobeats: createReccoBeats(), onChange: markSpotifyDirty }) : null;
+const spotifyAlbums = db.configured
+  ? createSpotifyAlbums({ db, spotify, onChange: id => { markSpotifyDirty(); moods.ensureInBackground(id); } })
+  : null;
 const everyone = db.configured ? createEveryone({ db, lastfm }) : null;
 if (spotifyUser) {
   spotifySync = createSpotifySync({
@@ -106,6 +113,7 @@ async function startSpotify() {
   if (spotifySync && spotify.configured && spotifyBackground) spotifySync.start();
 }
 startSpotify();
+if (moods && process.env.MOODS_SWEEP !== 'off') moods.start();
 // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
 if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
 // Album pages for albums off the shelf: found or matched by name, writeups fetched once made.
@@ -113,7 +121,7 @@ const albumLookup = writeups ? createAlbumLookup({ db, onSaved: id => writeups.e
 // Daily: albums you've just started hearing get their page ready. Off when ALBUM_PREP=off (test servers).
 const albumPrep = albumLookup ? createAlbumPrep({ db, albumLookup, writeups }) : null;
 if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
-const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary }) : null;
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary, moods }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.
 // Off when INBOX_RECS=off (test servers too, since each batch calls Claude).
@@ -157,11 +165,11 @@ app.use(['/api/shelf', '/api/log', '/api/collection', '/api/tags', '/api/shelves
   next();
 });
 app.use('/api/search', requireDb, searchRouter({ shelf }));
-app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary }));
+app.use('/api/shelf', requireDb, shelfRouter({ db, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary, moods }));
 app.use('/api/collection', requireDb, collectionRouter({ db }));
 app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 // Album pages by id; GET /api/albums itself (the Last.fm chart) is answered above.
-app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums, spotify }));
+app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums, spotify, moods }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
 app.use('/api/log', requireDb, logRouter({ shelf }));

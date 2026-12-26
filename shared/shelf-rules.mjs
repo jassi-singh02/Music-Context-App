@@ -33,12 +33,29 @@ export function decadeOf(year) {
   return Number.isInteger(year) && year > 1000 ? `${Math.floor(year / 10) * 10}s` : null
 }
 
-// Filters. The first six are yours (tags, queue, ratings, reviews, source),
+// How an album feels, in words, from its mood scores (0–100, slice M1):
+// Calm under 40, Loud from 65; Dark under 40, Bright over 55. null: no score.
+export function energyOf(album) {
+  const score = album.mood?.energy
+  return score === undefined || score === null ? null : score < 40 ? 'calm' : score < 65 ? 'steady' : 'loud'
+}
+
+export function feelOf(album) {
+  const score = album.mood?.valence
+  return score === undefined || score === null ? null : score < 40 ? 'dark' : score <= 55 ? 'mixed' : 'bright'
+}
+
+// Filters. Tags, queue, ratings, reviews and source are yours,
 // the rest describe the music. order: 'fixed' keeps `options` order, 'desc'
 // sorts values high to low, otherwise most albums first. Picking several
 // values matches any of them, except matchAll (tags: "car" and "sadder").
 export const FACETS = [
   { key: 'tag', label: 'Tags', matchAll: true, values: a => a.tags.map(t => String(t.id)) },
+  // 'unscored' sits under Energy only: an album has both scores or neither.
+  { key: 'energy', label: 'Energy', order: 'fixed', options: ['calm', 'steady', 'loud', 'unscored'],
+    values: a => [energyOf(a) ?? 'unscored'] },
+  { key: 'feel', label: 'Feel', order: 'fixed', options: ['dark', 'mixed', 'bright'],
+    values: a => (feelOf(a) ? [feelOf(a)] : []) },
   { key: 'queue', label: 'Queue', order: 'fixed', options: ['queued', 'not-queued'],
     values: a => [a.queuedAt ? 'queued' : 'not-queued'] },
   { key: 'rated', label: 'Rated', order: 'fixed', options: ['rated', 'unrated'],
@@ -98,6 +115,8 @@ export const SORTS = [
   ['style', 'Style A–Z', 'Style Z–A'],
   ['label', 'Label A–Z', 'Label Z–A'],
   ['country', 'Country A–Z', 'Country Z–A'],
+  ['energy', 'Energy, loudest first', 'Energy, calmest first'],
+  ['feel', 'Feel, brightest first', 'Feel, darkest first'],
 ]
 
 const sortKey = sort => String(sort).replace(/^-/, '')
@@ -161,6 +180,8 @@ const SORT_RULES = {
   style: { value: a => a.styles[0]?.toLocaleLowerCase() ?? null },
   label: { value: a => a.label?.toLocaleLowerCase() ?? null },
   country: { value: a => countrySortKey(a.country) },
+  energy: { value: a => a.mood?.energy, down: true },
+  feel: { value: a => a.mood?.valence, down: true },
 }
 
 // Does this sort run high to low? (Which way a column's arrow points.)
