@@ -435,6 +435,24 @@ The rec engine waits (the biggest design job). First: a design pass over every s
   - **Still open:** D2 and D3 (the exact Spotify slice moved into Phase 3 as S1). Rec cards repeat the "Claude" source box on every card. The liner notes' Discogs styles still wear tag tickets, though tickets now mean your own tags.
 - **Exact Spotify albums:** moved into Phase 3 as slice S1 (Dec 25).
 
+### Browse all redesign and the mood map (Dec 26)
+
+Finding an album in Browse all meant scrolling checkboxes: the rail opened with the filters that say least (269 of 276 albums share one source, 6 are rated, 4 queued), and Artist (202 values) and Label (126) sat at the bottom. Four directions were mocked up; decided:
+
+- **Searchable rail plus column filters.** One "Find a filter" box over a reordered rail, and list columns you sort and filter from their headers. Both set the same filters, so chips, URLs, saved shelves and synced playlists keep working.
+- **Mood scores** per album from ReccoBeats (free, no key, looked up by Spotify album id), with AcousticBrainz as a backup only if the two agree. Spotify's own audio features are closed to new apps; Deezer's tempo is mostly 0; Last.fm's tags may only be cached for a while. No tempo: album averages nearly all land at 105–135 BPM.
+- **Energy (Calm, Steady, Loud) and Feel (Dark, Mixed, Bright)** as word buttons, not sliders, so they save as shelves like any other filter.
+- **The mood map is its own Collection view** (Shelves · Browse all · Mood map), not a Browse all layout: Browse all is "find this album", the map is "what am I in the mood for?".
+
+**Slices**
+
+- **B1: searchable rail and better search.** Find a filter, the new order, toggles instead of checkboxes, a search's best match first.
+  - Built (Dec 26, branch `slice-browse-b1`): `client/src/collection/FilterRail.jsx`, used in the rail and the phone's sheet. The box matches every filter value in the Collection (`shared/filter-search.mjs`, pure and tested: accents, hyphens and spaces don't count, any script; whole name, then start, then a later word, then inside a word), Enter picks the first, and values your other filters rule out show greyed with 0. Order: Tags (tickets), Style, Decade (a clickable bar chart that keeps its place as you filter), Label, Artist, Country, then More filters (Queue, Rated, Rating, Reviewed, Source), which stays open while one of them is on. The order is the page's own; `FACETS` in `shared/shelf-rules.mjs` is unchanged. Search results used to be re-sorted by plays every time; now they stay best match first until you pick a sort, and "Most played" can be picked while searching.
+- **B2: the list's column headers.** Label and Last listened columns; click to sort, again to reverse; a filter panel per column.
+- **M1: mood scores.** `album_moods`, the ReccoBeats lookup and sweep, the two filters and a Mood column.
+- **M2: backup scores.** AcousticBrainz, shipped only if its words agree with ReccoBeats on at least 70% of about 50 albums that have both.
+- **M3: the mood map.**
+
 ### Phase 3: Spotify, shelves as playlists (reworked Dec 25)
 
 A shelf can be a Spotify playlist that stays in step with it. This replaces the one-off playlist builder and the rotation playlist (a synced Queue drops an album when you log it). Collecting an album also saves it to your Spotify library. Grilled Dec 25:
@@ -517,6 +535,7 @@ Good ideas that aren't in any phase yet.
 - Artist deep-dive mode: work through a discography in order.
 - New-release alerts for artists you rate highly.
 - Native phone app.
+- A small mood map on the album page ("sits near…"), once the mood map exists.
 
 ## Open questions
 
