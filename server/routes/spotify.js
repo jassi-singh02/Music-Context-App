@@ -58,9 +58,12 @@ function spotifyRouter({ user, sync, library, redirectUri = null }) {
     res.json({ ...status, library: status.connected ? await library.counts() : null });
   }));
 
-  // Connect: off to Spotify's consent page with a one-time state.
+  // Connect: off to Spotify's consent page with a one-time state. While
+  // Spotify has the app paused the callback's GET /me would fail, so say so
+  // before sending you there.
   router.get('/login', handle(async (req, res) => {
     if (!user.configured) return res.status(503).json({ error: 'Spotify isn’t set up on the server' });
+    if ((await user.status()).pausedUntil) return res.redirect('/?spotify=paused');
     const state = crypto.randomBytes(24).toString('base64url');
     res.cookie(STATE_COOKIE, state, {
       httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge: STATE_MAX_AGE_MS, path: '/api/spotify',
@@ -69,7 +72,7 @@ function spotifyRouter({ user, sync, library, redirectUri = null }) {
   }));
 
   // Back from Spotify: ?code&state, or ?error=access_denied. Ends on the
-  // Collection page with ?spotify=connected | denied | failed.
+  // Collection page with ?spotify=connected | denied | failed (| paused, from /login).
   router.get('/callback', async (req, res) => {
     const expected = readCookie(req, STATE_COOKIE);
     res.clearCookie(STATE_COOKIE, { path: '/api/spotify' });

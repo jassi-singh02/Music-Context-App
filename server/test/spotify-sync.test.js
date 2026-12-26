@@ -299,3 +299,29 @@ test('the gate: one pause shared by every client, and restored after a restart',
   assert.equal(gate.isPaused(), false);
   assert.deepEqual(paused, [5000]);
 });
+
+// ---- Connect while Spotify has the app paused ----
+
+async function loginRedirect(pausedUntil) {
+  const express = require('express');
+  const spotifyRouter = require('../routes/spotify');
+  const user = {
+    configured: true,
+    status: async () => ({ pausedUntil }),
+    authorizeUrl: ({ state }) => `https://accounts.spotify.com/authorize?state=${state}`,
+  };
+  const app = express();
+  app.use('/api/spotify', spotifyRouter({ user, sync: {}, library: {}, redirectUri: 'http://127.0.0.1:5173/api/spotify/callback' }));
+  const server = app.listen(0);
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/spotify/login`, { redirect: 'manual' });
+    return response.headers.get('location');
+  } finally {
+    server.close();
+  }
+}
+
+test('login: while paused, Connect comes straight back with ?spotify=paused', async () => {
+  assert.equal(await loginRedirect('2026-12-27T04:33:00.000Z'), '/?spotify=paused');
+  assert.match(await loginRedirect(null), /^https:\/\/accounts\.spotify\.com\/authorize\?state=/);
+});
