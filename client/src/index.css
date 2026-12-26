@@ -2851,6 +2851,7 @@ select.text-input {
   }
 
   .album-line-style,
+  .album-line-mood,
   .album-line-label,
   .album-line-country,
   .album-line-listened,
@@ -7676,7 +7677,8 @@ button.sleeve-strip:focus-visible {
 /* ------------------------------------------------------------------
    Browse all's list as a table (slice B2, Dec 2026): headers that sort and
    filter, over rows on the same columns. Country goes first when it's tight,
-   then Label. Phones keep the short row and have no headers.
+   then Label, Last listened and Mood. Phones keep the short row and have no
+   headers.
    ------------------------------------------------------------------ */
 
 .browse-results--table {
@@ -7684,6 +7686,15 @@ button.sleeve-strip:focus-visible {
 }
 
 /* Before the rules below that hide a column. */
+@media (min-width: 601px) {
+  .album-line-mood {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 0.6rem;
+  }
+}
+
 .list-head-cell {
   display: flex;
   align-items: center;
@@ -7693,13 +7704,13 @@ button.sleeve-strip:focus-visible {
 
 .album-lines,
 .list-head {
-  --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 4.4rem minmax(0, 1.1fr) minmax(0, 0.95fr) 6.4rem 3.6rem;
+  --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 7.2rem 4.2rem minmax(0, 1.1fr) minmax(0, 0.95fr) 5.7rem 3.5rem;
 }
 
-@container album-list (max-width: 940px) {
+@container album-list (max-width: 1040px) {
   .album-lines,
   .list-head {
-    --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 4.4rem minmax(0, 1.1fr) 6.4rem 3.6rem;
+    --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 7.2rem 4.2rem minmax(0, 1.1fr) 5.7rem 3.5rem;
   }
 
   .album-line-country {
@@ -7707,10 +7718,10 @@ button.sleeve-strip:focus-visible {
   }
 }
 
-@container album-list (max-width: 700px) {
+@container album-list (max-width: 820px) {
   .album-lines,
   .list-head {
-    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 4.4rem 6.4rem 3.6rem;
+    --list-columns: 44px minmax(0, 2.3fr) minmax(0, 1fr) 7.2rem 4.2rem 5.7rem 3.5rem;
   }
 
   .album-line-label {
@@ -7718,13 +7729,24 @@ button.sleeve-strip:focus-visible {
   }
 }
 
-@container album-list (max-width: 580px) {
+@container album-list (max-width: 690px) {
   .album-lines,
   .list-head {
-    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 4.4rem 3.6rem;
+    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 7.2rem 4.2rem 3.5rem;
   }
 
   .album-line-listened {
+    display: none;
+  }
+}
+
+@container album-list (max-width: 560px) {
+  .album-lines,
+  .list-head {
+    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 4.2rem 3.5rem;
+  }
+
+  .album-line-mood {
     display: none;
   }
 }
@@ -7881,4 +7903,101 @@ button.sleeve-strip:focus-visible {
 /* A letter or row jumped to stops below the sticky headers. */
 .browse-results--table .album-line {
   scroll-margin-top: 4rem;
+}
+
+/* ------------------------------------------------------------------
+   Mood (slice M1, Dec 2026): Energy and Feel as word buttons in the rail,
+   and as two small bars in the list.
+   ------------------------------------------------------------------ */
+
+.mood-choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.mood-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.mood-choice:first-child {
+  border-left: 0;
+}
+
+.mood-choice:hover:not(:disabled, .is-on) {
+  background: var(--sunken);
+}
+
+.mood-choice:focus-visible {
+  outline-offset: -2px;
+}
+
+.mood-choice.is-on {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.mood-choice.is-on:focus-visible {
+  outline-color: var(--ink);
+}
+
+.mood-choice:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.mood-choice-count {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.mood-choice.is-on .mood-choice-count {
+  color: inherit;
+}
+
+.filter-sheet .mood-choice {
+  min-height: 52px;
+  justify-content: center;
+  font-size: 0.95rem;
+}
+
+.mood-bar {
+  display: block;
+  height: 5px;
+  background: color-mix(in srgb, var(--muted) 22%, var(--bg));
+}
+
+.mood-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+
+.album-line-link:hover .mood-bar-fill {
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-choice {
+    transition: none;
+  }
 }

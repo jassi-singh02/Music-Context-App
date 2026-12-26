@@ -10,6 +10,7 @@ import Icon from '../icons'
 const COLUMNS = [
   { key: 'main', sorts: [['title', 'Album'], ['artist', 'Artist']], facet: 'artist' },
   { key: 'style', sorts: [['style', 'Style']], facet: 'style' },
+  { key: 'mood', sorts: [['energy', 'Energy'], ['feel', 'Feel']] },
   { key: 'year', sorts: [['year', 'Year']], facet: 'decade' },
   { key: 'label', sorts: [['label', 'Label']], facet: 'label' },
   { key: 'country', sorts: [['country', 'Country']], facet: 'country' },

@@ -5,10 +5,10 @@ const { ValidationError } = require('./shelf-rules');
 
 // Browse all's filter keys and sorts, as in shared/shelf-rules.mjs (a test
 // keeps the two in step). A minus in front reverses a sort: "-year".
-const FILTER_KEYS = ['tag', 'queue', 'rated', 'rating', 'reviewed', 'source', 'style', 'decade', 'country', 'artist', 'label'];
+const FILTER_KEYS = ['tag', 'energy', 'feel', 'queue', 'rated', 'rating', 'reviewed', 'source', 'style', 'decade', 'country', 'artist', 'label'];
 const STYLES = ['ledge', 'spines'];
 const SORTS = ['plays', 'added', 'year', 'artist', 'rating', 'logged', 'lastListened', 'tagged',
-  'title', 'style', 'label', 'country'];
+  'title', 'style', 'label', 'country', 'energy', 'feel'];
 const MAX_NAME = 60;
 const MAX_VALUES = 50;
 const MAX_VALUE_LENGTH = 200;

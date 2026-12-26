@@ -7,23 +7,24 @@ import Fuse from 'fuse.js'
 import { countryName, sourceLabel } from '../shelf'
 import {
   FACETS, FACET_KEYS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey,
-  matchesFacets, matchesFilters, filtersOf, comparatorFor, shelfById, isSort, sortName, sortsDown, reverseSort,
+  matchesFacets, matchesFilters, filtersOf, comparatorFor, shelfById, isSort, energyOf, feelOf, sortName, sortsDown, reverseSort,
 } from '../../../shared/shelf-rules.mjs'
 
 export {
   FACETS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey, matchesFilters, filtersOf, comparatorFor,
-  sortName, sortsDown, reverseSort,
+  sortName, sortsDown, reverseSort, energyOf, feelOf,
 }
 
 // The filter rail, top to bottom. The rest sit under "More filters": few
 // albums are rated or queued, and nearly all share one source.
 const byKey = new Map(FACETS.map(f => [f.key, f]))
-export const RAIL_FACETS = ['tag', 'style', 'decade', 'label', 'artist', 'country'].map(key => byKey.get(key))
+export const RAIL_FACETS = ['tag', 'energy', 'feel', 'style', 'decade', 'label', 'artist', 'country'].map(key => byKey.get(key))
 export const MORE_FACETS = FACETS.filter(f => !RAIL_FACETS.includes(f))
 
 const FIXED_LABELS = {
   queued: 'Queued', 'not-queued': 'Not queued', rated: 'Rated', unrated: 'Not rated',
   reviewed: 'Reviewed', 'not-reviewed': 'Not reviewed',
+  calm: 'Calm', steady: 'Steady', loud: 'Loud', unscored: 'No mood score', dark: 'Dark', mixed: 'Mixed', bright: 'Bright',
 }
 
 export const GROUPS = [
@@ -37,7 +38,7 @@ export function facetLabel(key, value, tagNames = null) {
   if (key === 'style') return value[0].toUpperCase() + value.slice(1)
   if (key === 'source') return sourceLabel(value)
   if (key === 'rating') return value === '10' ? '10' : `${value}–${value}.5`
-  if (key === 'queue' || key === 'rated' || key === 'reviewed') return FIXED_LABELS[value] ?? value
+  if (['energy', 'feel', 'queue', 'rated', 'reviewed'].includes(key)) return FIXED_LABELS[value] ?? value
   return value
 }
 

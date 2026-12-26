@@ -78,6 +78,31 @@ function TagFilter({ facet, counts, selected, onToggle, tagNames, onTagsChanged 
   )
 }
 
+// Energy or Feel: one button per word. Hidden until the Collection has scores.
+// Albums without one ("No mood score") are found by name or from the mood map.
+function MoodFilter({ facet, all, counts, selected, onToggle }) {
+  const words = facet.options.filter(value => value !== 'unscored')
+  if (!all.some(([value]) => words.includes(value))) return null
+  const now = new Map(counts)
+  return (
+    <FilterGroup label={facet.label}>
+      <div className="mood-choices">
+        {words.map(value => {
+          const count = now.get(value) ?? 0
+          const on = selected.includes(value)
+          return (
+            <button key={value} type="button" className={`mood-choice${on ? ' is-on' : ''}`} aria-pressed={on} disabled={count === 0 && !on}
+              onClick={() => onToggle(facet.key, value)}>
+              {facetLabel(facet.key, value)}
+              <span className="mood-choice-count">{count}<span className="visually-hidden"> {count === 1 ? 'album' : 'albums'}</span></span>
+            </button>
+          )
+        })}
+      </div>
+    </FilterGroup>
+  )
+}
+
 // Decades, oldest first, as a small bar chart you can click. Every decade in
 // the Collection keeps its place, so the chart doesn't jump as you filter.
 function DecadeFilter({ facet, all, counts, selected, onToggle }) {
@@ -178,6 +203,7 @@ function FilterRail({ all, counts, state, onToggle, tagNames, onTagsChanged }) {
         {!searching && RAIL_FACETS.map(f => {
           const props = { facet: f, counts: counts[f.key], selected: state[f.key], onToggle }
           if (f.key === 'tag') return <TagFilter key={f.key} {...props} tagNames={tagNames} onTagsChanged={onTagsChanged} />
+          if (f.key === 'energy' || f.key === 'feel') return <MoodFilter key={f.key} {...props} all={all[f.key]} />
           if (f.key === 'decade') return <DecadeFilter key={f.key} {...props} all={all[f.key]} />
           return rows(f)
         })}

@@ -15,6 +15,7 @@ const COLLECTION_SELECT = `
          pc.plays, pc.track_count, pc.full_listens,
          r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
+         md.energy, md.valence,
          w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres,
          COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'taggedAt', x.created_at) ORDER BY lower(t.name), t.id)
                    FROM album_tags x JOIN tags t ON t.id = x.tag_id WHERE x.album_id = a.id), '[]') AS tags
@@ -43,6 +44,8 @@ const COLLECTION_SELECT = `
   ) sc ON true
   LEFT JOIN album_writeups w ON w.album_id = a.id AND w.source = 'wikipedia' AND w.status = 'ok'
   LEFT JOIN album_writeups m ON m.album_id = a.id AND m.source = 'musicbrainz' AND m.status = 'ok'
+  -- Scores made for a Spotify album this one no longer points at don't count.
+  LEFT JOIN album_moods md ON md.album_id = a.id AND md.status = 'ok' AND md.spotify_id IS NOT DISTINCT FROM a.spotify_id
   WHERE s.archived_at IS NULL`;
 
 function toCollectionAlbum(row) {
@@ -57,6 +60,8 @@ function toCollectionAlbum(row) {
     country: row.country,
     label: row.label,
     styles: genreChain({ wikipedia: row.wikipedia_genres || [], musicbrainz: row.musicbrainz_genres || [] }).genres,
+    // Mood scores, 0–100 (slice M1), or null when it has none.
+    mood: row.energy === null || row.energy === undefined ? null : { energy: row.energy, valence: row.valence },
     plays: row.plays ?? null,
     trackCount,
     fullListens: row.full_listens ?? null,

@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import Cover from '../Cover'
 import { countryName } from '../shelf'
-import { defaultMeta, facetLabel, listenedText } from './browse'
+import { defaultMeta, energyOf, facetLabel, feelOf, listenedText } from './browse'
 import { StatusPill, TagTicket } from '../badges'
 import { SpotifyLink } from '../icons'
 
@@ -23,6 +23,17 @@ export function AlbumCard({ album, meta = defaultMeta, id, showQueued = true }) 
         {line && <span className="album-tile-meta">{line}</span>}
       </Link>
     </li>
+  )
+}
+
+// A mood score as a small bar, its number and word in the title.
+function MoodBar({ name, score, word }) {
+  const text = `${name} ${score} of 100: ${word}`
+  return (
+    <span className="mood-bar" title={text}>
+      <span className="mood-bar-fill" style={{ width: `${Math.max(4, score)}%` }} />
+      <span className="visually-hidden">{text}</span>
+    </span>
   )
 }
 
@@ -48,6 +59,14 @@ export function AlbumRow({ album, id, showQueued = true, styles = [] }) {
           <span className="album-line-artist">{album.artist}</span>
         </span>
         <span className="album-line-cell album-line-style">{style ? facetLabel('style', style) : '—'}</span>
+        <span className="album-line-cell album-line-mood">
+          {album.mood ? (
+            <>
+              <MoodBar name="Energy" score={album.mood.energy} word={facetLabel('energy', energyOf(album))} />
+              <MoodBar name="Feel" score={album.mood.valence} word={facetLabel('feel', feelOf(album))} />
+            </>
+          ) : '—'}
+        </span>
         <span className="album-line-cell album-line-year">{album.year ?? '—'}</span>
         <span className="album-line-cell album-line-label">{album.label ?? '—'}</span>
         <span className="album-line-cell album-line-country">{countryName(album.country) ?? '—'}</span>
