@@ -12,6 +12,7 @@ const PATHS = {
   trash: <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v4M9 7v4" />,
   external: <path d="M6 3H3v10h10v-3M9 3h4v4M13 3L7 9" />,
   link: <path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 014 4l-1 1M9 11.5l-1 1a2.8 2.8 0 01-4-4l1-1" />,
+  check: <path d="M3 8.5l3.2 3.2L13 4.8" />,
   close: <path d="M4 4l8 8M12 4l-8 8" />,
   chevron: <path d="M5 6.5l3 3 3-3" />,
   archive: <path d="M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3" />,

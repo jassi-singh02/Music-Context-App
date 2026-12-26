@@ -19,6 +19,7 @@ function CollectionPage() {
   const [data, setData] = useState(null) // { albums, scrobblesReady }
   const [error, setError] = useState('')
   const [pileCount, setPileCount] = useState(null)
+  const [unratedCount, setUnratedCount] = useState(null)
   const view = viewOf(params)
   const state = useMemo(() => readState(params), [params])
 
@@ -28,9 +29,10 @@ function CollectionPage() {
 
   useEffect(() => { load() }, [load])
 
-  // The Listened pile's size, for its link. Quiet if it fails.
+  // The Listened pile and the albums still to rate, for their links. Quiet if they fail.
   useEffect(() => {
     apiFetch('/pile/count').then(d => setPileCount(d.total)).catch(() => {})
+    apiFetch('/rate?limit=0').then(d => setUnratedCount(d.toGo + d.skipped)).catch(() => {})
   }, [])
 
   // The view's settings: typing replaces the history entry, everything else
@@ -94,6 +96,11 @@ function CollectionPage() {
               </Link>
             ))}
           </nav>
+          {unratedCount > 0 && (
+            <Link to="/rate" className="pile-link" title="Albums in your Collection with no rating, most played first">
+              Rate your Collection <span className="pile-link-count">{unratedCount.toLocaleString()}</span>
+            </Link>
+          )}
           {pileCount > 0 && (
             <Link to="/pile" className="pile-link" title="Albums you've played a lot that aren't in your Collection">
               Listened pile <span className="pile-link-count">{pileCount.toLocaleString()}</span>

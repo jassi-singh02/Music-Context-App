@@ -5,6 +5,7 @@ import CollectionPage from './collection/CollectionPage'
 import ReviewsPage from './ReviewsPage'
 import ArchivePage from './ArchivePage'
 import PilePage from './PilePage'
+import RatePage from './RatePage'
 import AddPage from './AddPage'
 import AlbumPage from './AlbumPage'
 import FindAlbumPage from './FindAlbumPage'
@@ -99,6 +100,7 @@ function App() {
         <Route path="/collection/favorites" element={<Navigate to="/?view=browse" replace />} />
         <Route path="/archive" element={<ArchivePage />} />
         <Route path="/pile" element={<PilePage />} />
+        <Route path="/rate" element={<RatePage />} />
         <Route path="/add" element={<AddPage />} />
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/album/find" element={<FindAlbumPage />} />
