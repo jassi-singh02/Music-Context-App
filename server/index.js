@@ -25,6 +25,7 @@ const inboxRouter = require('./routes/inbox');
 const pileRouter = require('./routes/pile');
 const rateRouter = require('./routes/rate');
 const { createRatePass } = require('./lib/rate-pass');
+const { createReviewStats } = require('./lib/review-stats');
 const { createPile } = require('./lib/pile');
 const { createInbox } = require('./lib/inbox');
 const { createRecs } = require('./lib/recs');
@@ -65,6 +66,7 @@ const savedShelves = db.configured ? createSavedShelves(db) : null;
 // Daily Last.fm library sync (plays). Off when LASTFM_SYNC=off, e.g. for test servers.
 const pile = db.configured ? createPile({ db, minPlays: config.listenedPileMinPlays }) : null;
 const ratePass = db.configured ? createRatePass({ db, shelf, tags }) : null;
+const reviewStats = db.configured ? createReviewStats({ db, ratePass }) : null;
 const lastfmSync = db.configured ? createLastfmSync({ db, lastfm }) : null;
 // What's been written about an album (MusicBrainz, Wikipedia; Discogs live). Never calls Claude.
 const writeups = db.configured ? createWriteups({ db, discogs: createDiscogs({ token: config.discogsToken }) }) : null;
@@ -175,7 +177,7 @@ app.use('/api/lastfm', requireDb, lastfmRouter({ lastfmSync }));
 app.use('/api/albums', requireDb, albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLookup, spotifyAlbums, spotify, moods }));
 app.use('/api/recs', requireDb, recsRouter({ recs }));
 app.use('/api/inbox', requireDb, inboxRouter({ inbox }));
-app.use('/api/log', requireDb, logRouter({ shelf }));
+app.use('/api/log', requireDb, logRouter({ shelf, reviewStats }));
 app.use('/api/pile', requireDb, pileRouter({ pile }));
 app.use('/api/rate', requireDb, rateRouter({ ratePass }));
 app.use('/api/tags', requireDb, tagsRouter({ tags }));

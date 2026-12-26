@@ -241,11 +241,18 @@ function parseReviewsQuery(query) {
   return { year, q: parseQuery(query.q), rating, sort, notesOnly: query.notes === '1', offset: parseOffset(query.offset) };
 }
 
-function logRouter({ shelf }) {
+function logRouter({ shelf, reviewStats = null }) {
   const router = express.Router();
 
   router.get('/', handle(async (req, res) => {
     res.json(await shelf.reviews({ limit: 100, ...parseReviewsQuery(req.query) }));
+  }));
+
+  // The stats band: ?year= for the year's numbers (default this year).
+  router.get('/stats', handle(async (req, res) => {
+    if (!reviewStats) return res.status(503).json({ error: 'Stats aren’t available' });
+    const { year } = parseReviewsQuery({ year: req.query.year });
+    res.json(await reviewStats.stats({ year: year ?? new Date().getFullYear() }));
   }));
 
   router.patch('/:id', handle(async (req, res) => {

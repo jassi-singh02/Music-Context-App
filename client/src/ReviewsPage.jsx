@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { apiFetch } from './api'
 import Icon from './icons'
 import ReviewCard from './reviews/ReviewCard'
+import StatsBand from './reviews/StatsBand'
 
 const RATINGS = [['9plus', '9+'], ['7to8', '7–8.5'], ['under7', 'Under 7'], ['unrated', 'Unrated']]
 const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['high', 'Highest rated'], ['low', 'Lowest rated']]
@@ -44,6 +45,7 @@ function ReviewsPage() {
   const [data, setData] = useState(null) // { entries, total, years, query }
   const [error, setError] = useState('')
   const [loadingMore, setLoadingMore] = useState(false)
+  const [version, setVersion] = useState(0) // bumped after an edit or delete, so the stats refetch
   const [text, setText] = useState(params.get('q') ?? '')
 
   const q = params.get('q')?.trim() ?? ''
@@ -99,6 +101,11 @@ function ReviewsPage() {
     update(Object.fromEntries(FILTER_KEYS.map(k => [k, null])))
   }
 
+  function changed() {
+    load()
+    setVersion(v => v + 1)
+  }
+
   function loadMore() {
     setLoadingMore(true)
     apiFetch(`/log?${queryString}&offset=${data.entries.length}`)
@@ -116,7 +123,8 @@ function ReviewsPage() {
     <section className="reviews" aria-labelledby="reviews-title">
       <header className="collection-head reviews-head">
         <h2 className="section-title" id="reviews-title">
-          Reviews{current && <span className="collection-count"> · {current.total.toLocaleString()} {scope}</span>}
+          {/* The year's count lives in the stats band; the header counts only a search or filter. */}
+          Reviews{current && (filtered || q) && <span className="collection-count"> · {current.total.toLocaleString()} {scope}</span>}
         </h2>
         <label className="collection-search reviews-search">
           <span className="visually-hidden">Search your reviews</span>
@@ -128,6 +136,8 @@ function ReviewsPage() {
             onChange={e => setText(e.target.value)} maxLength={100} autoComplete="off" />
         </label>
       </header>
+
+      <StatsBand year={year} version={version} />
 
       <div className="reviews-tools">
         {years.length > 0 && (
@@ -183,12 +193,12 @@ function ReviewsPage() {
       )}
 
       {current && (byRating
-        ? <ol className="review-list">{groups.map(g => <ReviewCard key={g.key} group={g} onChange={load} onError={setError} />)}</ol>
+        ? <ol className="review-list">{groups.map(g => <ReviewCard key={g.key} group={g} onChange={changed} onError={setError} />)}</ol>
         : byMonth(groups).map(month => (
           <div className="diary-month" key={month.key}>
             <h3 className="diary-month-title" id={`month-${month.key}`}>{month.label}</h3>
             <ol className="review-list">
-              {month.groups.map(g => <ReviewCard key={g.key} group={g} onChange={load} onError={setError} />)}
+              {month.groups.map(g => <ReviewCard key={g.key} group={g} onChange={changed} onError={setError} />)}
             </ol>
           </div>
         )))}

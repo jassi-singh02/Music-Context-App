@@ -40,28 +40,9 @@ export function compact(n) {
 }
 const trim = x => (x >= 100 ? String(Math.round(x)) : x.toFixed(1).replace(/\.0$/, ''))
 
-// Aggregators summarise other critics, so they don't count as one.
-const AGGREGATORS = /metacritic|anydecentmusic|album of the year|aoty/i
-
-// The critics' scores out of ten, averaged: only "x/y" scores, aggregators left out.
-// { average, count } or null.
-export function criticAverage(ratings) {
-  const scores = []
-  for (const r of ratings || []) {
-    if (AGGREGATORS.test(r.publication || '')) continue
-    const m = String(r.score_text || '').match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*$/)
-    if (!m) continue
-    const [value, outOf] = [Number(m[1]), Number(m[2])]
-    if (outOf > 0 && value <= outOf) scores.push((value / outOf) * 10)
-  }
-  if (scores.length === 0) return null
-  return { average: scores.reduce((a, b) => a + b, 0) / scores.length, count: scores.length }
-}
-
-// The aggregator scores (Metacritic first), for the Reviews tab's lead tile.
-export function aggregateScores(ratings) {
-  return (ratings || []).filter(r => AGGREGATORS.test(r.publication || ''))
-}
+// The critics' average and the aggregator scores live in shared/critics.mjs,
+// so the server's "you vs critics" (Reviews) counts them the same way.
+export { criticAverage, aggregateScores } from '../../../shared/critics.mjs'
 
 // "2004-03-19" → "Mar 19, 2004"; "2004-03" → "Mar 2004"; "2004" → "2004".
 export function releaseDate(value) {
