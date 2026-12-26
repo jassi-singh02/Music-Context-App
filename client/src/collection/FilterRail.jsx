@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState } from 'react'
 import { MORE_FACETS, RAIL_FACETS, facetLabel, filterOptions } from './browse'
 import { searchFilters } from '../../../shared/filter-search.mjs'
 import ManageTags from './ManageTags'
+import FilterRow from './FilterRow'
 import Icon from '../icons'
 
 const PREVIEW = 5 // values a filter shows before "Show all"
@@ -9,17 +10,6 @@ const PER_GROUP = 5 // matches per filter in "Find a filter"
 const BAR_MAX = 44 // px, the busiest decade's bar
 
 const albumsText = n => `${n.toLocaleString()} ${n === 1 ? 'album' : 'albums'}`
-
-// One value: a full-width toggle. Values that would give no albums are greyed
-// out, unless picked (so they can be taken off again).
-function FilterRow({ text, count, on, onClick }) {
-  return (
-    <button type="button" className={`filter-row${on ? ' is-on' : ''}`} aria-pressed={on} disabled={count === 0 && !on} onClick={onClick}>
-      <span className="filter-row-name">{text}</span>
-      <span className="filter-row-count">{count.toLocaleString()}<span className="visually-hidden"> {count === 1 ? 'album' : 'albums'}</span></span>
-    </button>
-  )
-}
 
 function MoreButton({ open, onClick, children }) {
   return (
