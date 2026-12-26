@@ -8738,3 +8738,256 @@ button.sleeve-strip:focus-visible {
     background: CanvasText;
   }
 }
+
+/* ------------------------------------------------------------------
+   Reviews stats band (R2): your ratings as a halftone histogram, the
+   year in numbers with a month strip, you vs critics.
+   ------------------------------------------------------------------ */
+.review-stats {
+  --band-ink: color-mix(in srgb, var(--tag) 75%, transparent);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  padding: clamp(1rem, 2.5vw, 1.5rem) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-block {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.stats-label {
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stats-note,
+.stats-empty {
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.stats-note strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stats-rate {
+  justify-self: start;
+}
+
+.review-stats a:not(.k-tool) {
+  color: var(--ink);
+  text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  text-underline-offset: 0.18em;
+}
+
+.review-stats a:not(.k-tool):hover {
+  text-decoration-color: var(--accent);
+}
+
+/* The histogram: one halftone bar per half point, avg and median marked. */
+.hist-bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  height: 84px;
+  margin-top: 0.9rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+.hist-bar {
+  display: block;
+  background: radial-gradient(circle, var(--band-ink) 1.5px, transparent 1.9px) 0 0 / 4px 4px;
+  mix-blend-mode: var(--blend);
+}
+
+.hist-mark {
+  position: absolute;
+  top: -0.9rem;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px solid var(--accent);
+  pointer-events: none;
+}
+
+.hist-mark--med {
+  border-left-style: dashed;
+}
+
+.hist-mark em {
+  position: absolute;
+  top: -0.25rem;
+  right: 4px;
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+  font-style: normal;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* avg reads left of its line, med right of its own, both above the bars. */
+.hist-mark--med {
+  top: -0.9rem;
+}
+
+.hist-mark--med em {
+  right: auto;
+  left: 4px;
+}
+
+.hist-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.2rem;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The year as a spec sheet: big serif numbers between hairlines. */
+.stats-spec {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.stats-spec > div {
+  padding: 0.5rem 0.6rem 0.45rem 0;
+}
+
+.stats-spec > div + div {
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--line);
+}
+
+.stats-spec dt {
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.stats-spec dd {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.6rem, 3.5vw, 2.1rem);
+  font-weight: 500;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.month {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  cursor: pointer;
+}
+
+.month:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.month-bar {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.month-bar > span {
+  width: 100%;
+  background: radial-gradient(circle, var(--band-ink) 1.5px, transparent 1.9px) 0 0 / 4px 4px;
+  mix-blend-mode: var(--blend);
+}
+
+.month:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.month:not(:disabled):is(:hover, :focus-visible) .month-bar > span {
+  background: var(--accent);
+}
+
+.versus + .versus {
+  margin-top: 0.4rem;
+}
+
+.versus-title {
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.versus-list {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.versus-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dashed var(--line);
+  font-family: var(--font-serif);
+}
+
+.versus-list a {
+  color: var(--ink);
+}
+
+.versus-scores {
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.versus-scores strong {
+  color: var(--accent);
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .hist-bar,
+  .month-bar > span {
+    background: CanvasText;
+    mix-blend-mode: normal;
+  }
+}
