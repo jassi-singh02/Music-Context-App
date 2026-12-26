@@ -10,6 +10,10 @@ export default defineConfig({
     cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'],
   },
   server: {
+    // The shelf rules are shared with the server (../shared/shelf-rules.mjs).
+    fs: {
+      allow: ['.', '../shared'],
+    },
     proxy: {
       '/api': 'http://localhost:3001',
     },
