@@ -25,7 +25,9 @@ function needsCheck(row, now = Date.now()) {
   return now - new Date(row.spotify_checked_at).getTime() > RECHECK_DAYS * 24 * 60 * 60 * 1000;
 }
 
-function createSpotifyAlbums({ db, spotify, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+// onChange(albumId): an album's Spotify id or match kind changed (synced
+// playlists and library saves catch up).
+function createSpotifyAlbums({ db, spotify, sleep = ms => new Promise(r => setTimeout(r, ms)), onChange = () => {} }) {
   const inFlight = new Map();
 
   async function loadAlbum(albumId) {
@@ -47,6 +49,7 @@ function createSpotifyAlbums({ db, spotify, sleep = ms => new Promise(r => setTi
         WHERE id = $1 AND spotify_match IS DISTINCT FROM 'manual'`,
       [albumId, result.spotifyId, result.match],
     );
+    if (result.spotifyId !== row.spotify_id || result.match !== row.spotify_match) onChange(albumId);
   }
 
   // Concurrent calls for one album share one run. Errors leave the album

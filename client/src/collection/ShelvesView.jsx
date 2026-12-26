@@ -7,11 +7,14 @@ import { LEDGE_MAX, SPINES_MAX, TOP_SHELF_MAX, buildShelves, savedShelf, topStyl
 import TopShelfEditor from './TopShelfEditor'
 import ManageShelves from './ManageShelves'
 import Icon from '../icons'
+import { SpotifyShelfChip } from './SpotifyShelf'
+import { useSpotifyPlaylists, useSpotifyStatus } from '../spotify'
 
 const BROWSE_COUNTRIES = 8
 const BROWSE_STYLES = 10
 
-function ShelfRow({ shelf, items, total, action }) {
+// spotify: { sync, connected } when the shelf has a playlist (the chip).
+function ShelfRow({ shelf, items, total, action, spotify }) {
   const headingId = `shelf-${shelf.id.replace(/[^a-z0-9]+/gi, '-')}`
   return (
     <section className={`shelf shelf--cabinet shelf--${shelf.style === 'spines' ? 'spines' : 'ledge'}`} aria-labelledby={headingId}>
@@ -21,6 +24,7 @@ function ShelfRow({ shelf, items, total, action }) {
           <p className="shelf-subtitle">{shelf.subtitle}</p>
         </div>
         <div className="shelf-head-actions">
+          {spotify && <SpotifyShelfChip shelfKey={shelf.id} title={shelf.title} sync={spotify.sync} connected={spotify.connected} />}
           {action}
           {total > 0 && (
             <Link className="k-chip" to={`/${browseSearch(shelf.browseQuery)}`} aria-label={`See all ${total} in ${shelf.title}`}>
@@ -37,7 +41,7 @@ function ShelfRow({ shelf, items, total, action }) {
   )
 }
 
-function TopShelf({ entry, albums, onChanged }) {
+function TopShelf({ entry, albums, onChanged, spotify }) {
   const [editing, setEditing] = useState(false)
   if (editing) {
     return (
@@ -61,6 +65,7 @@ function TopShelf({ entry, albums, onChanged }) {
   return (
     <ShelfRow
       {...entry}
+      spotify={spotify}
       action={<button type="button" className="k-tool k-tool--sm" onClick={() => setEditing(true)}><Icon name="order" size={14} />Edit order</button>}
     />
   )
@@ -166,15 +171,25 @@ function ShelvesView({ albums, scrobblesReady, savedShelves = [], onChanged }) {
     () => buildShelves(albums, { scrobblesReady, saved: savedShelves.map(s => savedShelf(s, tagNames)) }),
     [albums, scrobblesReady, savedShelves, tagNames],
   )
+  const spotifyStatus = useSpotifyStatus()
+  const playlists = useSpotifyPlaylists(Boolean(spotifyStatus?.configured))
+  const spotifyFor = shelf => {
+    const sync = playlists?.get(shelf.id)?.sync
+    return sync ? { sync, connected: Boolean(spotifyStatus?.connected) } : null
+  }
   const [top, ...rest] = shelves
+  const manage = (
+    <ManageShelves shelves={savedShelves} tagNames={tagNames} onChanged={onChanged}
+      spotify={spotifyStatus} playlists={playlists} />
+  )
   return (
     <div className="shelves">
-      {top.total > 0 && <TopShelf entry={top} albums={albums} onChanged={onChanged} />}
-      {rest.map(entry => <ShelfRow key={entry.shelf.id} {...entry} />)}
+      {top.total > 0 && <TopShelf entry={top} albums={albums} onChanged={onChanged} spotify={spotifyFor(top.shelf)} />}
+      {rest.map(entry => <ShelfRow key={entry.shelf.id} {...entry} spotify={spotifyFor(entry.shelf)} />)}
       {top.total === 0 && <TopShelf entry={top} albums={albums} onChanged={onChanged} />}
       <p className="shelf-note shelves-own">
-        {savedShelves.length > 0
-          ? <ManageShelves shelves={savedShelves} tagNames={tagNames} onChanged={onChanged} />
+        {savedShelves.length > 0 || spotifyStatus?.connected
+          ? manage
           : 'Make your own shelf: pick filters in Browse all and press “Save as shelf”, or pin a tag.'}
       </p>
       {!scrobblesReady && (

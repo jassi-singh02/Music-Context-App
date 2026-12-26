@@ -36,6 +36,9 @@ function loadConfig(env = process.env) {
     // Optional: the app's Spotify key. Without it albums keep Spotify search links.
     spotifyClientId: env.SPOTIFY_CLIENT_ID || null,
     spotifyClientSecret: env.SPOTIFY_CLIENT_SECRET || null,
+    // Optional: where Spotify sends you back after Connect. Unset, it's the
+    // host you opened the app on + /api/spotify/callback.
+    spotifyRedirectUri: env.SPOTIFY_REDIRECT_URI || null,
     // Listened pile: Last.fm albums with at least this many plays and no shelf entry.
     listenedPileMinPlays: parseMinPlays(env.LISTENED_PILE_MIN_PLAYS),
     appPassword: env.APP_PASSWORD,

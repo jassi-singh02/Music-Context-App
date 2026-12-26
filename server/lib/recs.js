@@ -173,7 +173,7 @@ function toRec(row) {
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null }) {
+function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null }) {
   const inFlight = new Map();
   const topUps = new Map();
 
@@ -544,6 +544,7 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
   async function feedback(id, action, { log = null, tags: tagNames = [] } = {}) {
     let savedAlbumId = null;
     let seedAlbumId = null;
+    let undoneAlbumId = null;
     const result = await db.transaction(async client => {
       const row = await getRec(client, id);
       if (!row) return null;
@@ -559,7 +560,10 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
             [id],
           );
         } else {
-          if (row.feedback === 'saved' || row.feedback === 'heard') await undoShelf(client, row.undo);
+          if (row.feedback === 'saved' || row.feedback === 'heard') {
+            await undoShelf(client, row.undo);
+            undoneAlbumId = row.undo?.albumId ?? null;
+          }
           await client.query(
             `UPDATE recommendations SET feedback = 'pending', snooze_until = NULL, undo = NULL, acted_at = NULL WHERE id = $1`,
             [id],
@@ -601,6 +605,11 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
       else enrichInBackground(db, savedAlbumId);
       spotifyAlbums?.ensureInBackground(savedAlbumId);
       lastfmSync?.fillTrackCounts([savedAlbumId]).catch(error => console.error('Track count:', error.message));
+      if (action === 'collect') spotifyLibrary?.want(savedAlbumId).catch(error => console.error('Spotify library:', error.message));
+    }
+    // An undone Collect comes off your Spotify library again (if it was saved for it).
+    if (undoneAlbumId !== null) {
+      spotifyLibrary?.unwant(Number(undoneAlbumId)).catch(error => console.error('Spotify library:', error.message));
     }
     // × fetches a replacement once the spares run out.
     if (seedAlbumId !== null) {
