@@ -1,6 +1,6 @@
 # Music Console: project brief
 
-Last updated Dec 25, 2026. Context for an AI collaborator joining the project. The full, detailed plan is `MUSIC-CONSOLE-PLAN.md` in the repo root; this brief summarizes it.
+Last updated Dec 26, 2026. Context for an AI collaborator joining the project. The full, detailed plan is `MUSIC-CONSOLE-PLAN.md` in the repo root; this brief summarizes it.
 
 ## What it is
 
@@ -45,13 +45,15 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Shelves:** rows on the Collection's home view. Built-in shelves are computed from data: Top shelf (hand-picked, up to 20), Queue, Recently added, Rated, Reviewed, Haven't played in a while, Only heard part of, and my top styles.
 - **Personal tags:** my own free-text labels on albums ("car", "sadder"). Spellings are unified by a match key ("Lo-Fi" = "lo fi" = "lofi"), near-duplicates get "Did you mean…?", and tags show as tickets with a punched hole (mustard in dark, cobalt in light) so they never read as genres.
 - **Saved shelves:** any combination of Browse all filters saved as a shelf row. Pinning a tag is a shortcut for a shelf whose only rule is that tag.
-- **Browse all:** search, filters (tags, queue, rating, reviewed, source, style, decade, country, artist, label), grouping and sorting over the whole Collection, all in the browser.
+- **Browse all:** search, filters (tags, energy, feel, style, decade, label, artist, country, and more), grouping and sorting over the whole Collection, all in the browser. One "Find a filter" box finds any filter by name; the list sorts and filters from its column headers.
+- **Mood scores:** Energy (Calm, Steady, Loud) and Feel (Dark, Mixed, Bright), averaged from an album's tracks on ReccoBeats. About 83% of the Collection has them; the rest show a dash.
+- **Mood map:** the Collection's covers laid out by those scores, louder up and brighter right. Picking an area lists its albums, ready to save as a shelf.
 - **Archive:** soft delete ("Remove from collection"). Restorable; permanent delete only from the Archive page.
 - **Recommendations:** Claude suggests artist + title with a concrete reason; every rec is resolved against the catalog and filtered (nothing already on the shelf, nothing I've heard a lot, nothing dismissed). There's a Recommendations tab per album and a weekly inbox. Each rec card has **Add** (Queue or Collect), **Rate recommendation** (👍/👎 on the pick, not the album, plus an optional note) and **×** to clear it; a card stays until cleared. Ratings are stored only for now, to feed the rec engine in a later phase.
 
 ## Screens
 
-- **Collection** (home): Shelves view and Browse all, plus a link to the Listened pile.
+- **Collection** (home): Shelves, Browse all and Mood map views, plus a link to the Listened pile.
 - **Album page:** cover, facts, genre chips, personal tags, shelf actions (Add / Queue / Log), and tabs: Album (plays, tracklist with per-track plays), Listening log, Reviews (critic scores and reception from Wikipedia, Discogs rating), Context (Wikipedia summary, people, Discogs styles, links), Recommendations.
 - **Reviews:** every dated log entry, newest first.
 - **History:** Last.fm charts and a listening report.
@@ -63,8 +65,8 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Client:** React 19 + Vite, react-router, Fuse.js for search. Hand-written CSS in a Riso × Japandi look with two themes, light "Paper and ink" and dark "Record sleeve" (Auto / Light / Dark), Archivo + Source Serif 4. Phone-first layouts.
 - **Server:** Express 5 (Node 20), `server/lib/` modules for each concern, `node-pg-migrate` SQL migrations, `node --test` unit tests.
-- **Database:** Postgres on Railway, with a nightly `pg_dump` backup. Main tables: `albums`, `shelf_entries`, `log_entries`, `lastfm_library`, `scrobbles`, `album_writeups`, `artists`, `album_lastfm`, `recommendations`, `pile_dismissals`, `tags`, `album_tags`, `saved_shelves`, `claude_usage`.
-- **Sources:** Last.fm (library, scrobbles, similar artists), Deezer (search, tracklists), MusicBrainz (release groups, country, original year, label), Wikidata and Wikipedia (summaries, reception, ratings, genres), Discogs (live only, per its terms), Claude (recommendations only, logged in `claude_usage`).
+- **Database:** Postgres on Railway, with a nightly `pg_dump` backup. Main tables: `albums`, `shelf_entries`, `log_entries`, `lastfm_library`, `scrobbles`, `album_writeups`, `artists`, `album_lastfm`, `album_moods`, `recommendations`, `pile_dismissals`, `tags`, `album_tags`, `saved_shelves`, `claude_usage`.
+- **Sources:** Last.fm (library, scrobbles, similar artists), Deezer (search, tracklists), MusicBrainz (release groups, country, original year, label), Wikidata and Wikipedia (summaries, reception, ratings, genres), Discogs (live only, per its terms), ReccoBeats (energy and valence, by Spotify album id), Claude (recommendations only, logged in `claude_usage`).
 - **Hosting:** Railway. Migrations run on `npm start`.
 
 ## Where it stands
@@ -80,6 +82,8 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Design pass, part 2 (Dec 25):** fact boxes, status pills and tag tickets everywhere; whole-row clicks in History, the pile and search; bigger rec covers; a one-line phone top bar, with Collection, Reviews and History in the account menu; shorter History rows; the Zine extras (duotone covers on hover, a "New" sticker on new batches, halftone bands between sections, an ink stamp on Add and Log).
 
 Also done: album pages for every album, the liner notes as a sleeve strip on phones, and the installable phone app (PWA). Everything is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
+
+- **Browse all redesign and mood map (Dec 26):** the searchable filter rail, column headers, mood scores and the mood map, on local branches stacked on Spotify slice S3; not merged yet.
 
 **Next**
 

@@ -91,9 +91,10 @@ export function readState(params) {
   }
 }
 
-// Query string for Browse all with these settings (defaults left out).
-export function browseSearch(state = {}) {
-  const params = new URLSearchParams({ view: 'browse' })
+// Query string for Browse all with these settings (defaults left out), or
+// for the mood map, which reads the same filters.
+export function browseSearch(state = {}, view = 'browse') {
+  const params = new URLSearchParams({ view })
   if (state.q) params.set('q', state.q)
   for (const key of FACET_KEYS) for (const v of state[key] || []) params.append(key, v)
   if (state.shelf) params.set('shelf', state.shelf)
@@ -133,6 +134,12 @@ export function orderOf(state, shelf = null) {
   if (state.sortChosen) return state.sort
   if (state.q) return 'best'
   return shelf ? 'shelf' : state.sort
+}
+
+// Filtered albums in that order.
+export function inOrder(albums, order, state, shelf = null) {
+  if (order === 'best') return albums // baseResults already has the best match first
+  return order === 'shelf' ? [...albums].sort(shelf.sort) : sortAlbums(albums, order, { tagIds: state.tag })
 }
 
 // Albums after search and the shelf filter (before facets), a search's best

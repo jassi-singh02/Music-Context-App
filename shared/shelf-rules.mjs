@@ -34,16 +34,16 @@ export function decadeOf(year) {
 }
 
 // How an album feels, in words, from its mood scores (0–100, slice M1):
-// Calm under 40, Loud from 65; Dark under 40, Bright over 55. null: no score.
-export function energyOf(album) {
-  const score = album.mood?.energy
-  return score === undefined || score === null ? null : score < 40 ? 'calm' : score < 65 ? 'steady' : 'loud'
-}
+// Calm under 40, Loud from 65; Dark under 40, Bright over 55. Each band runs
+// from its first score up to the next band's. The mood map draws its lines here.
+export const ENERGY_BANDS = [['calm', 0, 40], ['steady', 40, 65], ['loud', 65, 100]]
+export const FEEL_BANDS = [['dark', 0, 40], ['mixed', 40, 56], ['bright', 56, 100]]
 
-export function feelOf(album) {
-  const score = album.mood?.valence
-  return score === undefined || score === null ? null : score < 40 ? 'dark' : score <= 55 ? 'mixed' : 'bright'
-}
+// The word for a score; null without one.
+const wordFor = (bands, score) => (score === undefined || score === null ? null
+  : (bands.find(([, , to]) => score < to) ?? bands.at(-1))[0])
+export const energyOf = album => wordFor(ENERGY_BANDS, album.mood?.energy)
+export const feelOf = album => wordFor(FEEL_BANDS, album.mood?.valence)
 
 // Filters. Tags, queue, ratings, reviews and source are yours,
 // the rest describe the music. order: 'fixed' keeps `options` order, 'desc'
