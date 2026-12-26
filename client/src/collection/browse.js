@@ -7,10 +7,13 @@ import Fuse from 'fuse.js'
 import { countryName, sourceLabel } from '../shelf'
 import {
   FACETS, FACET_KEYS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey,
-  matchesFacets, matchesFilters, filtersOf, comparatorFor, shelfById,
+  matchesFacets, matchesFilters, filtersOf, comparatorFor, shelfById, isSort, sortName, sortsDown, reverseSort,
 } from '../../../shared/shelf-rules.mjs'
 
-export { FACETS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey, matchesFilters, filtersOf, comparatorFor }
+export {
+  FACETS, SORTS, ratingBand, decadeOf, lastListenedTime, artistSortKey, matchesFilters, filtersOf, comparatorFor,
+  sortName, sortsDown, reverseSort,
+}
 
 // The filter rail, top to bottom. The rest sit under "More filters": few
 // albums are rated or queued, and nearly all share one source.
@@ -43,6 +46,16 @@ export function defaultMeta(album) {
   return [album.year, album.styles[0] && facetLabel('style', album.styles[0])].filter(Boolean).join(' · ')
 }
 
+// When you last listened, short enough for a list column: "Dec 20" this
+// year, "Mar 2024" before that, null if never.
+export function listenedText(album, now = new Date()) {
+  const time = lastListenedTime(album)
+  if (!time) return null
+  const date = new Date(time)
+  return date.toLocaleDateString(undefined, date.getFullYear() === now.getFullYear()
+    ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' })
+}
+
 export function artistLetter(artist) {
   const first = artistSortKey(artist).normalize('NFD').replace(/[̀-ͯ]/g, '')[0] || '#'
   return /[a-z]/.test(first) ? first.toUpperCase() : '#'
@@ -70,7 +83,7 @@ export function readState(params) {
     // The saved shelf being looked at (See all on its row), so changes can update it.
     saved: /^\d{1,12}$/.test(params.get('saved') || '') ? Number(params.get('saved')) : null,
     group: pick('group', GROUPS, 'none'),
-    sort: pick('sort', SORTS, d.sort),
+    sort: isSort(params.get('sort')) ? params.get('sort') : d.sort,
     // A shelf's "See all" keeps the shelf's own order until you pick a sort.
     sortChosen: params.has('sort'),
     layout: pick('layout', [['grid'], ['list']], d.layout),

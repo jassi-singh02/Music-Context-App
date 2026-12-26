@@ -2711,7 +2711,7 @@ select.text-input {
 
 .album-line-link {
   display: grid;
-  grid-template-columns: 44px minmax(0, 2.4fr) minmax(0, 1.2fr) 3.5rem minmax(0, 1fr) 5.5rem;
+  grid-template-columns: var(--list-columns);
   align-items: center;
   gap: 0.85rem;
   padding: 0.5rem 0;
@@ -2851,7 +2851,9 @@ select.text-input {
   }
 
   .album-line-style,
+  .album-line-label,
   .album-line-country,
+  .album-line-listened,
   .album-line-plays {
     display: none;
   }
@@ -7359,8 +7361,12 @@ button.sleeve-strip:focus-visible {
    phone's filter sheet holds the same thing.
    ------------------------------------------------------------------ */
 
+/* Wider than the rest of the page when the window is: the list's columns
+   and the covers use the room. */
 .browse--rail {
   grid-template-columns: 14.5rem minmax(0, 1fr);
+  --wide: min(100vw - 2 * var(--page-pad), 86rem);
+  margin-inline: calc((100% - var(--wide)) / 2);
 }
 
 .browse-rail {
@@ -7665,4 +7671,214 @@ button.sleeve-strip:focus-visible {
   .decade-bar-fill {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   Browse all's list as a table (slice B2, Dec 2026): headers that sort and
+   filter, over rows on the same columns. Country goes first when it's tight,
+   then Label. Phones keep the short row and have no headers.
+   ------------------------------------------------------------------ */
+
+.browse-results--table {
+  container: album-list / inline-size;
+}
+
+/* Before the rules below that hide a column. */
+.list-head-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.album-lines,
+.list-head {
+  --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 4.4rem minmax(0, 1.1fr) minmax(0, 0.95fr) 6.4rem 3.6rem;
+}
+
+@container album-list (max-width: 940px) {
+  .album-lines,
+  .list-head {
+    --list-columns: 44px minmax(0, 2.4fr) minmax(0, 1.1fr) 4.4rem minmax(0, 1.1fr) 6.4rem 3.6rem;
+  }
+
+  .album-line-country {
+    display: none;
+  }
+}
+
+@container album-list (max-width: 700px) {
+  .album-lines,
+  .list-head {
+    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 4.4rem 6.4rem 3.6rem;
+  }
+
+  .album-line-label {
+    display: none;
+  }
+}
+
+@container album-list (max-width: 580px) {
+  .album-lines,
+  .list-head {
+    --list-columns: 44px minmax(0, 2.2fr) minmax(0, 1fr) 4.4rem 3.6rem;
+  }
+
+  .album-line-listened {
+    display: none;
+  }
+}
+
+/* As wide as a row's link: the Spotify button's 34px and its gap stay free. */
+.list-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: var(--list-columns);
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.3rem calc(34px + 0.5rem) 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.list-head .album-line-main {
+  flex-direction: row;
+  grid-column: 1 / 3;
+  gap: 0.6rem;
+}
+
+.list-head .album-line-plays {
+  justify-content: flex-end;
+}
+
+.list-head .album-line-main .column-filter {
+  margin-left: -0.45rem;
+}
+
+.list-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.list-sort:hover {
+  color: var(--ink);
+}
+
+.list-sort.is-on {
+  color: var(--accent);
+}
+
+.column-filter {
+  position: relative;
+  display: inline-flex;
+}
+
+.list-filter {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.list-filter:hover,
+.list-filter:focus-visible,
+.list-filter[aria-expanded='true'] {
+  background: var(--sunken);
+  color: var(--ink);
+  opacity: 1;
+}
+
+.list-filter.is-on {
+  background: var(--accent);
+  color: var(--on-accent);
+  opacity: 1;
+}
+
+.list-filter:focus-visible,
+.list-sort:focus-visible {
+  outline-offset: 0;
+}
+
+.column-panel {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  width: 16rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.album-line-label .column-panel,
+.album-line-country .column-panel {
+  right: 0;
+  left: auto;
+}
+
+.column-find {
+  width: 100%;
+  min-height: 34px;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.86rem;
+}
+
+.column-find:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.column-values {
+  width: 100%;
+  max-height: 17rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.column-panel .filter-row:hover:not(:disabled, .is-on) {
+  background: var(--sunken);
+}
+
+.list-head + .browse-group:not(:has(.browse-group-title)) {
+  margin-top: 0;
+}
+
+/* Group titles stick under the headers. */
+.browse-results--table .browse-group-title {
+  top: 2.3rem;
+}
+
+/* A letter or row jumped to stops below the sticky headers. */
+.browse-results--table .album-line {
+  scroll-margin-top: 4rem;
 }

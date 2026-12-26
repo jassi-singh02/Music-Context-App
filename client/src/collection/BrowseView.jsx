@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { AlbumCard, AlbumRow } from './cards'
 import {
   FACETS, GROUPS, NO_FILTERS, SORTS, applyFacets, artistLetter, baseResults, browseSearch, describeFilters, facetCounts,
-  facetLabel, filtersKey, filtersOf, groupAlbums, orderOf, searchIndex, sortAlbums, tagList,
+  defaults, facetLabel, filtersKey, filtersOf, groupAlbums, orderOf, searchIndex, sortAlbums, sortName, tagList,
 } from './browse'
 import { createShelf, deleteShelf, updateShelf } from '../savedShelves'
 import { UndoToast } from '../RecCard'
@@ -11,6 +11,7 @@ import { UndoToast } from '../RecCard'
 const TOAST_MS = 8000 // as long as the other Undo toasts
 import { shelfById } from './shelves'
 import FilterRail from './FilterRail'
+import ListHeader from './ListHeader'
 import Icon, { CloseButton } from '../icons'
 
 function useIsPhone() {
@@ -171,7 +172,7 @@ function ShelfBar({ state, savedShelves, tagNames, update, onReload, onSaved }) 
         <button type="submit" className="button button--primary" disabled={busy || !name.trim()}>Save shelf</button>
         <button type="button" className="button" onClick={() => setName(null)} disabled={busy}>Cancel</button>
         <span className="shelf-bar-note">
-          Sorted by {SORTS.find(([v]) => v === sort)?.[1].toLowerCase()}; it sits after Queue on the Shelves page.
+          Sorted by {sortName(sort).toLowerCase()}; it sits after Queue on the Shelves page.
         </span>
         {error && <span className="status status--error" role="alert">{error}</span>}
       </form>
@@ -271,7 +272,7 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
   const groups = useMemo(() => groupAlbums(results, state.group), [results, state.group])
   const allQueued = results.length > 0 && results.every(a => a.queuedAt)
 
-  const byArtist = state.group === 'artist' || (state.group === 'none' && order === 'artist')
+  const byArtist = state.group === 'artist' || (state.group === 'none' && (order === 'artist' || order === '-artist'))
   const list = state.layout === 'list'
   // The first album under each letter is the jump target.
   const firstOfLetter = new Map()
@@ -294,6 +295,12 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
     update({ [key]: current.includes(value) ? current.filter(v => v !== value) : [...current, value] })
   }
 
+  // The Sort menu: the order a search or a shelf has until you pick one, then
+  // every sort. A sort turned round in the list's headers is named as it is.
+  const ownOrder = state.q ? 'best' : shelf ? 'shelf' : null
+  const sortOptions = [...(ownOrder ? [[ownOrder, ORDER_NAMES[ownOrder]]] : []), ...SORTS.map(([v, name]) => (order === `-${v}` ? [order, sortName(order)] : [v, name]))]
+  const setSort = sort => update(sort === ownOrder ? { sort: defaults().sort, sortChosen: false } : { sort, sortChosen: true })
+
   const rail = { all: allCounts, counts, state, onToggle: toggle, tagNames, onTagsChanged: tagsChanged }
 
   return (
@@ -307,8 +314,7 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
         <div className="browse-toolbar">
           {phone && <FilterSheet {...rail} resultCount={results.length} />}
           <Select label="Group by" value={state.group} options={GROUPS} onChange={group => update({ group })} />
-          <Select label="Sort" value={order} options={ORDER_NAMES[order] ? [[order, ORDER_NAMES[order]], ...SORTS] : SORTS}
-            onChange={sort => update({ sort, sortChosen: true })} />
+          <Select label="Sort" value={order} options={sortOptions} onChange={setSort} />
           <div className="choices" role="group" aria-label="Layout">
             {[['grid', 'Grid'], ['list', 'List']].map(([v, text]) => (
               <button key={v} type="button" className={`choice${state.layout === v ? ' choice--on' : ''}`}
@@ -333,12 +339,16 @@ function BrowseView({ albums, savedShelves = [], state, update, onReload }) {
             Nothing matches{state.q ? ` “${state.q}”` : ''}. Try fewer filters or another spelling.
           </p>
         ) : (
-          <div className={`browse-results${list && byArtist && phone ? ' browse-results--strip' : ''}`}>
+          <div className={`browse-results${list && byArtist && phone ? ' browse-results--strip' : ''}${list && !phone ? ' browse-results--table' : ''}`}>
+            {list && !phone && (
+              <ListHeader order={order} onSort={setSort} all={allCounts} counts={counts} state={state} onToggle={toggle}
+                onClear={key => update({ [key]: [] })} />
+            )}
             {groups.map(g => (
               <section key={g.key} className="browse-group" aria-label={g.label ?? undefined}>
                 {g.label && <h3 className="browse-group-title">{g.label} <span className="shelf-count">· {g.items.length}</span></h3>}
                 {list ? (
-                  <ul className="album-lines">{g.items.map(a => <AlbumRow key={a.id} album={a} id={targetId(a)} showQueued={!allQueued} />)}</ul>
+                  <ul className="album-lines">{g.items.map(a => <AlbumRow key={a.id} album={a} id={targetId(a)} showQueued={!allQueued} styles={state.style} />)}</ul>
                 ) : (
                   <ul className="album-grid">{g.items.map(a => <AlbumCard key={a.id} album={a} id={targetId(a)} showQueued={!allQueued} />)}</ul>
                 )}

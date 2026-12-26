@@ -1,14 +1,12 @@
 import { Link } from 'react-router'
 import Cover from '../Cover'
 import { countryName } from '../shelf'
-import { defaultMeta, facetLabel } from './browse'
+import { defaultMeta, facetLabel, listenedText } from './browse'
 import { StatusPill, TagTicket } from '../badges'
 import { SpotifyLink } from '../icons'
 
 // Tags after a list row's title; the rest fold into "+N".
 const MAX_ROW_TAGS = 3
-
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 // showQueued: false when every album in the list is queued (the pill would say nothing).
 export function AlbumCard({ album, meta = defaultMeta, id, showQueued = true }) {
@@ -28,8 +26,11 @@ export function AlbumCard({ album, meta = defaultMeta, id, showQueued = true }) 
   )
 }
 
-// List row: small cover, title / artist, style, year, country, plays.
-export function AlbumRow({ album, id, showQueued = true }) {
+// List row: small cover, title / artist, then a cell per column of the
+// list's headers (ListHeader.jsx). styles: the styles being filtered on, so a
+// list of ambient albums says Ambient, not each album's main style.
+export function AlbumRow({ album, id, showQueued = true, styles = [] }) {
+  const style = album.styles.find(s => styles.includes(s)) ?? album.styles[0]
   return (
     <li className="album-line" id={id}>
       <Link to={`/album/${album.id}`} className="album-line-link">
@@ -46,10 +47,14 @@ export function AlbumRow({ album, id, showQueued = true }) {
           </span>
           <span className="album-line-artist">{album.artist}</span>
         </span>
-        <span className="album-line-cell album-line-style">{album.styles[0] ? facetLabel('style', album.styles[0]) : '—'}</span>
+        <span className="album-line-cell album-line-style">{style ? facetLabel('style', style) : '—'}</span>
         <span className="album-line-cell album-line-year">{album.year ?? '—'}</span>
+        <span className="album-line-cell album-line-label">{album.label ?? '—'}</span>
         <span className="album-line-cell album-line-country">{countryName(album.country) ?? '—'}</span>
-        <span className="album-line-cell album-line-plays">{album.plays ? plural(album.plays, 'play') : '—'}</span>
+        <span className="album-line-cell album-line-listened">{listenedText(album) ?? '—'}</span>
+        <span className="album-line-cell album-line-plays">
+          {album.plays ? <>{album.plays.toLocaleString()}<span className="visually-hidden"> {album.plays === 1 ? 'play' : 'plays'}</span></> : '—'}
+        </span>
       </Link>
       <SpotifyLink url={album.spotifyUrl} label={`${album.title} by ${album.artist}`} className="album-line-spotify" />
     </li>

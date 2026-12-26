@@ -83,11 +83,32 @@ export function filtersOf(state) {
 
 // ---- Sorts --------------------------------------------------------------
 
+// Each sort: [key, name, name when reversed]. A sort reversed is written with
+// a minus: "-year" is the oldest first (the URL, saved shelves).
 export const SORTS = [
-  ['plays', 'Most played'], ['added', 'Recently added'], ['year', 'Year'], ['artist', 'Artist A–Z'],
-  ['rating', 'Your rating'], ['logged', 'Times logged'], ['lastListened', 'Last listened'],
-  ['tagged', 'Recently tagged'],
+  ['plays', 'Most played', 'Least played'],
+  ['added', 'Recently added', 'Added longest ago'],
+  ['year', 'Year, newest first', 'Year, oldest first'],
+  ['artist', 'Artist A–Z', 'Artist Z–A'],
+  ['rating', 'Your rating', 'Your rating, lowest first'],
+  ['logged', 'Times logged', 'Times logged, fewest first'],
+  ['lastListened', 'Last listened', 'Longest since listened'],
+  ['tagged', 'Recently tagged', 'Tagged longest ago'],
+  ['title', 'Title A–Z', 'Title Z–A'],
+  ['style', 'Style A–Z', 'Style Z–A'],
+  ['label', 'Label A–Z', 'Label Z–A'],
+  ['country', 'Country A–Z', 'Country Z–A'],
 ]
+
+const sortKey = sort => String(sort).replace(/^-/, '')
+export const isReversed = sort => String(sort).startsWith('-')
+export const reverseSort = sort => (isReversed(sort) ? sortKey(sort) : `-${sort}`)
+export const isSort = sort => typeof sort === 'string' && SORTS.some(([key]) => key === sortKey(sort))
+
+export function sortName(sort) {
+  const [, name, reversed] = SORTS.find(([key]) => key === sortKey(sort)) ?? SORTS[0]
+  return isReversed(sort) ? reversed : name
+}
 
 // The later of the newest dated log entry and the last scrobble, as a time
 // (0 when neither exists).
@@ -112,21 +133,51 @@ function lastTaggedTime(album, tagIds) {
   return latest
 }
 
-export const byArtist = (a, b) => artistSortKey(a.artist).localeCompare(artistSortKey(b.artist)) || a.title.localeCompare(b.title)
-const SORTERS = {
-  plays: (a, b) => (b.plays ?? -1) - (a.plays ?? -1) || byArtist(a, b),
-  added: (a, b) => new Date(b.addedAt) - new Date(a.addedAt),
-  year: (a, b) => (b.year ?? -Infinity) - (a.year ?? -Infinity) || byArtist(a, b),
-  artist: byArtist,
-  rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || byArtist(a, b),
-  logged: (a, b) => b.logCount - a.logCount || byArtist(a, b),
-  lastListened: (a, b) => lastListenedTime(b) - lastListenedTime(a) || byArtist(a, b),
+// Countries sort by name, not code: Germany (DE) under G.
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+function countrySortKey(code) {
+  if (!code) return null
+  try {
+    return regionNames.of(code).toLocaleLowerCase()
+  } catch {
+    return String(code).toLocaleLowerCase()
+  }
 }
 
+export const byArtist = (a, b) => artistSortKey(a.artist).localeCompare(artistSortKey(b.artist)) || a.title.localeCompare(b.title)
+
+// value: what an album sorts by, null when it has none; down: high to low
+// (a sort's usual way round); ties: albums level on it, by artist.
+const SORT_RULES = {
+  plays: { value: a => a.plays, down: true },
+  added: { value: a => new Date(a.addedAt).getTime(), down: true, ties: () => 0 },
+  year: { value: a => a.year, down: true },
+  artist: { value: a => artistSortKey(a.artist) },
+  rating: { value: a => a.rating, down: true },
+  logged: { value: a => a.logCount, down: true },
+  lastListened: { value: a => lastListenedTime(a) || null, down: true },
+  tagged: { value: (a, tagIds) => lastTaggedTime(a, tagIds) || null, down: true },
+  title: { value: a => artistSortKey(a.title) },
+  style: { value: a => a.styles[0]?.toLocaleLowerCase() ?? null },
+  label: { value: a => a.label?.toLocaleLowerCase() ?? null },
+  country: { value: a => countrySortKey(a.country) },
+}
+
+// Does this sort run high to low? (Which way a column's arrow points.)
+export const sortsDown = sort => Boolean(SORT_RULES[sortKey(sort)]?.down) !== isReversed(sort)
+
+// Albums with nothing to sort by go last, whichever way round it is.
 // "Recently tagged" goes by the tags being filtered on (tagIds), if any.
 export function comparatorFor(sort, { tagIds = [] } = {}) {
-  if (sort === 'tagged') return (a, b) => lastTaggedTime(b, tagIds) - lastTaggedTime(a, tagIds) || byArtist(a, b)
-  return SORTERS[sort] || SORTERS.plays
+  const known = isSort(sort) ? sort : 'plays'
+  const { value, ties = byArtist } = SORT_RULES[sortKey(known)]
+  const sign = sortsDown(known) ? -1 : 1
+  return (a, b) => {
+    const x = value(a, tagIds) ?? null
+    const y = value(b, tagIds) ?? null
+    if (x === null || y === null) return (x === null) - (y === null) || ties(a, b)
+    return sign * (typeof x === 'string' ? x.localeCompare(y) : x - y) || ties(a, b)
+  }
 }
 
 // ---- Built-in shelves ---------------------------------------------------
