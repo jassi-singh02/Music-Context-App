@@ -29,7 +29,7 @@ import { countryName, formatTimestamp, sourceLabel } from './shelf'
 const TABS = [
   { id: 'album', label: 'Album' },
   { id: 'log', label: 'Listening log', needsEntry: true },
-  { id: 'reviews', label: 'Reviews' },
+  { id: 'critics', label: 'Critics' },
   { id: 'context', label: 'Context' },
   { id: 'recs', label: 'Recommendations' },
 ]
@@ -74,7 +74,7 @@ function AlbumPage({ id }) {
   // the sleeve strip and its sheet instead (matches .album-body's breakpoint).
   const narrow = useMediaQuery(NARROW)
   const [sheetOpen, setSheetOpen] = useState(false)
-  // Requested as soon as the page opens, so the Context and Reviews tabs are ready when you get there.
+  // Requested as soon as the page opens, so the Context and Critics tabs are ready when you get there.
   const [writeups, setWriteups] = useState({ status: 'loading' })
   const base = `/albums/${encodeURIComponent(id)}`
   const hasTracklist = data?.album?.tracklist?.length > 0
@@ -82,7 +82,9 @@ function AlbumPage({ id }) {
   const listening = useAlbumData(`${base}/listening?tz=${encodeURIComponent(TIME_ZONE)}`, Boolean(data))?.listening ?? null
   const discogs = useAlbumData(`${base}/discogs`, Boolean(writeups.data?.hasDiscogs))?.discogs ?? null
 
-  const tab = TABS.some(t => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'album'
+  // ?tab=reviews is the Critics tab's old name.
+  const askedTab = searchParams.get('tab') === 'reviews' ? 'critics' : searchParams.get('tab')
+  const tab = TABS.some(t => t.id === askedTab) ? askedTab : 'album'
 
   function load() {
     return apiFetch(base)
@@ -326,7 +328,7 @@ function AlbumPage({ id }) {
             </TabPanel>
           )}
 
-          {shownTab === 'reviews' && (
+          {shownTab === 'critics' && (
             <TabPanel id="reviews">
               <ReviewsPanel state={writeups} discogs={discogs} />
             </TabPanel>

@@ -18,7 +18,12 @@ function Diary({ log, onChange }) {
     <>
       {error && <p className="status status--error" role="alert">{error}</p>}
       <ol className="diary" aria-label="Your log">
-        {[...dated, ...undated].map(item => <DiaryEntry key={item.id} item={item} onChange={onChange} onError={setError} />)}
+        {[...dated, ...undated].map(item => (
+          <li key={item.id} className={`diary-entry${item.listenedOn ? '' : ' diary-entry--before'}`}>
+            <DateBlock iso={item.listenedOn} />
+            <DiaryLine item={item} onChange={onChange} onError={setError} />
+          </li>
+        ))}
       </ol>
     </>
   )
@@ -30,23 +35,40 @@ function dateParts(iso) {
   return { date, mo: date.toLocaleDateString(undefined, { month: 'short' }), d, y }
 }
 
-function DiaryEntry({ item, onChange, onError }) {
+function dateLabel(iso) {
+  return iso ? dateParts(iso).date.toLocaleDateString(undefined, { dateStyle: 'long' }) : 'Heard before (no date)'
+}
+
+// The calendar page: month, day, year; "Before · no date" for undated entries.
+export function DateBlock({ iso }) {
+  const parts = iso ? dateParts(iso) : null
+  return (
+    <span className="date-block" aria-hidden="true">
+      <span className="date-mo">{parts ? parts.mo : 'Before'}</span>
+      <span className="date-d">{parts ? parts.d : '·'}</span>
+      <span className="date-y">{parts ? parts.y : 'no date'}</span>
+    </span>
+  )
+}
+
+// One log entry's note, rating stamp and Edit / Delete, editable in place.
+// Shared by the album page's diary and the Reviews page.
+export function DiaryLine({ item, onChange, onError }) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  const parts = item.listenedOn ? dateParts(item.listenedOn) : null
-  const label = parts ? parts.date.toLocaleDateString(undefined, { dateStyle: 'long' }) : 'Heard before (no date)'
+  const label = dateLabel(item.listenedOn)
 
   if (editing) {
     return (
-      <li className="diary-entry diary-entry--editing">
+      <div className="diary-line diary-line--editing">
         <LogForm
           initial={item}
           submitLabel="Save changes"
           onCancel={() => setEditing(false)}
           onSubmit={fields => apiFetch(`/log/${item.id}`, { method: 'PATCH', body: fields }).then(() => { setEditing(false); onChange() })}
         />
-      </li>
+      </div>
     )
   }
 
@@ -59,17 +81,12 @@ function DiaryEntry({ item, onChange, onError }) {
   }
 
   return (
-    <li className={`diary-entry${parts ? '' : ' diary-entry--before'}`}>
-      <span className="date-block" aria-hidden="true">
-        <span className="date-mo">{parts ? parts.mo : 'Before'}</span>
-        <span className="date-d">{parts ? parts.d : '·'}</span>
-        <span className="date-y">{parts ? parts.y : 'no date'}</span>
-      </span>
+    <div className="diary-line">
       <div className="diary-what">
         <span className="visually-hidden">{label}. </span>
         {item.note ? <Expandable text={item.note} id={`diary-note-${item.id}`} paraClass="diary-note" wholeIfShort /> : (
           <p className="diary-note diary-note--empty">
-            {parts ? 'Listened' : 'Heard before you started logging'}
+            {item.listenedOn ? 'Listened' : 'Heard before you started logging'}
             {' · '}
             <button type="button" className="k-ghost" onClick={() => setEditing(true)}>Add your thoughts</button>
           </p>
@@ -95,7 +112,7 @@ function DiaryEntry({ item, onChange, onError }) {
           </button>
         </span>
       </div>
-    </li>
+    </div>
   )
 }
 

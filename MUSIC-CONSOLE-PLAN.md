@@ -151,7 +151,7 @@ Main nav (round 6): **Collection** (default) · **Reviews** · **History**, with
 
 ### 2. Album page
 
-- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, plays / ≈ full listens / times logged / latest rating, the log timeline (undated entries under "Heard before"), source and capture note, queue state, personal tags, what's been written about it (Context tab). Unverified albums show their candidates to pick from.
+- See: cover, year, country, genre/scene chips, tracklist, Spotify link, verified badge, plays / ≈ full listens / times logged / latest rating, the log timeline (undated entries under "Heard before"), source and capture note, queue state, personal tags, what's been written about it (Context tab), what critics said (Critics tab; called Reviews until Dec 26, so the nav's Reviews means only your own). Unverified albums show their candidates to pick from.
 - Do: [Add] (Queue or Collect) when not in the Collection, else [+ Queue] and [Log]; log a listen (optional date, rating 0.5–10, note), edit or delete an entry, tag, link Last.fm plays, open in Spotify, "Remove from collection" (archives).
 
 ### 3. Add album (quick capture, phone-first)
@@ -166,7 +166,8 @@ Main nav (round 6): **Collection** (default) · **Reviews** · **History**, with
 
 ### 5. Reviews (was Diary)
 
-- See: every dated log entry, newest first, grouped by month, Letterboxd-style, with a "With notes only" toggle. Undated entries stay on the album page (the Rated shelf covers them).
+- See (since Dec 26, R1/R2): a stats band (your rating histogram, the year in numbers, entries per month, you vs critics), then every dated log entry as a diary card, one year at a time, under month headings. One album's entries on one day share a card. Undated entries stay off the timeline; they count in the stats and the Rated shelf.
+- Do: pick a year; search titles, artists and notes (every year); filter by rating (9+, 7–8.5, under 7, unrated) and notes only; sort newest, oldest, highest or lowest rated; edit or delete an entry in place; the whole card opens the album.
 
 ### 6. Archive
 
@@ -399,6 +400,11 @@ Slices: **2a** tabbed album page by album id, stored context card, `claude_usage
   - **End state:** "Done for now" or running out of unskipped albums shows a summary: "You rated 40 this session. 14 skipped: go through them? · See your Rated shelf". With nothing left at all: "Every album in your Collection has a rating", with a stamp.
   - Built (Dec 26, branch `slice-rate-d2`): migration `1799020800000_rate-skips` (`shelf_entries.rate_skipped_at`). API: `GET /api/rate` (`?limit=0`–10, default 5; `{ items: [{ entry, tags, skipped, topTrack }], toGo, skipped }`; `limit=0` is the counts alone, for the Collection link), `POST /api/rate/:id/skip`, `DELETE /api/rate/:id/skip`. Saving uses the existing `POST /api/shelf/:id/log`; ← Previous on a saved card edits it with `PATCH /api/log/:id` ("Keep & next" leaves it). The most-played track comes from your scrobbles (`trackPlays`), so the card makes no Last.fm call. The session (counts, the last 20 cards for ← Previous) lives in sessionStorage, so it survives a trip to the album page. On a phone the cover shrinks beside the title so the rating is on the first screen; the shortcut line is hidden on touch screens.
 - **D3** is unchanged: no year until MusicBrainz confirms it, plus a nightly retry.
+- **R1/R2: Reviews redesign (grilled Dec 26).** The Reviews page missed the design pass and the links-and-buttons pass: a plain list, title-only links, rating pills, no tools, no editing, and repeats (Shahen-Shah 3×). D2's undated ratings would never show on it.
+  - **Name:** the nav keeps Reviews; the album page's critics tab becomes **Critics** (`?tab=reviews` still opens it).
+  - **R1, the diary:** the album page's diary cards (calendar date block, cover on a small plate, note, rating stamp, Edit / Delete in place). One album's entries on one day share a card, a dashed line between them. The whole card opens the album. Toolbar: year chips (this year by default, or the latest with entries), search over titles, artists and notes (spans every year), rating chips (9+, 7–8.5, under 7, unrated), "With notes only", sort (newest, oldest, highest, lowest; rating sorts drop the month headings), Clear all. All of it lives in the address.
+  - **R2, the stats band:** your rating histogram (every rated album, dated or not, with average and median) and a "N not rated yet → Rate your Collection" link; the year in numbers (listens, albums, with notes, highest rated); entries per month (click to jump); you vs critics (top 3 each way, gaps of at least 1 point, against the Wikipedia critics' average).
+  - Built R1 (Dec 26, branch `slice-reviews-r1`): `GET /api/log` takes `year`, `q`, `rating` (`9plus | 7to8 | under7 | unrated`), `notes=1`, `sort` (`newest | oldest | high | low`) and `offset`, and returns `years` (years with dated entries, newest first); anything unknown is a 400 (`parseReviewsQuery`). The query is built in `reviewsWhere` (`server/lib/shelf-store.js`); a search matches `%`, `_` and `\` literally. The album page's Diary is split: `DiaryLine` (note, stamp, Edit / Delete, the inline form) and `DateBlock` are shared with the Reviews page's cards. Search replaces the history entry as you type (like the Collection's); chips, sort and years add one, so Back steps through them. On a phone the tools stay on the right of each entry, stamp or not (the album page too).
 
 Themes you choose (moods like "sadder") become personal tags in R6d.
 
