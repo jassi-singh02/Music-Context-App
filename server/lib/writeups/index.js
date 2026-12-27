@@ -10,6 +10,7 @@
 // - one fetch per album at a time (concurrent callers share it).
 // Discogs is live only (its terms cap caching at six hours): see discogs.js.
 const { enrichAlbum } = require('../resolver');
+const { applyStoredYear } = require('../album-years');
 const musicbrainz = require('../musicbrainz');
 const { collectMusicbrainz, collectWikipedia, collectRecord, collectArtist, findPerformer } = require('./collect');
 const { deriveFacts } = require('./derive');
@@ -202,6 +203,9 @@ function createWriteups({ db, discogs = null }) {
         console.error(`Record facts for album ${albumId}:`, error.message);
       }
     }
+
+    // 2c. The album's year: the article's date, else MusicBrainz's first release (D3).
+    await applyStoredYear(db, albumId);
 
     // 3. Classical performer, matched on MusicBrainz by name.
     let performerMbid = rows.performer?.facts?.mbid ?? null;

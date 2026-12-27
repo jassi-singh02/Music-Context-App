@@ -23,13 +23,13 @@ async function prepareAlbum(pick) {
     if (!DEEZER_ID.test(String(pick.id))) throw new ValidationError('Invalid Deezer id');
     const album = await deezer.getAlbum(pick.id);
     const title = album.isClassical ? album.title : stripEdition(album.title);
-    // A stripped edition suffix means Deezer's date is the remaster's, not the
-    // original's. No year beats a wrong one; MusicBrainz fills it in later.
-    const isEdition = title !== album.title;
+    // Deezer's date is often a reissue's: it's kept, never shown. The year
+    // waits for Wikipedia or MusicBrainz (D3, lib/album-years.js).
     return {
       artist: album.artist,
       title,
-      year: isEdition ? null : album.year,
+      year: null,
+      deezerYear: album.year,
       coverUrl: album.coverUrl,
       deezerId: album.deezerId,
       musicbrainzId: null,
@@ -151,6 +151,7 @@ async function prepareFromName(artist, title) {
 
 // Finds the existing row for this album (same Deezer id, same release group, or
 // same normalized artist + title for non-classical), or inserts one. Returns the album id.
+// data.year is MusicBrainz's year (a confirmed one) or null; data.deezerYear is Deezer's.
 async function upsertAlbum(client, data) {
   const artistKey = toKey(data.artist);
   const titleKey = toKey(stripEdition(data.title));
@@ -177,28 +178,32 @@ async function upsertAlbum(client, data) {
       `UPDATE albums SET
          deezer_id      = COALESCE(deezer_id, $2),
          musicbrainz_id = COALESCE(musicbrainz_id, $3),
-         year           = COALESCE(year, $4),
+         -- A MusicBrainz year, unless the Wikipedia article's is stored (D3).
+         year           = CASE WHEN $4::smallint IS NOT NULL AND year_source IS DISTINCT FROM 'wikipedia' THEN $4::smallint ELSE year END,
+         year_source    = CASE WHEN $4::smallint IS NOT NULL AND year_source IS DISTINCT FROM 'wikipedia' THEN 'musicbrainz' ELSE year_source END,
          cover_url      = COALESCE(cover_url, $5),
          upc            = COALESCE(upc, $6),
          tracklist      = COALESCE(tracklist, $7),
          verified       = verified OR $8,
+         deezer_year    = COALESCE(deezer_year, $9),
          updated_at     = now()
        WHERE id = $1
          AND ($2::bigint IS NULL OR NOT EXISTS (SELECT 1 FROM albums o WHERE o.deezer_id = $2 AND o.id <> $1))
          AND ($3::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM albums o WHERE o.musicbrainz_id = $3 AND o.id <> $1))`,
-      [existing.id, data.deezerId, data.musicbrainzId, data.year, data.coverUrl, data.upc,
-        data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified],
+      [existing.id, data.deezerId, data.musicbrainzId, data.year ?? null, data.coverUrl, data.upc,
+        data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified, data.deezerYear ?? null],
     );
     return existing.id;
   }
 
   const inserted = await client.query(
     `INSERT INTO albums (artist, title, artist_key, title_key, year, cover_url, deezer_id, musicbrainz_id,
-                         upc, performers, tracklist, verified)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                         upc, performers, tracklist, verified, year_source, deezer_year)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      RETURNING id`,
-    [data.artist, data.title, artistKey, titleKey, data.year, data.coverUrl, data.deezerId, data.musicbrainzId,
-      data.upc, data.performers, data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified],
+    [data.artist, data.title, artistKey, titleKey, data.year ?? null, data.coverUrl, data.deezerId, data.musicbrainzId,
+      data.upc, data.performers, data.tracklist ? JSON.stringify(data.tracklist) : null, data.verified,
+      data.year ? 'musicbrainz' : null, data.deezerYear ?? null],
   );
   return inserted.rows[0].id;
 }
@@ -243,8 +248,8 @@ function enrichInBackground(db, albumId) {
   enrichAlbum(db, albumId).catch(error => console.error(`Enrich album ${albumId}:`, error.message));
 }
 
-// Background step after a save: link the MusicBrainz release group and the
-// artist's country. Slow (1 req/s limit), so it never blocks a response.
+// Background step after a save: link the MusicBrainz release group (and its
+// year) and the artist's country. Slow (1 req/s limit), so it never blocks a response.
 async function enrichAlbum(db, albumId) {
   const row = (await db.query(
     `SELECT id, artist, title, musicbrainz_id, country, verified,
@@ -264,8 +269,11 @@ async function enrichAlbum(db, albumId) {
     `UPDATE albums SET
        musicbrainz_id = COALESCE(musicbrainz_id, CASE WHEN EXISTS (SELECT 1 FROM albums o WHERE o.musicbrainz_id = $2 AND o.id <> $1) THEN NULL ELSE $2::uuid END),
        country        = COALESCE(country, $3),
-       -- Deezer's date is the edition's (a 2009 remaster); the release group's first date is the original.
-       year           = CASE WHEN year IS NULL THEN $4::smallint ELSE LEAST(year, $4::smallint) END,
+       -- The release group's first date confirms a year (D3), unless the Wikipedia
+       -- article's is stored: that one wins (lib/album-years.js).
+       year           = CASE WHEN year_source = 'wikipedia' THEN year ELSE COALESCE($4::smallint, year) END,
+       year_source    = CASE WHEN year_source = 'wikipedia' THEN year_source
+                             WHEN $4::smallint IS NOT NULL THEN 'musicbrainz' ELSE year_source END,
        updated_at     = now()
      WHERE id = $1`,
     [albumId, rg.id, country, rg.year],

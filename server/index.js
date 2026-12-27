@@ -34,6 +34,7 @@ const { createDiscogs } = require('./lib/writeups/discogs');
 const { createEveryone } = require('./lib/everyone');
 const { createAlbumLookup } = require('./lib/album-lookup');
 const { createAlbumPrep } = require('./lib/album-prep');
+const { createAlbumYears } = require('./lib/album-years');
 const { createSpotify, createGate } = require('./lib/spotify');
 const { createSpotifyAlbums } = require('./lib/spotify-albums');
 const { createReccoBeats } = require('./lib/reccobeats');
@@ -126,7 +127,11 @@ const albumLookup = writeups ? createAlbumLookup({ db, onSaved: id => writeups.e
 // Daily: albums you've just started hearing get their page ready. Off when ALBUM_PREP=off (test servers).
 const albumPrep = albumLookup ? createAlbumPrep({ db, albumLookup, writeups }) : null;
 if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
-const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary, moods }) : null;
+// Years (D3): Collection and rec albums with no confirmed year get another
+// MusicBrainz lookup daily, and rec albums as recs are made. Off when YEARS_CHECK=off (test servers).
+const albumYears = db.configured ? createAlbumYears({ db, writeups }) : null;
+if (albumYears && process.env.YEARS_CHECK !== 'off') albumYears.start();
+const recs = db.configured ? createRecs({ db, claude, lastfm, shelf, tags, lastfmSync, writeups, spotifyAlbums, spotifyLibrary, moods, albumYears }) : null;
 if (lastfmSync && process.env.LASTFM_SYNC !== 'off') lastfmSync.start();
 // Weekly inbox: checked hourly, built when the last batch is over 7 days old.
 // Off when INBOX_RECS=off (test servers too, since each batch calls Claude).
