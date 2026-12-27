@@ -81,20 +81,24 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Design pass, part 2 (Dec 25):** fact boxes, status pills and tag tickets everywhere; whole-row clicks in History, the pile and search; bigger rec covers; a one-line phone top bar, with Collection, Reviews and History in the account menu; shorter History rows; the Zine extras (duotone covers on hover, a "New" sticker on new batches, halftone bands between sections, an ink stamp on Add and Log).
 
-Also done: album pages for every album, the liner notes as a sleeve strip on phones, and the installable phone app (PWA). Everything is merged into `main` and pushed to GitHub (`jassi-singh02/Music-Context-App`).
+Also done: album pages for every album, the liner notes as a sleeve strip on phones, and the installable phone app (PWA).
 
-- **Browse all redesign and mood map (Dec 26):** the searchable filter rail, column headers, mood scores and the mood map, on local branches stacked on Spotify slice S3; not merged yet.
+- **Phase 3, Spotify, shelves as playlists (Dec 25–26):** S1 exact Spotify albums with match fixing, S2 shelf rules on the server, S3 login, shelf playlists that follow their shelf, and Collect saving to your Spotify library; plus a note in the account menu while Spotify has the app paused. Built and merged, but not yet run against Spotify itself: it paused the app until Dec 27.
+- **Browse all redesign and mood map (Dec 26):** the searchable filter rail, column headers, mood scores (ReccoBeats; the AcousticBrainz backup was checked and dropped) and the mood map as a third Collection view.
+- **D2, Rate your Collection (Dec 26):** a pass through unrated, unqueued Collection albums, most played first.
+- **Reviews redesign (Dec 26, R1–R3):** diary entries in columns like Browse all's list, a stats band (rating histogram, listens by month, you vs critics), and filters by column.
+
+Everything above is merged into `main` (GitHub: `jassi-singh02/Music-Context-App`).
 
 **Next**
 
-- **Phase 3, Spotify, shelves as playlists (reworked Dec 25):** any shelf you switch on becomes a private Spotify playlist that follows it (one track per album: your most-played with 5+ plays, else Last.fm's #1, else track 1; one-way, the console wins). Collecting an album saves it to your Spotify library. Slices: S1 exact Spotify albums with match fixing (no login), S2 shelf rules on the server, S3 login, sync and library.
-
-- **D2, Rate your Collection:** a pass through unrated, unqueued Collection albums, most played first; each card offers a rating, an optional note and Skip.
+- **Spotify live check:** once the pause lifts, connect, switch on the Queue, Collect an album and run Save my Collection; check the Spotify panel at phone width.
 - **D3, Years:** show no year until MusicBrainz confirms it (Deezer often reports reissue years), with a nightly retry.
+- **Small leftovers from the design pass:** rec cards repeat the "Claude" source box on every card; the liner notes' Discogs styles still wear tag tickets, which now mean your own tags.
 
 **Later phases**
 
-- **Phase 4, Capture everywhere:** artists and scenes, importing chart images (Claude reads the image, the resolver checks each album), importing Shazam finds.
+- **Phase 4, Capture everywhere:** a two-tap quick add from the phone's home screen, artists and scenes, importing chart images (Claude reads the image, the resolver checks each album), importing Shazam finds.
 - **Phase 5, Dashboard and nudges:** suggestions to log albums I've played through, time listened, a listening-by-country map, a source scoreboard, a weekly email.
 
 **The rec engine** comes last: rec ratings and tags as input, a bigger design job.
