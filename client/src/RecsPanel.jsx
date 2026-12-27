@@ -97,8 +97,10 @@ function FetchingCard() {
       <div className="fetching-cover" aria-hidden="true">
         <span className="fetching-disc" />
       </div>
-      <div className="rec-info">
+      <div className="rec-head">
         <p className="result-title">Digging through the crates…</p>
+      </div>
+      <div className="rec-body">
         <p className="rec-reason">Fetching another album to take that one’s place.</p>
       </div>
     </li>

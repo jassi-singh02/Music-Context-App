@@ -20,6 +20,8 @@ const SHELF_TEXT = { queued: 'In your Queue', collected: 'In your Collection' }
 
 // One rec (R6f): [Add] (Queue or Collect) · [Rate recommendation] · ×.
 // The card stays after Add or a rating until × clears it.
+// Head (title, facts) sits beside the cover; the body goes under both on the
+// album page and phones, and stays beside the cover in the inbox's wide rows.
 // feedback: what useRecFeedback returns.
 export function RecCard({ rec, busy, feedback }) {
   const { album } = rec
@@ -40,7 +42,7 @@ export function RecCard({ rec, busy, feedback }) {
   return (
     <li className={`rec${rec.verified ? '' : ' rec--unverified'}`}>
       <Cover src={album.coverUrl} size="rec" />
-      <div className="rec-info">
+      <div className="rec-head">
         <p className="result-title">{title}</p>
         <p className="result-artist">{album.artist}</p>
         <p className="result-meta badge-line">
@@ -52,6 +54,8 @@ export function RecCard({ rec, busy, feedback }) {
           {note === 'sampled' && <StatusPill status="sampled" small title="You've played some of it, not a full listen" />}
           {!rec.verified && <StatusPill status="unverified" small />}
         </p>
+      </div>
+      <div className="rec-body">
         {rec.reason && <p className="rec-reason">{rec.reason}</p>}
         {!rec.verified && !added && (
           <p className="rec-search">
@@ -78,7 +82,8 @@ export function RecCard({ rec, busy, feedback }) {
             </button>
           )}
           <button type="button" className="action-button rec-rate" disabled={busy} onClick={() => setRating(true)}>
-            <ThumbIcon size={15} /> {rec.verdict ? 'Edit rating' : 'Rate recommendation'}
+            <ThumbIcon size={15} />
+            {rec.verdict ? 'Edit rating' : <span>Rate<span className="rec-rate-word"> recommendation</span></span>}
           </button>
           <SpotifyLink url={album.spotifyUrl} label={`${album.title} by ${album.artist}`} className="rec-spotify" />
         </div>

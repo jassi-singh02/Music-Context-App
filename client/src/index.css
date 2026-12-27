@@ -695,8 +695,9 @@ select.text-input {
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem 1.25rem;
 }
 
 .button:not(.button--primary) {
@@ -721,6 +722,12 @@ select.text-input {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+}
+
+/* The rating slider has a minimum width: it takes its own line in a narrow
+   form instead of running past the edge. */
+.log-form .field--grow {
+  flex-basis: 12rem;
 }
 
 .source-picker .status,
@@ -1912,16 +1919,41 @@ select.text-input {
   list-style: none;
 }
 
+/* Cover | head | ×, with the body under the head. The × sits over the head's
+   corner, so only the title and artist make room for it. */
 .rec {
+  --rec-cover: clamp(88px, 13vw, 128px);
+  --rec-clear: 36px;
   display: grid;
-  grid-template-columns: var(--cover-size) 1fr auto;
-  gap: var(--row-gap);
+  grid-template-columns: var(--rec-cover) minmax(0, 1fr) var(--rec-clear);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--row-gap);
   align-items: start;
   padding: 1.1rem 0;
   border-bottom: 1px solid var(--line);
 }
 
-.rec-info {
+.rec > .cover,
+.rec > .fetching-cover {
+  grid-area: 1 / 1 / span 2;
+}
+
+.rec-head {
+  grid-area: 1 / 2 / auto / -1;
+  min-width: 0;
+}
+
+.rec-head > .result-title,
+.rec-head > .result-artist {
+  padding-right: calc(var(--rec-clear) + 0.5rem);
+}
+
+.rec-clear {
+  grid-area: 1 / 3;
+}
+
+.rec-body {
+  grid-area: 2 / 2;
   min-width: 0;
 }
 
@@ -1991,7 +2023,44 @@ select.text-input {
 
 /* R6f: Add · Rate under the reason; × in the corner. */
 .rec-actions {
+  container-type: inline-size;
+  align-items: center;
   margin-top: 0.75rem;
+}
+
+/* Too narrow for "In your Queue" beside the full label: just "Rate" (screen
+   readers still get both words). */
+@container (max-width: 345px) {
+  .rec-added ~ .rec-rate .rec-rate-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Add's choice on one row, each hint under its word. */
+.rec .add-choice {
+  align-items: stretch;
+  gap: 0.4rem;
+  max-width: 26rem;
+}
+
+.rec .add-choice .button:not(:last-child) {
+  flex: 1 1 7rem;
+}
+
+.rec .add-choice .button {
+  flex-direction: column;
+  gap: 0;
+  padding: 0.4rem 0.6rem;
+  line-height: 1.3;
+}
+
+.rec .add-choice-hint {
+  margin-left: 0;
+  font-size: 0.78rem;
 }
 
 .rec-rate .thumb-icon {
@@ -2002,7 +2071,7 @@ select.text-input {
   display: inline-flex;
   align-items: center;
   min-height: 38px;
-  padding: 0 0.25rem;
+  padding-right: 0.25rem;
   font-family: var(--font-ui);
   font-size: 0.82rem;
   font-weight: 500;
@@ -2287,27 +2356,9 @@ select.text-input {
 
 /* Phone: buttons go under the text, at full tap size. */
 @media (max-width: 600px) {
-  .rec {
-    grid-template-columns: var(--cover-size) 1fr;
-  }
-
   .icon-actions {
     grid-column: 1 / -1;
     justify-content: space-between;
-  }
-
-  .rec {
-    position: relative;
-  }
-
-  .rec-info {
-    padding-right: calc(var(--tap) + 0.25rem);
-  }
-
-  .rec-clear {
-    position: absolute;
-    top: 0.9rem;
-    right: 0;
   }
 
   .icon-button {
@@ -5727,17 +5778,34 @@ details.tv th {
 }
 
 .album-main .rec {
-  grid-template-columns: 88px minmax(0, 1fr) auto;
-  gap: 12px;
+  --rec-cover: 88px;
+  column-gap: 12px;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface) 50%, var(--bg));
 }
 
-.album-main .rec .cover {
-  width: 88px;
-  height: 88px;
+/* The body uses the whole card, with its buttons along the bottom so
+   neighbours line up. */
+.album-main .rec-body {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+}
+
+.album-main .rec-actions {
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+.album-main .rec-verdict {
+  align-self: flex-start;
+}
+
+/* An open Add form makes its card tall: don't stretch the neighbour to match. */
+.album-main .rec-list:has(.add-choice, .log-form) {
+  align-items: start;
 }
 
 /* Liner notes: the side column card. */
@@ -6453,12 +6521,7 @@ button.sleeve-strip:focus-visible {
   }
 
   .album-main .rec {
-    grid-template-columns: 64px minmax(0, 1fr) auto;
-  }
-
-  .album-main .rec .cover {
-    width: 64px;
-    height: 64px;
+    --rec-cover: 64px;
   }
 }
 
@@ -6953,11 +7016,6 @@ button.sleeve-strip:focus-visible {
   height: var(--rec-cover);
 }
 
-.rec {
-  --rec-cover: clamp(88px, 13vw, 128px);
-  grid-template-columns: var(--rec-cover) minmax(0, 1fr) auto;
-}
-
 .rec .fetching-cover {
   width: var(--rec-cover);
 }
@@ -6965,18 +7023,38 @@ button.sleeve-strip:focus-visible {
 @media (max-width: 600px) {
   .rec {
     --rec-cover: 88px;
-    grid-template-columns: var(--rec-cover) minmax(0, 1fr);
+    --rec-clear: var(--tap);
+  }
+}
+
+/* Album page cards and phones: the body runs the full width, under the cover. */
+.album-main .rec > .cover,
+.album-main .rec > .fetching-cover {
+  grid-row: 1;
+}
+
+.album-main .rec-body {
+  grid-column: 1 / -1;
+  margin-top: 0.75rem;
+}
+
+.album-main .rec-body > .rec-reason {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .rec > .cover,
+  .rec > .fetching-cover {
+    grid-row: 1;
   }
 
-  /* The pinned × only sits beside the title and artist: the reason, badges
-     and buttons below get the full width. */
-  .rec-info {
-    padding-right: 0;
+  .rec-body {
+    grid-column: 1 / -1;
+    margin-top: 0.75rem;
   }
 
-  .rec-info > .result-title,
-  .rec-info > .result-artist {
-    padding-right: calc(var(--tap) + 0.25rem);
+  .rec-body > .rec-reason {
+    margin-top: 0;
   }
 }
 
@@ -7319,7 +7397,7 @@ button.sleeve-strip:focus-visible {
 }
 
 .rec-actions .rec-spotify {
-  margin-left: auto;
+  margin: 0 0 0 auto;
 }
 
 .foot-spotify {
