@@ -3,7 +3,6 @@ const { prepareAlbum, upsertAlbum, enrichInBackground, needsEnrichment } = requi
 const { parseEntryPatch, parseLogEntry, parseNewEntry, ValidationError } = require('../lib/shelf-rules');
 const { UpstreamError } = require('../lib/http');
 const { parseTagNames } = require('../lib/tags');
-const { RATING_BUCKETS, REVIEW_SORTS } = require('../lib/shelf-store');
 
 const ID = /^\d{1,12}$/;
 
@@ -229,30 +228,17 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spot
   return router;
 }
 
-// The Reviews tab's query: ?year=2026&q=&rating=9plus|7to8|under7|unrated
-// &notes=1&sort=newest|oldest|high|low&offset=. Anything else is a 400.
-function parseReviewsQuery(query) {
-  const year = query.year === undefined || query.year === '' ? null : Number(query.year);
-  if (year !== null && !(Number.isInteger(year) && year >= 1900 && year <= 2100)) throw new ValidationError('Invalid year');
-  const rating = query.rating || null;
-  if (rating !== null && !Object.hasOwn(RATING_BUCKETS, rating)) throw new ValidationError('Invalid rating filter');
-  const sort = query.sort || 'newest';
-  if (!Object.hasOwn(REVIEW_SORTS, sort)) throw new ValidationError('Invalid sort');
-  return { year, q: parseQuery(query.q), rating, sort, notesOnly: query.notes === '1', offset: parseOffset(query.offset) };
-}
-
 function logRouter({ shelf, reviewStats = null }) {
   const router = express.Router();
 
   router.get('/', handle(async (req, res) => {
-    res.json(await shelf.reviews({ limit: 100, ...parseReviewsQuery(req.query) }));
+    res.json(await shelf.reviews());
   }));
 
-  // The stats band: ?year= for the year's numbers (default this year).
+  // The stats band's all-time parts (the page counts the rest itself).
   router.get('/stats', handle(async (req, res) => {
     if (!reviewStats) return res.status(503).json({ error: 'Stats aren’t available' });
-    const { year } = parseReviewsQuery({ year: req.query.year });
-    res.json(await reviewStats.stats({ year: year ?? new Date().getFullYear() }));
+    res.json(await reviewStats.stats());
   }));
 
   router.patch('/:id', handle(async (req, res) => {
@@ -270,4 +256,4 @@ function logRouter({ shelf, reviewStats = null }) {
   return router;
 }
 
-module.exports = { shelfRouter, logRouter, parseReviewsQuery };
+module.exports = { shelfRouter, logRouter };

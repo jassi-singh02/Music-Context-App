@@ -137,43 +137,9 @@ function toLogEntry(row) {
   };
 }
 
-// Reviews: the entry's own rating, by bucket.
-const RATING_BUCKETS = {
-  '9plus': 'l.rating >= 9',
-  '7to8': 'l.rating >= 7 AND l.rating < 9',
-  under7: 'l.rating < 7',
-  unrated: 'l.rating IS NULL',
-};
-
-// Rating sorts put unrated entries last, then newest first.
-const REVIEW_SORTS = {
-  newest: 'l.listened_on DESC, l.created_at DESC',
-  oldest: 'l.listened_on ASC, l.created_at ASC',
-  high: 'l.rating DESC NULLS LAST, l.listened_on DESC, l.created_at DESC',
-  low: 'l.rating ASC NULLS LAST, l.listened_on DESC, l.created_at DESC',
-};
-
-// LIKE treats % and _ as wildcards and \ as the escape: match them literally.
-const likeText = text => `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
-
-// The WHERE clause and its params for reviews(). A search ignores the year,
-// so it spans every year.
-function reviewsWhere({ notesOnly = false, year = null, q = '', rating = null } = {}) {
-  const clauses = ['s.archived_at IS NULL', 'l.listened_on IS NOT NULL'];
-  const params = [];
-  if (notesOnly) clauses.push('l.note IS NOT NULL');
-  if (q) {
-    params.push(likeText(q));
-    const p = `$${params.length}`;
-    clauses.push(`(a.title ILIKE ${p} OR a.artist ILIKE ${p} OR l.note ILIKE ${p})`);
-  } else if (year) {
-    params.push(`${year}-01-01`);
-    const p = `$${params.length}::date`;
-    clauses.push(`l.listened_on >= ${p} AND l.listened_on < ${p} + interval '1 year'`);
-  }
-  if (rating && RATING_BUCKETS[rating]) clauses.push(`(${RATING_BUCKETS[rating]})`);
-  return { where: clauses.join(' AND '), params };
-}
+// Reviews loads every dated entry at once and filters in the browser, as
+// Browse all does; this many is far more than a diary holds.
+const REVIEWS_CAP = 5000;
 
 // Compact state for action rows on search results and History charts.
 function toState(row) {
@@ -380,36 +346,26 @@ function createShelfStore(db) {
     });
   }
 
-  // Reviews: dated log entries on non-archived albums (undated "heard
-  // before" entries stay on the album page). Filters as in reviewsWhere;
-  // sort as in REVIEW_SORTS. { entries, total, years }, where years are the
-  // years with dated entries, newest first, for the year picker.
-  async function reviews({ limit = 100, offset = 0, notesOnly = false, year = null, q = '', rating = null, sort = 'newest' } = {}) {
-    const { where, params } = reviewsWhere({ notesOnly, year, q, rating });
-    const n = params.length;
-    const [rows, count, years] = await Promise.all([
+  // Reviews: every dated log entry of a Collection album, newest first
+  // (undated "heard before" entries stay on the album page). The page
+  // filters, sorts and counts them itself. { entries, total }.
+  async function reviews() {
+    const where = 's.archived_at IS NULL AND l.listened_on IS NOT NULL';
+    const [rows, count] = await Promise.all([
       db.query(
         `SELECT l.*, s.id AS entry_id, s.album_id, a.artist, a.title, a.year, a.cover_url
          FROM log_entries l
          JOIN shelf_entries s ON s.id = l.shelf_entry_id
          JOIN albums a ON a.id = s.album_id
          WHERE ${where}
-         ORDER BY ${REVIEW_SORTS[sort] ?? REVIEW_SORTS.newest}
-         LIMIT $${n + 1} OFFSET $${n + 2}`,
-        [...params, limit, offset],
+         ORDER BY l.listened_on DESC, l.created_at DESC
+         LIMIT $1`,
+        [REVIEWS_CAP],
       ),
       db.query(
         `SELECT count(*)::int AS n FROM log_entries l
          JOIN shelf_entries s ON s.id = l.shelf_entry_id
-         JOIN albums a ON a.id = s.album_id
          WHERE ${where}`,
-        params,
-      ),
-      db.query(
-        `SELECT DISTINCT extract(year FROM l.listened_on)::int AS y FROM log_entries l
-         JOIN shelf_entries s ON s.id = l.shelf_entry_id
-         WHERE s.archived_at IS NULL AND l.listened_on IS NOT NULL
-         ORDER BY y DESC`,
       ),
     ]);
     return {
@@ -420,7 +376,6 @@ function createShelfStore(db) {
         album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
       })),
       total: count.rows[0].n,
-      years: years.rows.map(r => r.y),
     };
   }
 
@@ -593,4 +548,4 @@ function createShelfStore(db) {
   };
 }
 
-module.exports = { createShelfStore, PLAYS_JOIN, reviewsWhere, RATING_BUCKETS, REVIEW_SORTS };
+module.exports = { createShelfStore, PLAYS_JOIN, REVIEWS_CAP };

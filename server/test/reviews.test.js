@@ -1,41 +1,33 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { reviewsWhere, REVIEW_SORTS } = require('../lib/shelf-store');
-const { parseReviewsQuery } = require('../routes/shelf');
+const { createShelfStore, REVIEWS_CAP } = require('../lib/shelf-store');
 
-test('reviews: dated entries of Collection albums, nothing else by default', () => {
-  const { where, params } = reviewsWhere();
-  assert.equal(where, 's.archived_at IS NULL AND l.listened_on IS NOT NULL');
-  assert.deepEqual(params, []);
-});
+test('reviews: every dated entry of a Collection album, newest first, with the album year', async () => {
+  const seen = [];
+  const db = {
+    async query(sql, params) {
+      seen.push({ sql, params });
+      if (/count\(\*\)/.test(sql)) return { rows: [{ n: 2 }] };
+      return {
+        rows: [
+          { id: '7', listened_on: '2026-12-20', rating: '9.5', note: 'on headphones', created_at: 't', updated_at: 't',
+            entry_id: '3', album_id: '11', artist: 'Kraftwerk', title: 'Trans-Europe Express', year: 1977, cover_url: null },
+          { id: '5', listened_on: '2026-11-02', rating: null, note: null, created_at: 't', updated_at: 't',
+            entry_id: '4', album_id: '12', artist: 'Ween', title: 'Quebec', year: 2003, cover_url: 'c.jpg' },
+        ],
+      };
+    },
+  };
+  const result = await createShelfStore(db).reviews();
+  assert.equal(result.total, 2);
+  assert.equal('years' in result, false);
+  assert.deepEqual(result.entries[0].album, { artist: 'Kraftwerk', title: 'Trans-Europe Express', year: 1977, coverUrl: null });
+  assert.equal(result.entries[0].rating, 9.5);
+  assert.equal(result.entries[1].rating, null);
+  assert.equal(result.entries[1].albumId, 12);
 
-test('reviews: a year is a date range; notes only and a rating bucket add clauses', () => {
-  const { where, params } = reviewsWhere({ year: 2026, notesOnly: true, rating: '7to8' });
-  assert.match(where, /l\.note IS NOT NULL/);
-  assert.match(where, /l\.listened_on >= \$1::date AND l\.listened_on < \$1::date \+ interval '1 year'/);
-  assert.match(where, /\(l\.rating >= 7 AND l\.rating < 9\)/);
-  assert.deepEqual(params, ['2026-01-01']);
-});
-
-test('reviews: a search spans every year and matches %, _ and \\ literally', () => {
-  const { where, params } = reviewsWhere({ year: 2026, q: '100%_a\\b' });
-  assert.doesNotMatch(where, /interval/);
-  assert.match(where, /a\.title ILIKE \$1 OR a\.artist ILIKE \$1 OR l\.note ILIKE \$1/);
-  assert.deepEqual(params, ['%100\\%\\_a\\\\b%']);
-});
-
-test('reviews: rating sorts put unrated entries last', () => {
-  assert.match(REVIEW_SORTS.high, /^l\.rating DESC NULLS LAST/);
-  assert.match(REVIEW_SORTS.low, /^l\.rating ASC NULLS LAST/);
-});
-
-test('reviews query: defaults, values, and 400s for anything unknown', () => {
-  assert.deepEqual(parseReviewsQuery({}), { year: null, q: '', rating: null, sort: 'newest', notesOnly: false, offset: 0 });
-  assert.deepEqual(
-    parseReviewsQuery({ year: '2025', q: ' headphones ', rating: 'unrated', sort: 'high', notes: '1', offset: '100' }),
-    { year: 2025, q: 'headphones', rating: 'unrated', sort: 'high', notesOnly: true, offset: 100 },
-  );
-  for (const bad of [{ year: 'x' }, { year: '25.5' }, { rating: 'great' }, { sort: 'random' }, { rating: 'constructor' }, { q: 'x'.repeat(101) }]) {
-    assert.throws(() => parseReviewsQuery(bad), /Invalid|under 100/);
-  }
+  const list = seen.find(q => !/count\(\*\)/.test(q.sql));
+  assert.match(list.sql, /s\.archived_at IS NULL AND l\.listened_on IS NOT NULL/);
+  assert.match(list.sql, /ORDER BY l\.listened_on DESC, l\.created_at DESC/);
+  assert.deepEqual(list.params, [REVIEWS_CAP]);
 });
