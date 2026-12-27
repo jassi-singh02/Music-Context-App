@@ -1227,7 +1227,8 @@ select.text-input {
   white-space: pre-line;
 }
 
-/* The Reviews page: a toolbar, then diary cards (one per album per day). */
+/* The Reviews page (R3): column headers like Browse all's list, then one
+   row per album per day, each entry's note running under it. */
 .reviews-head {
   margin-bottom: 0;
 }
@@ -1236,50 +1237,158 @@ select.text-input {
   max-width: 24rem;
 }
 
-.reviews-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem 1rem;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid var(--line);
+.review-list-wrap {
+  margin-top: 1rem;
 }
 
-.reviews-years {
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: thin;
+.review-head,
+.review-row {
+  --review-columns: 64px 52px minmax(0, 1fr) 4.8rem 3.6rem 4.4rem;
 }
 
-.reviews-years .choice {
-  flex: none;
-  font-variant-numeric: tabular-nums;
+/* .list-head comes later in the file: two classes win. */
+.list-head.review-head {
+  grid-template-columns: var(--review-columns);
+  padding: 0.3rem 0.5rem;
 }
 
-.review-list {
+/* Listened spans the date and the cover, so Album sits over the titles. */
+.review-cell-date {
+  grid-column: 1 / 3;
+}
+
+.review-cell-main {
+  grid-column: 3;
+  gap: 0.6rem;
+}
+
+.review-cell-rating {
+  grid-column: 5 / 7;
+}
+
+/* Panels near the right edge open leftwards; the calendar and ranges need
+   room. (.column-panel comes later in the file: two classes win.) */
+.column-panel.column-panel--end {
+  right: 0;
+  left: auto;
+}
+
+.column-panel.column-panel--wide {
+  width: 21rem;
+  max-width: calc(100vw - 2rem);
+}
+
+.panel-stack {
   display: grid;
-  gap: 10px;
-  margin: 0.75rem 0 0;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.review-rows {
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.review-card {
+.review-row {
   display: grid;
-  grid-template-columns: 56px 64px minmax(0, 1fr);
+  grid-template-columns: var(--review-columns);
   align-items: start;
-  gap: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+  column-gap: 0.85rem;
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-row > .date-block {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.review-row > .review-plate {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.review-main {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.review-released {
+  grid-column: 4;
+  grid-row: 1;
+  padding-top: 0.15rem;
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-row-year {
+  display: none;
+}
+
+/* Each entry's parts take the row's cells: note under the title, stamp and
+   tools in the Rating column. The day's first entry shares the title's row;
+   another that day gets a row of its own. */
+.review-row > .diary-line:not(.diary-line--editing),
+.review-row > .diary-line:not(.diary-line--editing) > .diary-side {
+  display: contents;
+}
+
+.review-row .diary-what {
+  grid-column: 3 / 5;
+  min-width: 0;
+  margin-top: 0.3rem;
+}
+
+.review-row .diary-note {
+  margin-top: 0;
+}
+
+.review-row .diary-side > .stamp {
+  grid-column: 5;
+  justify-self: center;
+}
+
+.review-row .diary-side > .row-tools {
+  grid-column: 6;
+  justify-self: end;
+}
+
+.review-released + .diary-line .diary-what {
+  grid-row: 2;
+}
+
+.review-released + .diary-line .diary-side > * {
+  grid-row: 1;
+}
+
+.diary-line ~ .diary-line .diary-what {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--line);
+}
+
+.diary-line ~ .diary-line .diary-side > * {
+  margin-top: 0.9rem;
+}
+
+.review-row > .diary-line--editing {
+  grid-column: 3 / -1;
+  margin-top: 0.5rem;
+}
+
+.review-released + .diary-line--editing {
+  grid-row: 2;
 }
 
 /* A small printed plate: the second ink offset behind the cover. */
 .review-plate {
   position: relative;
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
 }
 
 .review-plate::before {
@@ -1298,42 +1407,42 @@ select.text-input {
   height: 100%;
 }
 
-.review-year {
-  color: var(--muted);
+.review-rows .stamp {
+  width: 44px;
+  height: 44px;
+  font-size: 1rem;
 }
 
-.review-lines {
-  display: grid;
-  gap: 0.6rem;
-  margin-top: 0.35rem;
-}
-
-/* Two entries on one card: a hairline between them. */
-.review-lines > .diary-line + .diary-line {
-  padding-top: 0.6rem;
-  border-top: 1px dashed var(--line);
-}
-
-.review-card .diary-note {
-  margin-top: 0;
-}
-
-/* Stamp and tools side by side, so a rated card stays short. */
-.review-card .diary-side {
-  grid-auto-flow: column;
+.review-phone-tools {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.review-sheet-group + .review-sheet-group {
+  margin-top: 1.25rem;
+}
+
+.review-sheet-group .column-find {
+  width: 100%;
 }
 
 @media (max-width: 600px) {
-  .reviews-tools {
-    gap: 0.5rem 0.75rem;
+  .review-row {
+    --review-columns: 48px 44px minmax(0, 1fr) auto auto;
+    column-gap: 0.6rem;
+    padding: 0.65rem 0;
   }
 
-  .review-card {
-    grid-template-columns: 48px 48px minmax(0, 1fr);
-    gap: 10px;
-    padding: 10px;
+  .review-released {
+    display: none;
+  }
+
+  .review-row-year {
+    display: inline;
   }
 
   .review-plate {
@@ -1343,6 +1452,35 @@ select.text-input {
 
   .review-plate::before {
     transform: translate(4px, 4px);
+  }
+
+  /* The title gets the row's whole width; the day's first stamp and tools
+     drop beside its note. */
+  .review-main {
+    grid-column: 3 / -1;
+  }
+
+  .review-row .diary-what {
+    grid-column: 3 / 4;
+  }
+
+  .review-released + .diary-line .diary-side > * {
+    grid-row: 2;
+    margin-top: 0.3rem;
+  }
+
+  .review-row .diary-side > .stamp {
+    grid-column: 4;
+  }
+
+  .review-row .diary-side > .row-tools {
+    grid-column: 5;
+  }
+
+  .review-rows .stamp {
+    width: 38px;
+    height: 38px;
+    font-size: 0.9rem;
   }
 }
 
@@ -8794,11 +8932,16 @@ button.sleeve-strip:focus-visible {
   text-decoration-color: var(--accent);
 }
 
-/* The histogram: one halftone bar per half point, avg and median marked. */
-.hist-bars {
+/* A range histogram: halftone bars, two handles under them. Bars in the
+   range print in the second ink; the rest fade. Rating and release year. */
+.range-hist {
+  --band-ink: color-mix(in srgb, var(--tag) 75%, transparent);
+  width: 100%;
+}
+
+.range-hist-bars {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
   align-items: end;
   gap: 2px;
   height: 84px;
@@ -8806,10 +8949,143 @@ button.sleeve-strip:focus-visible {
   border-bottom: 1px solid var(--ink);
 }
 
-.hist-bar {
+.column-panel .range-hist-bars {
+  height: 64px;
+  margin-top: 0.2rem;
+}
+
+.range-hist-bar {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.range-hist-bar > span {
   display: block;
+  width: 100%;
   background: radial-gradient(circle, var(--band-ink) 1.5px, transparent 1.9px) 0 0 / 4px 4px;
   mix-blend-mode: var(--blend);
+}
+
+.range-hist.is-narrowed .range-hist-bar:not(.is-in) > span {
+  opacity: 0.3;
+}
+
+.range-hist.is-narrowed .range-hist-bar.is-in > span {
+  background: radial-gradient(circle, var(--accent) 1.6px, transparent 2px) 0 0 / 4px 4px;
+}
+
+.range-hist-bar:hover > span {
+  opacity: 1;
+  background: var(--accent);
+}
+
+/* Two range inputs on one track: only their thumbs take the pointer. */
+.range-hist-track {
+  position: relative;
+  height: 22px;
+}
+
+.range-hist-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--line);
+  transform: translateY(-50%);
+}
+
+.range-hist-fill {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+.range-hist-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.range-hist-track input.is-top {
+  z-index: 1;
+}
+
+.range-hist-track input::-webkit-slider-runnable-track {
+  background: none;
+}
+
+.range-hist-track input::-moz-range-track {
+  background: none;
+}
+
+.range-hist-track input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  pointer-events: auto;
+  cursor: grab;
+  -webkit-appearance: none;
+}
+
+.range-hist-track input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.range-hist-track input:focus-visible {
+  outline: none;
+}
+
+.range-hist-track input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.range-hist-track input:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.range-hist-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.range-hist-value {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.range-hist.is-narrowed .range-hist-value {
+  color: var(--accent);
 }
 
 .hist-mark {
@@ -8846,16 +9122,6 @@ button.sleeve-strip:focus-visible {
   left: 4px;
 }
 
-.hist-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.2rem;
-  font-family: var(--font-ui);
-  font-size: 0.68rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 /* The year as a spec sheet: big serif numbers between hairlines. */
 .stats-spec {
   display: grid;
@@ -8889,54 +9155,116 @@ button.sleeve-strip:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.months {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* When you listened: a year a row, a month a cell, halftone by listens.
+   The picked span is filled with the accent; its ends are outlined. */
+.month-cal {
+  width: 100%;
 }
 
-.month {
+.month-cal-grid {
   display: grid;
-  justify-items: center;
-  gap: 2px;
-  width: 100%;
-  padding: 0;
+  grid-template-columns: 2.6rem repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+.month-cal-row {
+  display: contents;
+}
+
+.month-cal-letter {
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.month-cal-year {
+  padding: 0.1rem 0;
   border: 0;
+  border-radius: 3px;
   background: none;
   color: var(--muted);
   font-family: var(--font-ui);
-  font-size: 0.66rem;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
   cursor: pointer;
 }
 
-.month:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.month-bar {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  height: 28px;
-  border-bottom: 1px solid var(--line);
-}
-
-.month-bar > span {
-  width: 100%;
-  background: radial-gradient(circle, var(--band-ink) 1.5px, transparent 1.9px) 0 0 / 4px 4px;
-  mix-blend-mode: var(--blend);
-}
-
-.month:not(:disabled):is(:hover, :focus-visible) {
+.month-cal-year:hover,
+.month-cal-year.is-on {
   color: var(--accent);
 }
 
-.month:not(:disabled):is(:hover, :focus-visible) .month-bar > span {
-  background: var(--accent);
+.month-cal-cell {
+  aspect-ratio: 1;
+  min-height: 18px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.month-cal-cell.lvl-1 { background: radial-gradient(circle, var(--band-ink, var(--tag)) 0.9px, transparent 1.3px) 0 0 / 4px 4px; }
+.month-cal-cell.lvl-2 { background: radial-gradient(circle, var(--band-ink, var(--tag)) 1.3px, transparent 1.7px) 0 0 / 4px 4px; }
+.month-cal-cell.lvl-3 { background: radial-gradient(circle, var(--band-ink, var(--tag)) 1.7px, transparent 2.1px) 0 0 / 4px 4px; }
+.month-cal-cell.lvl-4 { background: var(--band-ink, var(--tag)); }
+
+.month-cal-cell:hover {
+  border-color: var(--accent);
+}
+
+.month-cal-cell.is-on {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.month-cal-cell.is-edge {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.month-cal-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.6rem;
+  margin-top: 0.3rem;
+  font-family: var(--font-ui);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.month-cal-hint--touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .month-cal-hint--mouse {
+    display: none;
+  }
+
+  .month-cal-hint--touch {
+    display: inline;
+  }
+}
+
+.month-cal-foot .k-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.column-panel .month-cal-grid {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.stats-scope {
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .versus + .versus {
@@ -8985,8 +9313,10 @@ button.sleeve-strip:focus-visible {
 }
 
 @media (prefers-contrast: more), (forced-colors: active) {
-  .hist-bar,
-  .month-bar > span {
+  .range-hist-bar > span,
+  .range-hist.is-narrowed .range-hist-bar.is-in > span,
+  .month-cal-cell.lvl-4,
+  .month-cal-cell.is-on {
     background: CanvasText;
     mix-blend-mode: normal;
   }

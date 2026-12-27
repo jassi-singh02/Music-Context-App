@@ -1,7 +1,7 @@
-// The Reviews page's stats band (R2). All-time: your ratings (every
-// Collection album's current rating, dated or undated, so D2's ratings count)
-// and where you and the critics disagree most. For one year: listens logged,
-// albums, entries with notes, the highest rated, and entries per month.
+// The Reviews page's stats band: the all-time parts. Your ratings (every
+// Collection album's current rating, dated or undated, so D2's ratings count),
+// how many are still unrated, and where you and the critics disagree most.
+// The page counts listens, months and the rest from its own entries (R3).
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -29,11 +29,6 @@ const CURRENT_RATINGS = `
     ) r ON true
    WHERE s.archived_at IS NULL`;
 
-// A dated entry of a Collection album in the year $1 (a 'YYYY-01-01' date).
-const IN_YEAR = `
-  s.archived_at IS NULL
-  AND l.listened_on >= $1::date AND l.listened_on < $1::date + interval '1 year'`;
-
 // ratings: numbers 0.5–10 in halves. { counts: 20 counts, 0.5 first, ratedCount, average, median }.
 function summarize(ratings) {
   const counts = Array.from({ length: 20 }, () => 0);
@@ -60,10 +55,9 @@ function versus(rows) {
 }
 
 function createReviewStats({ db, ratePass }) {
-  async function stats({ year }) {
-    const start = `${year}-01-01`;
+  async function stats() {
     const { criticAverage } = await loadCritics();
-    const [current, critics, numbers, months, highest, line] = await Promise.all([
+    const [current, critics, line] = await Promise.all([
       db.query(CURRENT_RATINGS),
       db.query(
         `SELECT c.album_id, c.title, c.artist, c.rating, w.ratings
@@ -71,33 +65,9 @@ function createReviewStats({ db, ratePass }) {
            JOIN album_writeups w ON w.album_id = c.album_id AND w.source = 'wikipedia' AND w.status = 'ok'
           WHERE jsonb_array_length(w.ratings) > 0`,
       ),
-      db.query(
-        `SELECT count(*)::int AS listens, count(DISTINCT s.album_id)::int AS albums, count(l.note)::int AS with_notes
-           FROM log_entries l JOIN shelf_entries s ON s.id = l.shelf_entry_id
-          WHERE ${IN_YEAR}`,
-        [start],
-      ),
-      db.query(
-        `SELECT extract(month FROM l.listened_on)::int AS month, count(*)::int AS n
-           FROM log_entries l JOIN shelf_entries s ON s.id = l.shelf_entry_id
-          WHERE ${IN_YEAR}
-          GROUP BY 1`,
-        [start],
-      ),
-      db.query(
-        `SELECT s.album_id, a.title, a.artist, l.rating::float AS rating
-           FROM log_entries l JOIN shelf_entries s ON s.id = l.shelf_entry_id JOIN albums a ON a.id = s.album_id
-          WHERE ${IN_YEAR} AND l.rating IS NOT NULL
-          ORDER BY l.rating DESC, l.listened_on DESC, l.created_at DESC
-          LIMIT 1`,
-        [start],
-      ),
       ratePass ? ratePass.next({ limit: 0 }) : null,
     ]);
 
-    const perMonth = Array.from({ length: 12 }, () => 0);
-    for (const row of months.rows) perMonth[row.month - 1] = row.n;
-    const top = highest.rows[0];
     const versusRows = critics.rows
       .map(row => ({ row, avg: criticAverage(row.ratings) }))
       .filter(x => x.avg)
@@ -112,14 +82,6 @@ function createReviewStats({ db, ratePass }) {
     return {
       ratings: summarize(current.rows.map(r => r.rating)),
       unrated: line ? line.toGo + line.skipped : null,
-      year: {
-        year,
-        listens: numbers.rows[0].listens,
-        albums: numbers.rows[0].albums,
-        withNotes: numbers.rows[0].with_notes,
-        highest: top ? { albumId: Number(top.album_id), title: top.title, artist: top.artist, rating: top.rating } : null,
-        months: perMonth,
-      },
       versusCritics: versus(versusRows),
     };
   }

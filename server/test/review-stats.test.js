@@ -44,29 +44,21 @@ test('versus: the biggest gaps each way, at least a point apart, three at most',
   assert.equal('gap' in result.higher[0], false);
 });
 
-test('stats: all-time ratings, the year in numbers by month, the unrated count', async () => {
+test('stats: all-time ratings, the unrated count, you vs critics', async () => {
   const db = {
-    async query(sql, params) {
+    async query(sql) {
       if (/album_writeups/.test(sql)) {
         return { rows: [{ album_id: '1', title: 'Quebec', artist: 'Ween', rating: 9, ratings: [{ publication: 'Pitchfork', score_text: '6.2/10' }] }] };
       }
-      if (/count\(DISTINCT s\.album_id\)/.test(sql)) {
-        assert.deepEqual(params, ['2026-01-01']);
-        return { rows: [{ listens: 11, albums: 8, with_notes: 9 }] };
-      }
-      if (/GROUP BY 1/.test(sql)) return { rows: [{ month: 11, n: 1 }, { month: 12, n: 10 }] };
-      if (/ORDER BY l\.rating DESC/.test(sql)) return { rows: [{ album_id: '2', title: 'loveless', artist: 'mbv', rating: 10 }] };
       if (/JOIN LATERAL/.test(sql)) return { rows: [{ rating: 9 }, { rating: 10 }, { rating: 7.5 }] };
       throw new Error(`unexpected query: ${sql}`);
     },
   };
   const ratePass = { next: async ({ limit }) => { assert.equal(limit, 0); return { items: [], toGo: 260, skipped: 4 }; } };
-  const s = await createReviewStats({ db, ratePass }).stats({ year: 2026 });
+  const s = await createReviewStats({ db, ratePass }).stats();
   assert.equal(s.ratings.ratedCount, 3);
   assert.equal(s.ratings.median, 9);
   assert.equal(s.unrated, 264);
-  assert.deepEqual(s.year.months, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 10]);
-  assert.deepEqual(s.year.highest, { albumId: 2, title: 'loveless', artist: 'mbv', rating: 10 });
-  assert.equal(s.year.withNotes, 9);
+  assert.equal('year' in s, false);
   assert.deepEqual(s.versusCritics.higher, [{ albumId: 1, title: 'Quebec', artist: 'Ween', yours: 9, critics: 6.2 }]);
 });

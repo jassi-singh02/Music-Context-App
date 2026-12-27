@@ -18,26 +18,29 @@ const COLUMNS = [
   { key: 'plays', sorts: [['plays', 'Plays']] },
 ]
 
-// Click to sort by a column, again to turn it round.
-function SortButton({ sort, name, order, onSort }) {
+const BROWSE_SORT_RULES = { sortName, reverseSort, sortsDown }
+
+// Click to sort by a column, again to turn it round. rules: the list's
+// sortName, reverseSort and sortsDown (Browse all's unless given).
+export function SortButton({ sort, name, order, onSort, rules = BROWSE_SORT_RULES }) {
   const on = order === sort || order === `-${sort}`
-  const next = on ? reverseSort(order) : sort
+  const next = on ? rules.reverseSort(order) : sort
   return (
-    <button type="button" className={`list-sort${on ? ' is-on' : ''}`} aria-pressed={on} title={`Sort: ${sortName(next)}`} onClick={() => onSort(next)}>
+    <button type="button" className={`list-sort${on ? ' is-on' : ''}`} aria-pressed={on} title={`Sort: ${rules.sortName(next)}`} onClick={() => onSort(next)}>
       {name}
-      {on && <Icon name={sortsDown(order) ? 'down' : 'up'} size={11} />}
-      {on && <span className="visually-hidden"> (sorted: {sortName(order)})</span>}
+      {on && <Icon name={rules.sortsDown(order) ? 'down' : 'up'} size={11} />}
+      {on && <span className="visually-hidden"> (sorted: {rules.sortName(order)})</span>}
     </button>
   )
 }
 
 // A column's values with a box to narrow them. Stays open while you pick
 // several. What was picked when it opened comes first.
-function ColumnPanel({ facet, options, selected, onToggle, onClear }) {
+export function ColumnPanel({ facet, options, selected, onToggle, onClear, autoFocus = true }) {
   const [query, setQuery] = useState('')
   const [first] = useState(selected)
   const input = useRef(null)
-  useEffect(() => { input.current?.focus() }, [])
+  useEffect(() => { if (autoFocus) input.current?.focus() }, [autoFocus])
 
   const shown = query.trim() ? matchOptions(query, options).map(m => m.option)
     : [...options.filter(o => first.includes(o.value)), ...options.filter(o => !first.includes(o.value))]
@@ -76,14 +79,16 @@ function ColumnPanel({ facet, options, selected, onToggle, onClear }) {
   )
 }
 
-function ColumnFilter({ facet, all, counts, selected, onToggle, onClear }) {
+// A column's ▽ button and the panel it opens. Escape, a click outside or
+// tabbing out closes it. label: "Filter by artist"; on: a filter is set
+// (count: how many, if that means something). children: the panel's
+// contents, mounted only while open.
+export function HeaderPopover({ label, on, count = 0, panelClass = '', children }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
   const button = useRef(null)
   const panelId = useId()
-  const options = useMemo(() => (open ? filterOptions(facet, all, counts) : []), [open, facet, all, counts])
 
-  // Escape, a click outside or tabbing out closes it.
   useEffect(() => {
     if (!open) return undefined
     const onOutside = e => { if (!box.current?.contains(e.target)) setOpen(false) }
@@ -98,21 +103,34 @@ function ColumnFilter({ facet, all, counts, selected, onToggle, onClear }) {
     if (event.key === 'Escape' && open) { setOpen(false); button.current?.focus() }
   }
 
-  const what = facet.label.toLowerCase()
   return (
     <span className="column-filter" ref={box} onKeyDown={onKeyDown}>
-      <button type="button" ref={button} className={`list-filter${selected.length ? ' is-on' : ''}`} aria-expanded={open} aria-controls={panelId}
-        aria-label={`Filter by ${what}${selected.length ? ` (${selected.length} on)` : ''}`} title={`Filter by ${what}`} onClick={() => setOpen(o => !o)}>
+      <button type="button" ref={button} className={`list-filter${on ? ' is-on' : ''}`} aria-expanded={open} aria-controls={panelId}
+        aria-label={`${label}${on ? (count ? ` (${count} on)` : ' (on)') : ''}`} title={label} onClick={() => setOpen(o => !o)}>
         <Icon name="filter" size={13} />
       </button>
       <span id={panelId}>
         {open && (
-          <div className="column-panel" role="group" aria-label={`Filter by ${what}`}>
-            <ColumnPanel facet={facet} options={options} selected={selected} onToggle={onToggle} onClear={onClear} />
+          <div className={`column-panel ${panelClass}`.trim()} role="group" aria-label={label}>
+            {children}
           </div>
         )}
       </span>
     </span>
+  )
+}
+
+// Counted only while its panel is open.
+function FacetPanel({ facet, all, counts, ...panel }) {
+  const options = useMemo(() => filterOptions(facet, all, counts), [facet, all, counts])
+  return <ColumnPanel facet={facet} options={options} {...panel} />
+}
+
+function ColumnFilter({ facet, all, counts, selected, onToggle, onClear }) {
+  return (
+    <HeaderPopover label={`Filter by ${facet.label.toLowerCase()}`} on={selected.length > 0} count={selected.length}>
+      <FacetPanel facet={facet} all={all} counts={counts} selected={selected} onToggle={onToggle} onClear={onClear} />
+    </HeaderPopover>
   )
 }
 
