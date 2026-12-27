@@ -173,7 +173,7 @@ function toRec(row) {
   };
 }
 
-function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null, moods = null }) {
+function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null, writeups = null, spotifyAlbums = null, spotifyLibrary = null, moods = null, albumYears = null }) {
   const inFlight = new Map();
   const topUps = new Map();
 
@@ -253,7 +253,7 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
   }
 
   // Deezer match without enrichment: rec albums get MusicBrainz details only
-  // once saved or opened.
+  // once saved or opened (their year is looked up once they're stored, below).
   async function resolve(candidate) {
     const data = await prepareFromName(candidate.artist, candidate.title);
     if (!data.verified) return { ...candidate, albumId: null };
@@ -315,6 +315,9 @@ function createRecs({ db, claude, lastfm, shelf, tags = null, lastfmSync = null,
         [fromAlbumId, batchId, c.albumId, c.artist, c.title, toKey(c.artist), toKey(stripEdition(c.title)),
           c.source, c.reason, c.weight, position],
       );
+      // Rec cards show a year only once a source confirms it (D3): a MusicBrainz
+      // lookup now. The album row is already committed, so this can start before the recs are.
+      if (c.albumId) albumYears?.checkInBackground(c.albumId);
     }
   }
 

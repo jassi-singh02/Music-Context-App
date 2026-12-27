@@ -74,14 +74,14 @@ async function checkOne([artist, title, tag]) {
     const data = await prepareAlbum({ source: 'lastfm', artist, title });
     row.verified = data.verified;
     row.got = data.verified ? `${data.artist} / ${data.title}` : '';
-    row.deezerYear = data.year;
+    row.deezerYear = data.deezerYear;
     row.tracks = data.tracklist?.length ?? null;
     row.classical = data.isClassical;
     row.candidates = (data.matchCandidates || []).map(c => `${c.artist} / ${c.title}`);
     row.candidateHasRight = (data.matchCandidates || []).some(c => toKey(stripEdition(c.title)) === wantKey);
 
     // Enrichment, as the app runs it after saving. SKIP_MB=1 leaves it for a later pass.
-    if (process.env.SKIP_MB) { row.mbSkipped = true; row.finalYear = data.year; return finishSearch(row, artist, title, wantKey); }
+    if (process.env.SKIP_MB) { row.mbSkipped = true; row.finalYear = null; return finishSearch(row, artist, title, wantKey); }
     const mbArtist = data.artist;
     const mbTitle = stripEdition(data.title);
     try {
@@ -92,8 +92,8 @@ async function checkOne([artist, title, tag]) {
     } catch (e) {
       row.mbError = e.message;
     }
-    const years = [row.deezerYear, row.mbYear].filter(Boolean);
-    row.finalYear = years.length ? Math.min(...years) : null;
+    // The app shows the Wikipedia article's year (not checked here), else MusicBrainz's, never Deezer's (D3).
+    row.finalYear = row.mbYear ?? null;
   } catch (e) {
     row.error = e.message;
   }

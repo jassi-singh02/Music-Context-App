@@ -86,6 +86,7 @@ Also done: album pages for every album, the liner notes as a sleeve strip on pho
 - **Phase 3, Spotify, shelves as playlists (Dec 25–26):** S1 exact Spotify albums with match fixing, S2 shelf rules on the server, S3 login, shelf playlists that follow their shelf, and Collect saving to your Spotify library; plus a note in the account menu while Spotify has the app paused. Built and merged, but not yet run against Spotify itself: it paused the app until Dec 27.
 - **Browse all redesign and mood map (Dec 26):** the searchable filter rail, column headers, mood scores (ReccoBeats; the AcousticBrainz backup was checked and dropped) and the mood map as a third Collection view.
 - **D2, Rate your Collection (Dec 26):** a pass through unrated, unqueued Collection albums, most played first.
+- **D3, Years (Dec 26):** an album shows a year only once Wikipedia's infobox (else MusicBrainz) confirms it; Deezer's reissue years are kept but never shown; rec albums are looked up too, and a daily check retries the rest.
 - **Reviews redesign (Dec 26, R1–R3):** diary entries in columns like Browse all's list, a stats band (rating histogram, listens by month, you vs critics), and filters by column.
 
 Everything above is merged into `main` (GitHub: `jassi-singh02/Music-Context-App`).
@@ -93,7 +94,6 @@ Everything above is merged into `main` (GitHub: `jassi-singh02/Music-Context-App
 **Next**
 
 - **Spotify live check:** once the pause lifts, connect, switch on the Queue, Collect an album and run Save my Collection; check the Spotify panel at phone width.
-- **D3, Years:** show no year until MusicBrainz confirms it (Deezer often reports reissue years), with a nightly retry.
 - **Small leftovers from the design pass:** rec cards repeat the "Claude" source box on every card; the liner notes' Discogs styles still wear tag tickets, which now mean your own tags.
 
 **Later phases**
