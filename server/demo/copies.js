@@ -8,8 +8,6 @@ const { createDb } = require('../lib/db');
 
 const HOUR_MS = 60 * 60 * 1000;
 const PREFIX = 'music_demo_';
-const MASTER = `${PREFIX}master`;
-const NEXT = `${PREFIX}next`;
 const VISITOR_ID = /^[0-9a-f]{24}$/;
 
 const LIMITS = {
@@ -35,7 +33,10 @@ function urlFor(homeUrl, name) {
 
 // build(databaseUrl) fills an empty database with the master's contents.
 // open(db) returns what to keep for a visitor (their routes).
-function createCopies({ homeUrl, build, open, limits = {}, log = console }) {
+// `prefix` starts every name; the test has its own, so it can't touch a running demo.
+function createCopies({ homeUrl, build, open, limits = {}, log = console, prefix = PREFIX }) {
+  const MASTER = `${prefix}master`;
+  const NEXT = `${prefix}next`;
   const max = { ...LIMITS, ...limits };
   const home = createDb(homeUrl, { max: 4 });
   const live = new Map(); // visitor id -> { db, visitor, usedAt, writes }, least recently used first
@@ -52,7 +53,7 @@ function createCopies({ homeUrl, build, open, limits = {}, log = console }) {
   const dropDatabase = name => home.query(`DROP DATABASE IF EXISTS ${databaseName(name)} WITH (FORCE)`);
   const copyName = id => {
     if (!VISITOR_ID.test(id)) throw new Error('Bad visitor id');
-    return `${PREFIX}v_${id}`;
+    return `${prefix}v_${id}`;
   };
 
   async function rebuildMaster() {
