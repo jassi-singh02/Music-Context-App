@@ -52,6 +52,16 @@ export function DemoStart({ onStart }) {
   )
 }
 
+// In the footer: the covers aren't mine, and how to have one taken down.
+export function CoverNotice() {
+  return (
+    <small className="colophon-covers">
+      Album covers belong to their copyright owners. To have one removed,{' '}
+      <a href="https://github.com/jassi-singh02/Music-Context-App/issues" target="_blank" rel="noreferrer">tell me on GitHub</a>.
+    </small>
+  )
+}
+
 // A line across every page: what this is, and a way back to the beginning.
 export function DemoBar() {
   const [state, setState] = useState({ step: 'idle', error: '' }) // idle | asking | working

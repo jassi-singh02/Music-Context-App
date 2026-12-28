@@ -90,9 +90,10 @@ Steps 1 to 6 are done. Step 7 is left.
 
 ## Still to check
 
-- **Image rights.** The Cover Art Archive page I read doesn't say who may show the images. The covers belong to the labels.
+- **Image rights.** Checked Dec 28: the Cover Art Archive allows access but gives no permission, and says to use covers at your own risk. The demo links to them, stores none, and its footer says how to have one removed.
 - **Cover speed.** Archive covers may load slower than Deezer's.
-- **Mood scores.** They come from ReccoBeats, and I haven't read its terms.
+- **Mood scores.** Checked Dec 28: ReccoBeats' terms allow free use, personal or commercial.
+- **Spotify links.** I haven't read Spotify's terms for them.
 - **Railway price** for a second service and database.
 
 ## The 100 albums

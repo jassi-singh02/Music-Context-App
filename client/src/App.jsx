@@ -14,7 +14,7 @@ import InboxPage from './InboxPage'
 import { INBOX_CHANGED } from './recFeedback'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
 import AccountMenu from './AccountMenu'
-import { DemoBar, DemoStart } from './demo'
+import { DemoBar, DemoStart, CoverNotice } from './demo'
 import { DemoContext } from './demoContext'
 import { SpotifyBanner } from './SpotifyConnect'
 
@@ -147,6 +147,7 @@ function App() {
             ? 'Invented listening data · Covers from the Cover Art Archive · Context from Wikipedia and MusicBrainz · Moods from ReccoBeats · Recommendations by Claude'
             : 'Listening data from Last.fm · Context from Wikipedia, MusicBrainz and Discogs · Recommendations by Claude'}
         </small>
+        {auth.demo && <CoverNotice />}
       </footer>
     </div>
     </DemoContext>

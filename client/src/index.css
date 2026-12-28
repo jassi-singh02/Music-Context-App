@@ -549,6 +549,13 @@ input {
   font-size: 0.78rem;
 }
 
+.colophon-covers {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.colophon-covers a { color: inherit; }
+
 /* ------------------------------------------------------------------
    Responsive
    Desktop is the default above. Side-by-side blocks stack below 768px;
