@@ -1,5 +1,6 @@
 // Builds the demo's master database: the app's own tables, the public facts in
-// facts.json, and the invented listener in story.js. It starts from an empty
+// facts.json, the Spotify links in links.json (from MusicBrainz, never from
+// Spotify) and the invented listener in story.js. It starts from an empty
 // database, never from a copy of mine. Dates are counted back from `now`, so a
 // nightly rebuild keeps "Last 7 days" full.
 const path = require('node:path');
@@ -9,6 +10,7 @@ const { scrobbleRow } = require('../lib/scrobble-sync');
 const { createSavedShelves } = require('../lib/saved-shelves');
 const { createTagStore } = require('../lib/tags');
 const { WRITEUPS_VERSION, RECORD_VERSION, CIRCLE_VERSION } = require('../lib/writeups');
+const links = require('./links.json');
 const { inventPlays, nameKey, randomFrom } = require('./plays');
 const story = require('./story');
 
@@ -24,13 +26,14 @@ async function createTables(databaseUrl) {
 }
 
 async function addAlbum(client, a) {
+  const spotifyId = links[a.mbid] ?? null; // null: the button searches Spotify instead
   const { rows } = await client.query(
     `INSERT INTO albums (artist, title, artist_key, title_key, year, year_source, cover_url, country, musicbrainz_id, spotify_id,
                          spotify_match, spotify_checked_at, tracklist, verified, artist_mbid, label, label_checked_at)
      VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::smallint IS NULL THEN NULL ELSE 'musicbrainz' END, $6, $7, $8, $9,
              $10, now(), $11, true, $12, $13, now()) RETURNING id`,
     [a.artist, a.title, toKey(a.artist), toKey(stripEdition(a.title)), a.year ?? null, a.mbid ? coverUrl(a.mbid) : null,
-      a.country ?? 'Unknown', a.mbid ?? null, a.spotifyId ?? null, a.spotifyId ? 'exact' : 'none',
+      a.country ?? 'Unknown', a.mbid ?? null, spotifyId, spotifyId ? 'exact' : 'none',
       a.tracklist ? JSON.stringify(a.tracklist) : null, a.artistMbid ?? null, a.label ?? null],
   );
   const id = Number(rows[0].id);
@@ -52,7 +55,7 @@ async function addAlbum(client, a) {
                               tracks_measured, tracks_total, spotify_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [id, m ? 'ok' : 'none', m?.source, m?.energy, m?.valence, m?.danceability, m?.acousticness, m?.instrumentalness,
-      m?.tracks_measured ?? 0, m?.tracks_total, a.spotifyId ?? null],
+      m?.tracks_measured ?? 0, m?.tracks_total, spotifyId],
   );
   return id;
 }

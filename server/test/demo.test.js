@@ -7,6 +7,7 @@ const { inventPlays, nameKey } = require('../demo/plays');
 const { createDemoApp } = require('../demo/app');
 const { databaseName, DemoLimitError } = require('../demo/copies');
 const { goOffline } = require('../demo/offline');
+const { pickLink } = require('../demo/collect-links');
 
 const NOW = Date.UTC(2026, 11, 27, 20);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -116,4 +117,26 @@ test('saved recommendations: two sets for each album and the inbox, every card a
     assert.equal(new Set(cards.map(r => r.mbid)).size, cards.length, 'no album twice');
     for (const r of cards) assert.ok(r.mbid && !shelf.has(r.mbid) && r.artist && r.title && r.reason, r.title);
   }
+});
+
+test('Spotify links come from MusicBrainz, and every album has been looked up', () => {
+  const { albums } = require('../demo/facts.json');
+  const links = require('../demo/links.json');
+  assert.deepEqual(albums.filter(a => 'spotifyId' in a), [], 'facts.json keeps nothing from Spotify');
+  assert.deepEqual(albums.filter(a => links[a.mbid] === undefined).map(a => a.title), [], 'run demo/collect-links.js');
+  assert.deepEqual(Object.values(links).filter(id => id !== null && !/^[A-Za-z0-9]{22}$/.test(id)), []);
+});
+
+test('the link picked is the plain edition’s, not a deluxe one’s, and never a dead link', () => {
+  const id = letter => letter.repeat(22);
+  const release = (letter, { title = 'Album', tracks = 10, date = '2000', disambiguation = '', ended = false, site = 'open.spotify.com/album' } = {}) => ({
+    title, date, disambiguation, media: [{ 'track-count': tracks }],
+    relations: [{ ended, url: { resource: `https://${site}/${id(letter)}` } }],
+  });
+  const pick = releases => pickLink(releases, { title: 'Album', tracks: 10 });
+  assert.equal(pick([release('d', { tracks: 20, date: '1990' }), release('b', { date: '2001' }), release('a', { date: '1999' })]), id('a'));
+  assert.equal(pick([release('d', { disambiguation: 'deluxe', date: '1990' }), release('a')]), id('a'));
+  assert.equal(pick([release('d', { tracks: 20 })]), id('d'), 'a deluxe link beats none');
+  assert.equal(pick([release('a', { ended: true }), release('b', { site: 'open.spotify.com/track' })]), null);
+  assert.equal(pick([]), null);
 });

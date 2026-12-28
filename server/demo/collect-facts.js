@@ -66,7 +66,7 @@ async function main() {
   try {
     const mbids = [...chosen.shelf, ...chosen.others].map(a => a.mbid);
     const { rows } = await db.query(
-      `SELECT musicbrainz_id AS mbid, artist, title, year, country, label, artist_mbid, spotify_id,
+      `SELECT musicbrainz_id AS mbid, artist, title, year, country, label, artist_mbid,
               CASE WHEN jsonb_typeof(tracklist) = 'array' THEN jsonb_array_length(tracklist) END AS hint, id
          FROM albums WHERE musicbrainz_id = ANY($1::uuid[])`, [mbids]);
     const byMbid = new Map(rows.map(r => [r.mbid, r]));
@@ -88,7 +88,7 @@ async function main() {
       if (!tracks) console.warn(`No tracklist: ${a.artist}, ${a.title}`);
       albums.push({
         mbid, artist: a.artist, title: a.title, year: Number(String(released || '').slice(0, 4)) || a.year,
-        country: a.country, label: a.label, artistMbid: a.artist_mbid, spotifyId: a.spotify_id, tracklist: tracks, mood, writeups,
+        country: a.country, label: a.label, artistMbid: a.artist_mbid, tracklist: tracks, mood, writeups,
       });
       if (albums.length % 10 === 0) {
         console.log(`${albums.length} of ${mbids.length}`);

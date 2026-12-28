@@ -39,7 +39,7 @@ A public copy of Music Console that a recruiter can open and use with no sign-up
 | Recommendations and weekly inbox | Two saved sets each. After that, a line says the saved examples are used up |
 | Listened pile | Invented, using ready albums that aren't on the shelf |
 | Add an album | Searches the 171 albums the demo came with, not Deezer |
-| Spotify | Plain links to open an album. No connecting an account |
+| Spotify | Plain links to open an album, or to search for it when MusicBrainz has no link. No connecting an account |
 
 ## Invented history
 
@@ -64,7 +64,7 @@ It lives in `server/demo/` and is started on its own. It needs an empty Postgres
 2. In `server/.env.demo`, set `DEMO_DATABASE_URL` to that database and `DEMO_SECRET` to 32 or more random characters.
 3. `npm run build --prefix client`, then `npm run demo --prefix server`, then open port 3002.
 
-`collect-facts.js`, `make-examples.js` and `match-examples.js` write the data files. They run by hand on my Mac only. `make-examples.js` is the only one that costs money, and it stops at $2.50.
+`collect-facts.js`, `collect-links.js`, `make-examples.js` and `match-examples.js` write the data files. They run by hand on my Mac only. `make-examples.js` is the only one that costs money, and it stops at $2.50.
 
 ## Build order
 
@@ -93,12 +93,12 @@ Steps 1 to 6 are done. Step 7 is left.
 - **Image rights.** Checked Dec 28: the Cover Art Archive allows access but gives no permission, and says to use covers at your own risk. The demo links to them, stores none, and its footer says how to have one removed.
 - **Cover speed.** Archive covers may load slower than Deezer's.
 - **Mood scores.** Checked Dec 28: ReccoBeats' terms allow free use, personal or commercial.
-- **Spotify links.** I haven't read Spotify's terms for them.
+- **Spotify links.** Checked Dec 28: links are fine, but Spotify's terms don't allow keeping what its API returns, or a look-alike of its logo. So the links come from MusicBrainz (public domain, `server/demo/links.json`), and the demo's Spotify buttons show a plain arrow.
 - **Railway price** for a second service and database.
 
 ## The 100 albums
 
-All have a cover in the archive, mood scores, a Wikipedia article and an exact Spotify link. Swap any you like.
+All have a cover in the archive, mood scores and a Wikipedia article; 89 have an exact Spotify link. Swap any you like.
 
 **1950s and 60s** (7): Chet Baker, *Chet Baker Sings*; Charles Mingus, *The Black Saint And The Sinner Lady*; Nat King Cole, *I Don't Want To Be Hurt Anymore*; Johnny Cash, *At Folsom Prison*; The Kinks, *The Kinks Are the Village Green Preservation Society*; The Millennium, *Begin*; The Velvet Underground, *The Velvet Underground*
 

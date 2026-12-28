@@ -1,3 +1,5 @@
+import { useDemo } from './demoContext'
+
 // Small line icons (16 × 16 grid, currentColor), for tool buttons and the
 // liner notes. Decorative: the button or row they sit in carries the words.
 const PATHS = {
@@ -60,8 +62,10 @@ export function CloseButton({ onClick, label = 'Close', className = '' }) {
 }
 
 // Spotify's three arcs in a circle, drawn in the page's own ink (not the
-// Spotify logo or its green).
+// Spotify logo or its green). The public demo shows a plain "opens another
+// site" arrow instead: Spotify's rules don't allow a look-alike of its logo.
 export function SpotifyIcon({ size = 20 }) {
+  if (useDemo()) return <Icon name="external" size={size} />
   return (
     <svg className="icon" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false"
       fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
