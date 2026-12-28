@@ -1234,8 +1234,8 @@ select.text-input {
   white-space: pre-line;
 }
 
-/* The Reviews page (R3): column headers like Browse all's list, then one
-   row per album per day, each entry's note running under it. */
+/* The Reviews page: column headers like Browse all's list, then one row per
+   album, with the first two lines of its review. A row opens the pop-up. */
 .reviews-head {
   margin-bottom: 0;
 }
@@ -1248,9 +1248,62 @@ select.text-input {
   margin-top: 1rem;
 }
 
+/* The review chip, the other filters, and what the chip hides. */
+.review-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-height: 44px;
+}
+
+.chip.chip--review {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.quick-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0.15rem 0.8rem;
+  border: 1px dashed var(--accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.quick-filter:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.review-more {
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.review-more:hover {
+  color: var(--accent);
+}
+
 .review-head,
 .review-row {
-  --review-columns: 64px 52px minmax(0, 1fr) 4.8rem 3.6rem 4.4rem;
+  --review-columns: 64px 52px minmax(0, 1fr) 4.8rem 4.4rem;
 }
 
 /* .list-head comes later in the file: two classes win. */
@@ -1259,7 +1312,7 @@ select.text-input {
   padding: 0.3rem 0.5rem;
 }
 
-/* Listened spans the date and the cover, so Album sits over the titles. */
+/* Reviewed spans the date and the cover, so Album sits over the titles. */
 .review-cell-date {
   grid-column: 1 / 3;
 }
@@ -1267,10 +1320,6 @@ select.text-input {
 .review-cell-main {
   grid-column: 3;
   gap: 0.6rem;
-}
-
-.review-cell-rating {
-  grid-column: 5 / 7;
 }
 
 /* Panels near the right edge open leftwards; the calendar and ranges need
@@ -1283,12 +1332,6 @@ select.text-input {
 .column-panel.column-panel--wide {
   width: 21rem;
   max-width: calc(100vw - 2rem);
-}
-
-.panel-stack {
-  display: grid;
-  gap: 0.6rem;
-  width: 100%;
 }
 
 .review-rows {
@@ -1304,6 +1347,18 @@ select.text-input {
   column-gap: 0.85rem;
   padding: 0.75rem 0.5rem;
   border-bottom: 1px solid var(--line);
+}
+
+/* The title is a button, and its hit area is the whole row (.row-link). */
+.review-row .row-link-target {
+  position: static;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .review-row > .date-block {
@@ -1322,6 +1377,11 @@ select.text-input {
   min-width: 0;
 }
 
+.review-then {
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+}
+
 .review-released {
   grid-column: 4;
   grid-row: 1;
@@ -1336,59 +1396,102 @@ select.text-input {
   display: none;
 }
 
-/* Each entry's parts take the row's cells: note under the title, stamp and
-   tools in the Rating column. The day's first entry shares the title's row;
-   another that day gets a row of its own. */
-.review-row > .diary-line:not(.diary-line--editing),
-.review-row > .diary-line:not(.diary-line--editing) > .diary-side {
-  display: contents;
-}
-
-.review-row .diary-what {
-  grid-column: 3 / 5;
-  min-width: 0;
+.review-note {
+  display: -webkit-box;
+  overflow: hidden;
+  grid-column: 3;
+  grid-row: 2;
+  max-width: var(--measure);
   margin-top: 0.3rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.review-row .diary-note {
-  margin-top: 0;
-}
-
-.review-row .diary-side > .stamp {
+.review-row > .stamp {
   grid-column: 5;
+  grid-row: 1;
   justify-self: center;
 }
 
-.review-row .diary-side > .row-tools {
-  grid-column: 6;
-  justify-self: end;
+/* Rated differently since the review. */
+.review-now {
+  font-family: var(--font-ui);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
-.review-released + .diary-line .diary-what {
+.review-now b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.review-row > .review-now {
+  grid-column: 5;
   grid-row: 2;
+  justify-self: center;
+  margin-top: 0.3rem;
 }
 
-.review-released + .diary-line .diary-side > * {
-  grid-row: 1;
+/* A rating with no review yet. */
+.review-row--slim {
+  align-items: center;
+  padding-block: 0.4rem;
 }
 
-.diary-line ~ .diary-line .diary-what {
-  margin-top: 0.6rem;
-  padding-top: 0.6rem;
-  border-top: 1px dashed var(--line);
+.slim-date {
+  grid-column: 1;
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
 }
 
-.diary-line ~ .diary-line .diary-side > * {
-  margin-top: 0.9rem;
+.slim-cover {
+  grid-column: 2;
+  justify-self: center;
+  width: 30px;
+  height: 30px;
 }
 
-.review-row > .diary-line--editing {
-  grid-column: 3 / -1;
-  margin-top: 0.5rem;
+.slim-cover .cover {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-.review-released + .diary-line--editing {
-  grid-row: 2;
+.slim-main {
+  grid-column: 3;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.slim-main .row-link-target {
+  font-weight: 500;
+}
+
+.slim-artist {
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.review-row--slim .review-released {
+  padding-top: 0;
+}
+
+.slim-rating {
+  grid-column: 5;
+  justify-self: center;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--accent);
 }
 
 /* A small printed plate: the second ink offset behind the cover. */
@@ -1437,11 +1540,192 @@ select.text-input {
   width: 100%;
 }
 
+/* The pop-up: the album and the buttons stay put, the note scrolls between. */
+.review-dialog {
+  width: min(660px, calc(100vw - 2rem));
+  max-width: none;
+  max-height: min(82vh, 760px);
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 6px 6px 0 var(--accent);
+}
+
+.review-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.review-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.review-dialog-head {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.2rem 1.25rem;
+  padding: 1.25rem 1.25rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-dialog-head .review-plate {
+  width: 84px;
+  height: 84px;
+}
+
+.review-dialog-title {
+  font-size: clamp(1.35rem, 3vw, 1.7rem);
+  font-weight: 500;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.review-dialog-title a {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.review-dialog-title a:hover {
+  color: var(--accent);
+}
+
+.review-dialog-artist {
+  margin-top: 0.25rem;
+  color: var(--muted);
+}
+
+.review-dialog-date {
+  margin-top: 0.35rem;
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.review-dialog-rating {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  margin-right: 2.4rem;
+}
+
+.review-dialog-rating .stamp {
+  align-content: center;
+  width: 56px;
+  height: 56px;
+  font-size: 1.3rem;
+}
+
+.review-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.1rem 1.25rem;
+}
+
+/* It takes the focus whenever a review opens, so a full ring would be loud:
+   a bar down the side, and only when there's a note to scroll. */
+.review-dialog-body:focus-visible {
+  outline: none;
+}
+
+.review-dialog-body[tabindex="0"]:focus-visible {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.review-dialog-note {
+  max-width: var(--measure);
+  font-size: 1.06rem;
+  line-height: 1.65;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.review-dialog-empty {
+  margin-bottom: 0.8rem;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.review-dialog-body .log-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.review-dialog-body textarea {
+  min-height: 11rem;
+}
+
+/* Save stays in reach under a long note. */
+.review-dialog-body .form-actions {
+  position: sticky;
+  bottom: -1.1rem;
+  margin-bottom: -1.1rem;
+  padding-block: 0.7rem;
+  background: var(--bg);
+}
+
+.review-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.review-dialog-foot .status {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+}
+
+.review-dialog-foot .confirm {
+  margin-top: 0;
+}
+
+.review-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-end: auto;
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-step .k-icon {
+  border-color: var(--line);
+}
+
 @media (max-width: 600px) {
   .review-row {
-    --review-columns: 48px 44px minmax(0, 1fr) auto auto;
+    --review-columns: 48px 44px minmax(0, 1fr) auto;
     column-gap: 0.6rem;
     padding: 0.65rem 0;
+  }
+
+  .review-row--slim {
+    padding-block: 0.4rem;
+  }
+
+  .review-tools .chip--remove,
+  .review-tools .clear-all,
+  .review-more,
+  .quick-filter {
+    min-height: 40px;
   }
 
   .review-released {
@@ -1452,42 +1736,71 @@ select.text-input {
     display: inline;
   }
 
-  .review-plate {
+  .review-row > .review-plate {
     width: 44px;
     height: 44px;
   }
 
-  .review-plate::before {
+  .review-row > .review-plate::before {
     transform: translate(4px, 4px);
   }
 
-  /* The title gets the row's whole width; the day's first stamp and tools
-     drop beside its note. */
-  .review-main {
-    grid-column: 3 / -1;
-  }
-
-  .review-row .diary-what {
-    grid-column: 3 / 4;
-  }
-
-  .review-released + .diary-line .diary-side > * {
-    grid-row: 2;
-    margin-top: 0.3rem;
-  }
-
-  .review-row .diary-side > .stamp {
+  /* The rating sits beside the title, so the note gets the full width. */
+  .review-row > .stamp {
     grid-column: 4;
-  }
-
-  .review-row .diary-side > .row-tools {
-    grid-column: 5;
-  }
-
-  .review-rows .stamp {
     width: 38px;
     height: 38px;
     font-size: 0.9rem;
+  }
+
+  .review-note {
+    grid-column: 3 / -1;
+  }
+
+  .review-row > .review-now {
+    grid-column: 3;
+    grid-row: 3;
+    justify-self: start;
+    margin-top: 0.2rem;
+  }
+
+  .slim-rating {
+    grid-column: 4;
+    justify-self: end;
+    padding-right: 0.4rem;
+  }
+
+  .review-dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .review-dialog-head {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: 0.2rem 0.9rem;
+    padding: 1rem;
+  }
+
+  .review-dialog-head .review-plate {
+    width: 64px;
+    height: 64px;
+  }
+
+  .review-dialog-rating {
+    margin-top: 2.4rem;
+    margin-right: 0;
+  }
+
+  .review-dialog-body {
+    padding: 1.1rem 1rem;
+  }
+
+  .review-dialog-foot {
+    padding: 0.7rem 1rem;
   }
 }
 
@@ -5531,6 +5844,11 @@ details.tv th {
   font-weight: 500;
   line-height: 1.5;
   color: var(--muted);
+}
+
+/* The day an undated entry was written, not a listen. */
+.date-block--written {
+  border-style: dashed;
 }
 
 .diary-entry--before .date-block {

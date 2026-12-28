@@ -305,7 +305,7 @@ function RateCard({ item, logEntry, onSave, onSkip, onPrevious }) {
           </div>
           <label className="check">
             <input type="checkbox" checked={recent} onChange={e => setRecent(e.target.checked)} />
-            Heard it recently <span className="field-hint">dates it today, so it shows on Reviews</span>
+            Heard it recently <span className="field-hint">dates it today, so it counts as a listen</span>
           </label>
         </div>
 

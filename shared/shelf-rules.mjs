@@ -248,7 +248,7 @@ export const rated = {
 export const reviewed = {
   id: 'reviewed',
   title: 'Reviewed',
-  subtitle: 'Albums you wrote about, newest first',
+  subtitle: 'Albums you rated and wrote about, newest first',
   filter: album => album.reviewed,
   sort: (a, b) => String(b.lastReviewedOn ?? '').localeCompare(String(a.lastReviewedOn ?? '')),
   browseQuery: { shelf: 'reviewed' },

@@ -11,14 +11,14 @@ import { RATING_MIN, RATING_MAX, activeGroups, dateLabel, monthCounts, numbers }
 const along = rating => `${((rating * 2 - 0.5) / 20) * 100}%`
 
 // The top of the Reviews page. Your ratings (all-time from the server, dated
-// or not, so Rate your Collection counts) and the calendar of listens stay
-// whole; dragging the one or clicking the other sets the same filters as
-// the column headers. "In numbers" follows the filters. version: bump to
-// refetch after an edit or delete.
-function StatsBand({ version, all, filtered, f, update }) {
+// or not, so Rate your Collection counts) and the calendar of every dated
+// listen stay whole; dragging the one or clicking the other sets the same
+// filters as the column headers. "In numbers" follows the filters. all: every
+// logged album. version: bump to refetch after an edit or delete.
+function StatsBand({ version, all, f, update }) {
   const [stats, setStats] = useState(null)
   const rows = useMemo(() => monthCounts(all), [all])
-  const shown = useMemo(() => numbers(filtered), [filtered])
+  const shown = useMemo(() => numbers(all, f), [all, f])
 
   useEffect(() => {
     let cancelled = false
@@ -40,7 +40,7 @@ function StatsBand({ version, all, filtered, f, update }) {
           {stats.ratings.ratedCount > 0 ? (
             <>
               <RangeHistogram counts={stats.ratings.counts} min={RATING_MIN} max={RATING_MAX} step={0.5} low={f.rmin} high={f.rmax}
-                label="Show entries rated" format={formatRating} onChange={(rmin, rmax, opts) => update({ rmin, rmax }, opts)}>
+                label="Show albums rated" format={formatRating} onChange={(rmin, rmax, opts) => update({ rmin, rmax }, opts)}>
                 <span className="hist-mark hist-mark--avg" style={{ left: along(stats.ratings.average) }} aria-hidden="true"><em>avg</em></span>
                 <span className="hist-mark hist-mark--med" style={{ left: along(stats.ratings.median) }} aria-hidden="true"><em>med</em></span>
               </RangeHistogram>
@@ -63,8 +63,8 @@ function StatsBand({ version, all, filtered, f, update }) {
         </h3>
         <dl className="stats-spec">
           <div><dt>Listens logged</dt><dd>{shown.listens.toLocaleString()}</dd></div>
-          <div><dt>Albums</dt><dd>{shown.albums.toLocaleString()}</dd></div>
-          <div><dt>With notes</dt><dd>{shown.withNotes.toLocaleString()}</dd></div>
+          <div><dt>Albums logged</dt><dd>{shown.albums.toLocaleString()}</dd></div>
+          <div><dt>Reviews</dt><dd>{shown.reviews.toLocaleString()}</dd></div>
         </dl>
         {shown.highest && (
           <p className="stats-note">

@@ -11,7 +11,7 @@ function ReviewsHeader({ all, f, update }) {
   return (
     <div className="list-head review-head" role="group" aria-label="Sort and filter by column">
       <div className="list-head-cell review-cell-date">
-        <SortButton {...sort('listened')} name="Listened" />
+        <SortButton {...sort('reviewed')} name="Reviewed" />
         <HeaderPopover label="Filter by when you listened" on={Boolean(f.from)} panelClass="column-panel--wide">
           <DatePanel {...panel} />
         </HeaderPopover>

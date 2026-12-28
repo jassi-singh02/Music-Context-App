@@ -3,6 +3,7 @@
 // genre chain from stored sources (Wikipedia, else MusicBrainz): never
 // Discogs (its terms forbid storing its data) and never Claude.
 const { PLAYS_JOIN } = require('./shelf-store');
+const { CURRENT_RATING, IS_REVIEW, LOG_DAY } = require('./log-rules');
 const { genreChain } = require('./writeups/derive');
 const { spotifyUrlFor } = require('./normalize');
 
@@ -22,17 +23,14 @@ const COLLECTION_SELECT = `
   FROM shelf_entries s
   JOIN albums a ON a.id = s.album_id
   ${PLAYS_JOIN}
-  LEFT JOIN LATERAL (
-    SELECT rating FROM log_entries l
-    WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL
-    ORDER BY l.listened_on DESC NULLS LAST, l.created_at DESC LIMIT 1
+  LEFT JOIN LATERAL (${CURRENT_RATING}
   ) r ON true
   LEFT JOIN LATERAL (
-    -- A review is an entry with a note; its date is the listen date, else when it was written.
+    -- A review has a rating and a note (log-rules).
     SELECT count(*)::int AS log_count,
            max(l.listened_on) AS last_logged_on,
-           COALESCE(bool_or(l.note IS NOT NULL), false) AS reviewed,
-           max(COALESCE(l.listened_on, l.created_at::date)) FILTER (WHERE l.note IS NOT NULL) AS last_reviewed_on
+           COALESCE(bool_or(${IS_REVIEW}), false) AS reviewed,
+           max(${LOG_DAY}) FILTER (WHERE ${IS_REVIEW}) AS last_reviewed_on
     FROM log_entries l WHERE l.shelf_entry_id = s.id
   ) st ON true
   LEFT JOIN LATERAL (

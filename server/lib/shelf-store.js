@@ -5,8 +5,8 @@
 const { applyEntryPatch } = require('./shelf-rules');
 const { spotifyUrlFor, stripEdition, toKey } = require('./normalize');
 const { PRUNE_TAGS_SQL } = require('./tags');
+const { CURRENT_RATING, MOST_RECENT, readLog } = require('./log-rules');
 
-// Latest rating: newest dated rated entry, else an undated one.
 // Plays: the sum over every Last.fm library row whose normalized name matches
 // the album or one of its aliases; NULL until the first sync finishes. Track
 // count for ≈full listens: the album's own tracklist (from its Deezer match),
@@ -41,10 +41,7 @@ const ENTRY_SELECT = `
   FROM shelf_entries s
   JOIN albums a ON a.id = s.album_id
   ${PLAYS_JOIN}
-  LEFT JOIN LATERAL (
-    SELECT rating FROM log_entries l
-    WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL
-    ORDER BY l.listened_on DESC NULLS LAST, l.created_at DESC LIMIT 1
+  LEFT JOIN LATERAL (${CURRENT_RATING}
   ) r ON true
   LEFT JOIN LATERAL (
     SELECT count(*)::int AS log_count, max(l.listened_on) AS last_listened_on
@@ -136,10 +133,6 @@ function toLogEntry(row) {
     updatedAt: row.updated_at,
   };
 }
-
-// Reviews loads every dated entry at once and filters in the browser, as
-// Browse all does; this many is far more than a diary holds.
-const REVIEWS_CAP = 5000;
 
 // Compact state for action rows on search results and History charts.
 function toState(row) {
@@ -346,37 +339,32 @@ function createShelfStore(db) {
     });
   }
 
-  // Reviews: every dated log entry of a Collection album, newest first
-  // (undated "heard before" entries stay on the album page). The page
-  // filters, sorts and counts them itself. { entries, total }.
+  // Reviews: every Collection album with a log entry, each once, with its
+  // review, its latest rated entry and its listen dates (log-rules). The page
+  // filters, sorts and counts them itself, as Browse all does. { albums }.
   async function reviews() {
-    const where = 's.archived_at IS NULL AND l.listened_on IS NOT NULL';
-    const [rows, count] = await Promise.all([
-      db.query(
-        `SELECT l.*, s.id AS entry_id, s.album_id, a.artist, a.title, a.year, a.cover_url
-         FROM log_entries l
-         JOIN shelf_entries s ON s.id = l.shelf_entry_id
-         JOIN albums a ON a.id = s.album_id
-         WHERE ${where}
-         ORDER BY l.listened_on DESC, l.created_at DESC
-         LIMIT $1`,
-        [REVIEWS_CAP],
-      ),
-      db.query(
-        `SELECT count(*)::int AS n FROM log_entries l
-         JOIN shelf_entries s ON s.id = l.shelf_entry_id
-         WHERE ${where}`,
-      ),
-    ]);
-    return {
-      entries: rows.rows.map(row => ({
-        ...toLogEntry(row),
-        entryId: Number(row.entry_id),
-        albumId: Number(row.album_id),
-        album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
-      })),
-      total: count.rows[0].n,
-    };
+    const { rows } = await db.query(
+      `SELECT l.*, s.id AS entry_id, s.album_id, a.artist, a.title, a.year, a.cover_url
+       FROM log_entries l
+       JOIN shelf_entries s ON s.id = l.shelf_entry_id
+       JOIN albums a ON a.id = s.album_id
+       WHERE s.archived_at IS NULL
+       ORDER BY ${MOST_RECENT}`,
+    );
+    const byAlbum = new Map();
+    for (const row of rows) {
+      const albumId = Number(row.album_id);
+      if (!byAlbum.has(albumId)) {
+        byAlbum.set(albumId, {
+          albumId,
+          entryId: Number(row.entry_id),
+          album: { artist: row.artist, title: row.title, year: row.year, coverUrl: row.cover_url },
+          log: [],
+        });
+      }
+      byAlbum.get(albumId).log.push(toLogEntry(row));
+    }
+    return { albums: [...byAlbum.values()].map(({ log, ...album }) => ({ ...album, ...readLog(log) })) };
   }
 
   // Shelf state for Last.fm chart albums, matched by normalized artist + title.
@@ -548,4 +536,4 @@ function createShelfStore(db) {
   };
 }
 
-module.exports = { createShelfStore, PLAYS_JOIN, REVIEWS_CAP };
+module.exports = { createShelfStore, PLAYS_JOIN };

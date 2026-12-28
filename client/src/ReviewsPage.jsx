@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { apiFetch } from './api'
 import Icon from './icons'
 import { useIsPhone } from './collection/hooks'
+import ReviewDialog from './reviews/ReviewDialog'
 import ReviewRow from './reviews/ReviewRow'
+import ReviewTools from './reviews/ReviewTools'
 import ReviewsHeader from './reviews/ReviewsHeader'
 import ReviewsFilterSheet from './reviews/ReviewsFilterSheet'
 import StatsBand from './reviews/StatsBand'
 import { DebouncedText } from './reviews/ReviewPanels'
 import {
-  activeGroups, applyFilters, chips, clearedFilters, filterSearch, groupEntries, readFilters, sortEntries,
+  DEFAULT_SORT, activeGroups, applyFilters, clearedFilters, entryDay, filterSearch, readFilters, shownEntry, sortAlbums,
 } from './reviews/reviewFilters'
 
 const PAGE = 100 // rows drawn at a time
@@ -19,29 +21,36 @@ function monthLabel(isoDate) {
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
 }
 
-// Rows under their month, keeping the list's order (the Listened sort only).
-function byMonth(groups) {
+// Rows under their month, keeping the list's order (the Reviewed sort only).
+function byMonth(items) {
   const months = []
-  for (const g of groups) {
-    const key = g.listenedOn.slice(0, 7)
-    if (months.at(-1)?.key !== key) months.push({ key, label: monthLabel(g.listenedOn), groups: [] })
-    months.at(-1).groups.push(g)
+  for (const item of items) {
+    const day = entryDay(shownEntry(item))
+    const key = day.slice(0, 7)
+    if (months.at(-1)?.key !== key) months.push({ key, label: monthLabel(day), items: [] })
+    months.at(-1).items.push(item)
   }
   return months
 }
 
-// Reviews: every dated log entry, in columns like Browse all's list. Click
-// a header to sort, ▽ to filter (when you listened, album, artist, release
-// year, rating); the stats band's histogram and calendar set the same
-// filters. Everything is kept in the address and worked out here, from one
-// load. Undated "heard before" entries stay on the album page.
+// Reviews: an album a row, with its review (its most recent log entry with
+// both a rating and a note). Taking off the "Rating + note" chip adds the
+// albums that only have a rating. A row opens the review in a pop-up. Click
+// a header to sort, ▽ to filter (a month you logged it in, album, artist,
+// release year, rating); the stats band's histogram and calendar set the
+// same filters. It's all worked out here, from one load, and kept in the
+// address: the pop-up too (?review=<album id>), so Back closes it.
 function ReviewsPage() {
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const phone = useIsPhone()
-  const [data, setData] = useState(null) // { entries, total }
+  const [data, setData] = useState(null) // { albums }
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0) // bumped after an edit or delete, so the stats refetch
-  const search = params.toString()
+  const openId = Number(params.get('review')) || null
+  // The filters alone, tidied, so opening a review leaves the list as it is.
+  const search = filterSearch(readFilters(params)).toString()
   const f = useMemo(() => readFilters(new URLSearchParams(search)), [search])
 
   // A new filter starts the list from the top again.
@@ -63,25 +72,57 @@ function ReviewsPage() {
     update(clearedFilters(f))
   }
 
-  function changed() {
-    load()
-    setVersion(v => v + 1)
-  }
-
-  const all = useMemo(() => data?.entries ?? [], [data])
-  const filtered = useMemo(() => applyFilters(all, f), [all, f])
-  const groups = useMemo(() => groupEntries(sortEntries(filtered, f.sort)), [filtered, f.sort])
+  const all = useMemo(() => data?.albums ?? [], [data])
+  const list = useMemo(() => sortAlbums(applyFilters(all, f), f.sort), [all, f])
+  const order = useMemo(() => list.map(a => a.albumId), [list])
+  const total = useMemo(() => all.filter(a => (f.all ? a.latest : a.review)).length, [all, f.all])
+  const more = useMemo(() => applyFilters(all, { ...f, all: true }).filter(a => !a.review).length, [all, f])
   const filtering = activeGroups(f).length > 0
-  const shown = groups.slice(0, limit.rows)
-  const byDate = f.sort.replace(/^-/, '') === 'listened'
-  const active = chips(f)
+  const shown = list.slice(0, limit.rows)
+  // Month headings go with the date order, but not with months picked: a
+  // review can be from another month than the one you logged the album in.
+  const headings = f.sort.replace(/^-/, '') === DEFAULT_SORT && !f.from
+  const open = openId && all.find(a => a.albumId === openId && a.latest)
+
+  const withReview = useCallback(albumId => {
+    const to = new URLSearchParams(search)
+    if (albumId) to.set('review', albumId)
+    return to
+  }, [search])
+  const openReview = albumId => setParams(withReview(albumId), { state: { popup: true } })
+  // The arrows change the open review without adding to the history.
+  const stepTo = albumId => setParams(withReview(albumId), { replace: true, state: location.state })
+  // Opened from here, closing goes back; opened by its address, it just closes.
+  const closeReview = useCallback(() => {
+    if (location.state?.popup) navigate(-1)
+    else setParams(withReview(null), { replace: true })
+  }, [location.state, navigate, setParams, withReview])
+
+  // An address for an album with nothing to show.
+  const missing = Boolean(data && openId && !open)
+  useEffect(() => { if (missing) setParams(withReview(null), { replace: true }) }, [missing, setParams, withReview])
+
+  // Closing leaves you on the row you were reading.
+  const lastOpen = useRef(null)
+  useEffect(() => {
+    if (openId) lastOpen.current = openId
+    else if (lastOpen.current) {
+      document.getElementById(`review-${lastOpen.current}`)?.focus()
+      lastOpen.current = null
+    }
+  }, [openId])
+
+  function changed() {
+    setVersion(v => v + 1)
+    return load()
+  }
 
   return (
     <section className="reviews" aria-labelledby="reviews-title">
       <header className="collection-head reviews-head">
         <h2 className="section-title" id="reviews-title">
           {/* The totals live in the stats band; the header counts only a filtered list. */}
-          Reviews{data && filtering && <span className="collection-count"> · {filtered.length.toLocaleString()} of {all.length.toLocaleString()}</span>}
+          Reviews{data && filtering && <span className="collection-count"> · {list.length.toLocaleString()} of {total.toLocaleString()}</span>}
         </h2>
         <label className="collection-search reviews-search">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -93,7 +134,7 @@ function ReviewsPage() {
         </label>
       </header>
 
-      {data && <StatsBand version={version} all={all} filtered={filtered} f={f} update={update} />}
+      {data && <StatsBand version={version} all={all} f={f} update={update} />}
 
       {error && (
         <p className="status status--error" role="alert">
@@ -104,68 +145,58 @@ function ReviewsPage() {
 
       {data && all.length === 0 && (
         <p className="status shelf-empty">
-          No listens logged yet. <strong>Log</strong> a listen with a date from any album and it shows up here.
-          Undated “heard before” entries stay on the album page.
+          Nothing logged yet. <strong>Log</strong> an album with a rating and a note, and its review shows up here.
         </p>
       )}
 
       {all.length > 0 && (
         <div className="review-list-wrap">
-          {phone && <ReviewsFilterSheet all={all} f={f} update={update} onClearAll={clearAll} resultCount={filtered.length} />}
-          {(active.length > 0 || f.q) && (
-            <ul className="chips active-chips" aria-label="Active filters">
-              {(active.length > 1 || (active.length && f.q)) && (
-                <li>
-                  <button type="button" className="clear-all" onClick={clearAll}>
-                    <Icon name="close" size={13} />Clear all
-                  </button>
-                </li>
-              )}
-              {active.map(c => (
-                <li key={c.key}>
-                  <button type="button" className="chip chip--remove" onClick={() => update(c.patch)}>
-                    {c.text} <span aria-hidden="true">×</span><span className="visually-hidden"> (remove filter)</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {phone && <ReviewsFilterSheet all={all} f={f} update={update} onClearAll={clearAll} resultCount={list.length} />}
+          <ReviewTools f={f} update={update} more={more} onClearAll={clearAll} />
           {!phone && <ReviewsHeader all={all} f={f} update={update} />}
 
-          {filtered.length === 0 && (
+          {list.length === 0 && (
             <p className="status shelf-empty">
-              Nothing matches these filters.{' '}
-              <button type="button" className="k-tool k-tool--sm" onClick={clearAll}><Icon name="close" size={13} />Clear filters</button>
+              {more > 0 ? (
+                <>
+                  No reviews here yet: a review is a log entry with a rating and a note.{' '}
+                  <button type="button" className="k-tool k-tool--sm" onClick={() => update({ all: true })}>Show {more.toLocaleString()} rated without a note</button>
+                </>
+              ) : filtering || f.q ? (
+                <>
+                  Nothing matches these filters.{' '}
+                  <button type="button" className="k-tool k-tool--sm" onClick={clearAll}><Icon name="close" size={13} />Clear filters</button>
+                </>
+              ) : 'Nothing rated yet. A log entry with a rating and a note becomes the album’s review.'}
             </p>
           )}
 
-          {byDate
+          {headings
             ? byMonth(shown).map(month => (
               <div className="diary-month" key={month.key}>
                 <h3 className="diary-month-title" id={`month-${month.key}`}>{month.label}</h3>
                 <ol className="review-rows">
-                  {month.groups.map(g => <ReviewRow key={g.key} group={g} onChange={changed} onError={setError} />)}
+                  {month.items.map(a => <ReviewRow key={a.albumId} item={a} f={f} onOpen={openReview} />)}
                 </ol>
               </div>
             ))
             : (
               <ol className="review-rows review-rows--flat">
-                {shown.map(g => <ReviewRow key={g.key} group={g} onChange={changed} onError={setError} />)}
+                {shown.map(a => <ReviewRow key={a.albumId} item={a} f={f} onOpen={openReview} />)}
               </ol>
             )}
 
-          {groups.length > shown.length && (
+          {list.length > shown.length && (
             <p className="see-all">
               <button type="button" className="button" onClick={() => setLimit({ search, rows: limit.rows + PAGE })}>
-                Show more ({(groups.length - shown.length).toLocaleString()} to go)
+                Show more ({(list.length - shown.length).toLocaleString()} to go)
               </button>
             </p>
           )}
-          {data.total > all.length && (
-            <p className="status">Showing your newest {all.length.toLocaleString()} of {data.total.toLocaleString()} entries.</p>
-          )}
         </div>
       )}
+
+      {open && <ReviewDialog item={open} order={order} onStep={stepTo} onClose={closeReview} onChange={changed} />}
     </section>
   )
 }

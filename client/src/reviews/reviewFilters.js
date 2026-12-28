@@ -24,28 +24,27 @@ export function dateLabel(from, to = from) {
   return `${monthShort(from)} ${fy} – ${monthShort(to)} ${ty}`
 }
 
-// "7–9.5", "9–10", "or unrated" when kept.
+// "7–9.5", "9–10".
 export function ratingLabel(f) {
   if (!ratingNarrowed(f)) return ''
   const lo = f.rmin ?? RATING_MIN
   const hi = f.rmax ?? RATING_MAX
-  const span = lo === hi ? formatRating(lo) : `${formatRating(lo)}–${formatRating(hi)}`
-  return f.unrated ? `${span} or unrated` : span
+  return lo === hi ? formatRating(lo) : `${formatRating(lo)}–${formatRating(hi)}`
 }
 
 export const yearsLabel = ([lo, hi]) => (lo === hi ? String(lo) : `${lo}–${hi}`)
 
 // The filters that are on, each a chip that takes it off. The notes search
-// has its own box in sight, so it gets no chip.
+// has its own box in sight, and "Rating + note" its own chip (ReviewTools).
 export function chips(f) {
   const list = []
-  if (f.from) list.push({ key: 'date', text: `Listened ${dateLabel(f.from, f.to)}`, patch: { from: null, to: null } })
-  if (ratingNarrowed(f)) list.push({ key: 'rating', text: `Rated ${ratingLabel(f)}`, patch: { rmin: null, rmax: null, unrated: false } })
+  if (f.from) list.push({ key: 'date', text: dateLabel(f.from, f.to), patch: { from: null, to: null } })
+  if (ratingNarrowed(f)) list.push({ key: 'rating', text: `Rated ${ratingLabel(f)}`, patch: { rmin: null, rmax: null } })
   for (const a of f.artists) list.push({ key: `artist:${a}`, text: a, patch: { artists: f.artists.filter(x => x !== a) } })
   if (f.rel) list.push({ key: 'released', text: `Released ${yearsLabel(f.rel)}`, patch: { rel: null } })
   if (f.title) list.push({ key: 'title', text: `Album: “${f.title}”`, patch: { title: '' } })
   return list
 }
 
-// Everything off, sort kept.
+// Everything off, sort kept: back to reviews only.
 export const clearedFilters = f => ({ ...emptyFilters(), sort: f.sort })

@@ -1,9 +1,10 @@
 // The Reviews page's stats band: the all-time parts. Your ratings (every
 // Collection album's current rating, dated or undated, so D2's ratings count),
 // how many are still unrated, and where you and the critics disagree most.
-// The page counts listens, months and the rest from its own entries (R3).
+// The page counts listens, months and the rest itself (R3).
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { CURRENT_RATING } = require('./log-rules');
 
 const CRITICS_URL = pathToFileURL(path.join(__dirname, '..', '..', 'shared', 'critics.mjs')).href;
 let criticsPromise = null;
@@ -17,15 +18,12 @@ function loadCritics() {
 const VERSUS_MIN_GAP = 1;
 const VERSUS_TOP = 3;
 
-// An album's rating is its latest rated entry, dated or undated (as ENTRY_SELECT).
+// Each Collection album's current rating (log-rules).
 const CURRENT_RATINGS = `
   SELECT s.album_id, a.title, a.artist, r.rating::float AS rating
     FROM shelf_entries s
     JOIN albums a ON a.id = s.album_id
-    JOIN LATERAL (
-      SELECT rating FROM log_entries l
-       WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL
-       ORDER BY l.listened_on DESC NULLS LAST, l.created_at DESC LIMIT 1
+    JOIN LATERAL (${CURRENT_RATING}
     ) r ON true
    WHERE s.archived_at IS NULL`;
 

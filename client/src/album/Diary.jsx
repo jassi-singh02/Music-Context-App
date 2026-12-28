@@ -40,10 +40,11 @@ function dateLabel(iso) {
 }
 
 // The calendar page: month, day, year; "Before · no date" for undated entries.
-export function DateBlock({ iso }) {
+// written: iso is the day an undated entry was written, on a dashed page.
+export function DateBlock({ iso, written = false }) {
   const parts = iso ? dateParts(iso) : null
   return (
-    <span className="date-block" aria-hidden="true">
+    <span className={`date-block${written ? ' date-block--written' : ''}`} aria-hidden="true">
       <span className="date-mo">{parts ? parts.mo : 'Before'}</span>
       <span className="date-d">{parts ? parts.d : '·'}</span>
       <span className="date-y">{parts ? parts.y : 'no date'}</span>
@@ -52,8 +53,7 @@ export function DateBlock({ iso }) {
 }
 
 // One log entry's note, rating stamp and Edit / Delete, editable in place.
-// Shared by the album page's diary and the Reviews page.
-export function DiaryLine({ item, onChange, onError }) {
+function DiaryLine({ item, onChange, onError }) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)

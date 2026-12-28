@@ -39,7 +39,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Collection:** every album I've triaged, heard or not. An album is in it when it has a shelf entry that isn't archived.
 - **Add → Queue or Collect:** the one triage step. Queue = in the Collection and tagged to listen to. Collect = in the Collection, with an optional rating, note, date and personal tags.
 - **Queue:** a tag on Collection albums (`queued_at`), not a separate list. Logging a listen clears it, unless "keep in queue" is checked.
-- **Listening log:** a timeline of entries per album, each with an optional date, rating (0.5–10 in half steps) and note. An undated entry means "heard before". A review is an entry with a note. The album's rating is its latest rated entry.
+- **Listening log:** a timeline of entries per album, each with an optional date, rating (0.5–10 in half steps) and note. An undated entry means "heard before". An album's review is its most recent entry with both a rating and a note. Its rating is its most recent rated entry.
 - **Plays:** Last.fm scrobbles, synced daily. Shown as plays, ≈full listens (plays ÷ track count) and plays per track in the tracklist.
 - **Listened pile:** an inbox of albums Last.fm says I've played 50+ times that aren't in the Collection. Each row can be Added or Dismissed.
 - **Shelves:** rows on the Collection's home view. Built-in shelves are computed from data: Top shelf (hand-picked, up to 20), Queue, Recently added, Rated, Reviewed, Haven't played in a while, Only heard part of, and my top styles.
@@ -55,7 +55,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 
 - **Collection** (home): Shelves, Browse all and Mood map views, plus a link to the Listened pile.
 - **Album page:** cover, facts, genre chips, personal tags, shelf actions (Add / Queue / Log), and tabs: Album (plays, tracklist with per-track plays), Listening log, Reviews (critic scores and reception from Wikipedia, Discogs rating), Context (Wikipedia summary, people, Discogs styles, links), Recommendations.
-- **Reviews:** every dated log entry, newest first.
+- **Reviews:** one review per album, newest first; a click opens it in full. Albums with only a rating are one click away.
 - **History:** Last.fm charts and a listening report.
 - **Add album:** search Deezer/MusicBrainz and save.
 - **Inbox:** the weekly batch of recommendations.
@@ -87,7 +87,7 @@ Also done: album pages for every album, the liner notes as a sleeve strip on pho
 - **Browse all redesign and mood map (Dec 26):** the searchable filter rail, column headers, mood scores (ReccoBeats; the AcousticBrainz backup was checked and dropped) and the mood map as a third Collection view.
 - **D2, Rate your Collection (Dec 26):** a pass through unrated, unqueued Collection albums, most played first.
 - **D3, Years (Dec 26):** an album shows a year only once Wikipedia's infobox (else MusicBrainz) confirms it; Deezer's reissue years are kept but never shown; rec albums are looked up too, and a daily check retries the rest.
-- **Reviews redesign (Dec 26, R1–R3):** diary entries in columns like Browse all's list, a stats band (rating histogram, listens by month, you vs critics), and filters by column.
+- **Reviews redesign (Dec 26, R1–R3):** diary entries in columns like Browse all's list, a stats band (rating histogram, listens by month, you vs critics), and filters by column. **R4 (Dec 28):** one review per album, opened in a pop-up.
 
 Everything above is merged into `main` (GitHub: `jassi-singh02/Music-Context-App`).
 

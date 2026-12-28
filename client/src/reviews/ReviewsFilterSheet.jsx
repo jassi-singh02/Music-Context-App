@@ -68,7 +68,7 @@ function ReviewsFilterSheet({ all, f, update, onClearAll, resultCount }) {
             </button>
           )}
           <button ref={show} type="button" className="button button--primary" onClick={close}>
-            Show {resultCount.toLocaleString()} {resultCount === 1 ? 'entry' : 'entries'}
+            Show {resultCount.toLocaleString()} {resultCount === 1 ? 'album' : 'albums'}
           </button>
         </div>
       </dialog>

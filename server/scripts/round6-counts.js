@@ -28,7 +28,7 @@ async function main() {
           ELSE 'no log entries' END AS today,
         count(*)::int AS albums,
         count(*) FILTER (WHERE EXISTS (SELECT 1 FROM log_entries l WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL))::int AS rated,
-        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM log_entries l WHERE l.shelf_entry_id = s.id AND l.note IS NOT NULL))::int AS reviewed
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM log_entries l WHERE l.shelf_entry_id = s.id AND l.rating IS NOT NULL AND l.note IS NOT NULL))::int AS reviewed
       FROM shelf_entries s GROUP BY 1 ORDER BY 1`);
     const becomes = {
       archived: 'archived, never in the pile',

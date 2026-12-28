@@ -7,8 +7,9 @@ import { todayLocal } from './shelf'
 // optional note. `queued` shows a "keep in queue" choice, since logging takes
 // an album out of the queue by default. `startUndated` starts with no date
 // (Collect: you've usually heard it before). `withTags` adds the tag box
-// (Collect): the names go to onSubmit as { tags }.
-function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUndated = false, withTags = false, onSubmit, onCancel }) {
+// (Collect): the names go to onSubmit as { tags }. `needsRating` won't save
+// without one (the Reviews page, where every row has a rating).
+function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUndated = false, withTags = false, needsRating = false, onSubmit, onCancel }) {
   const id = useId()
   const editing = Boolean(initial)
   const [undated, setUndated] = useState(editing ? initial.listenedOn === null : startUndated)
@@ -24,6 +25,10 @@ function LogForm({ initial, title, submitLabel = 'Save', queued = false, startUn
     e.preventDefault()
     if (rating === undefined) {
       setError('Fix the rating first.')
+      return
+    }
+    if (needsRating && rating === null) {
+      setError('Pick a rating first. To take it off the page, delete it instead.')
       return
     }
     setSaving(true)
