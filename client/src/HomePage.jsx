@@ -1,41 +1,11 @@
 import { useState } from 'react'
 import AlbumsList from './albumslist'
-import { apiFetch } from './api'
 
-// The History tab: Last.fm top albums (your listening history) with shelf actions, plus the listening report.
+// The History tab: Last.fm top albums (your listening history) with shelf actions.
 function HomePage() {
   const [period, setPeriod] = useState('7day')
-  const [report, setReport] = useState(null)
-  const [reportLoading, setReportLoading] = useState(false)
-  const [reportError, setReportError] = useState('')
 
-  function handlePeriodChange(next) {
-    // A report belongs to one period; clear it when the period changes.
-    setReport(null)
-    setReportError('')
-    setPeriod(next)
-  }
-
-  function handleGenerateReport() {
-    setReportLoading(true)
-    setReportError('')
-    apiFetch('/report', { method: 'POST', body: { period } })
-      .then(setReport)
-      .catch(err => setReportError(err.message))
-      .finally(() => setReportLoading(false))
-  }
-
-  return (
-    <AlbumsList
-      key={period}
-      period={period}
-      onPeriodChange={handlePeriodChange}
-      report={report}
-      reportLoading={reportLoading}
-      reportError={reportError}
-      onGenerateReport={handleGenerateReport}
-    />
-  )
+  return <AlbumsList key={period} period={period} onPeriodChange={setPeriod} />
 }
 
 export default HomePage

@@ -6,6 +6,7 @@ import ShelvesView from './ShelvesView'
 import BrowseView from './BrowseView'
 import MoodMap from './MoodMap'
 import Icon from '../icons'
+import { DemoCard } from '../demo'
 
 // The views other than Shelves, by ?view=. Both read the same filters.
 const VIEWS = [['browse', 'Browse all'], ['map', 'Mood map']]
@@ -126,6 +127,7 @@ function CollectionPage() {
       {data && total > 0 && view === 'map' && (
         <MoodMap albums={data.albums} savedShelves={data.savedShelves} state={state} update={update} onReload={load} />
       )}
+      {data && total > 0 && view === 'shelves' && <DemoCard albums={data.albums} />}
       {data && total > 0 && view === 'shelves' && (
         <ShelvesView albums={data.albums} savedShelves={data.savedShelves} scrobblesReady={data.scrobblesReady} onChanged={load} />
       )}

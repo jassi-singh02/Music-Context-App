@@ -19,7 +19,7 @@ function periodOption(period) {
   return PERIOD_OPTIONS.find(opt => opt.value === period) ?? PERIOD_OPTIONS[0]
 }
 
-function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError, onGenerateReport }) {
+function AlbumsList({ period, onPeriodChange }) {
   const [albums, setAlbums] = useState([])
   const [shelf, setShelf] = useState({}) // albumKey -> shelf entry (or lookup state)
   const [isLoading, setIsLoading] = useState(true)
@@ -156,37 +156,7 @@ function AlbumsList({ period, onPeriodChange, report, reportLoading, reportError
       </section>
 
       {hasAlbums && (
-        <section className="report" aria-labelledby="report-title">
-          <div className="section-head">
-            <div className="section-head-text">
-              <p className="eyebrow">Listening report</p>
-              <h2 className="section-title" id="report-title">What ties it together</h2>
-            </div>
-          </div>
-
-          {report ? (
-            <div className="report-body">
-              <blockquote className="through-line">{report.throughLine}</blockquote>
-              <p className="report-summary">{report.summary}</p>
-            </div>
-          ) : (
-            <div className="report-empty">
-              <p className="report-blurb">
-                A short read on your top five {periodPhrase}: the thread connecting them and the shape of your listening.
-              </p>
-              {reportError && <p className="status status--error" role="alert">{reportError}</p>}
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={onGenerateReport}
-                disabled={reportLoading}
-              >
-                {reportLoading ? 'Writing the report…' : 'Generate report'}
-              </button>
-            </div>
-          )}
-          <p className="report-inbox">Recommendations arrive weekly in your <Link to="/inbox">Inbox</Link>.</p>
-        </section>
+        <p className="chart-inbox">Recommendations arrive weekly in your <Link to="/inbox">Inbox</Link>.</p>
       )}
     </>
   )

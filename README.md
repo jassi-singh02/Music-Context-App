@@ -47,8 +47,6 @@ The first version had AI write about each album. It read well, but nothing check
 
 Now the facts come from music databases and Wikipedia, and AI handles the recommendations. The app looks up every album it recommends in a music database, and marks the ones it can't find.
 
-One small piece of AI writing is left from the first version. On the History page I can ask for a short report on my recent listening. It isn't fact-checked.
-
 ## How it was built
 
 I made the product and design decisions: what the app does, how it works and how it looks. Claude Code, an AI coding tool, did most of the building.
@@ -107,7 +105,7 @@ This application uses Discogs’ API but is not affiliated with, sponsored or en
 
 > A platform that takes your recent music history from LastFM and provides historical/musical context to each track
 
-That was the original description. Music Context App pulled my top albums from Last.fm and used Claude to explain them: where each one sat in its genre, some history, and one specific musical detail. It also suggested a related album and wrote a report on what my top five had in common.
+That was the original description. Music Context App pulled my top albums from Last.fm and used Claude to explain them: where each one sat in its genre, some history, and one specific musical detail. It also suggested a related album.
 
 Anyone could type in a public Last.fm username and try it. There was no database and nothing to save. I told the AI to be concrete, to skip generic praise and not to guess at the listener's mood.
 

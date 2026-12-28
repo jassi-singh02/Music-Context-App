@@ -56,7 +56,7 @@ The feature I want most is a **playlist builder**: one click turns my Queue (or 
 - **Collection** (home): Shelves, Browse all and Mood map views, plus a link to the Listened pile.
 - **Album page:** cover, facts, genre chips, personal tags, shelf actions (Add / Queue / Log), and tabs: Album (plays, tracklist with per-track plays), Listening log, Reviews (critic scores and reception from Wikipedia, Discogs rating), Context (Wikipedia summary, people, Discogs styles, links), Recommendations.
 - **Reviews:** every dated log entry, newest first.
-- **History:** Last.fm charts and a listening report.
+- **History:** Last.fm charts.
 - **Add album:** search Deezer/MusicBrainz and save.
 - **Inbox:** the weekly batch of recommendations.
 - **Archive** and **Listened pile.**

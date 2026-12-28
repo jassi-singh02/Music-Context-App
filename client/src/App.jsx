@@ -14,6 +14,8 @@ import InboxPage from './InboxPage'
 import { INBOX_CHANGED } from './recFeedback'
 import { apiFetch, AUTH_EXPIRED_EVENT } from './api'
 import AccountMenu from './AccountMenu'
+import { DemoBar, DemoStart, CoverNotice } from './demo'
+import { DemoContext } from './demoContext'
 import { SpotifyBanner } from './SpotifyConnect'
 
 // Mailbox icon with the number of recs that arrived since the inbox was last
@@ -47,19 +49,20 @@ function InboxLink() {
 
 function App() {
   // 'checking' until /auth/session answers, then 'in' or 'out'.
-  const [auth, setAuth] = useState({ status: 'checking', lastfmUsername: '' })
+  // demo: this is the public demo (server/demo), not the real app.
+  const [auth, setAuth] = useState({ status: 'checking', lastfmUsername: '', demo: false })
   const navigate = useNavigate()
   const location = useLocation()
 
   const checkSession = useCallback(() => {
     return apiFetch('/auth/session')
-      .then(data => setAuth({ status: 'in', lastfmUsername: data.lastfmUsername }))
-      .catch(() => setAuth({ status: 'out', lastfmUsername: '' }))
+      .then(data => setAuth({ status: 'in', lastfmUsername: data.lastfmUsername, demo: Boolean(data.demo) }))
+      .catch(err => setAuth({ status: 'out', lastfmUsername: '', demo: Boolean(err.data?.demo) }))
   }, [])
 
   useEffect(() => {
     checkSession()
-    const onExpired = () => setAuth({ status: 'out', lastfmUsername: '' })
+    const onExpired = () => setAuth(prev => ({ ...prev, status: 'out', lastfmUsername: '' }))
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
   }, [checkSession])
@@ -70,7 +73,7 @@ function App() {
 
   function handleLogout() {
     apiFetch('/auth/logout', { method: 'POST' }).finally(() => {
-      setAuth({ status: 'out', lastfmUsername: '' })
+      setAuth(prev => ({ ...prev, status: 'out', lastfmUsername: '' }))
       navigate('/login', { replace: true })
     })
   }
@@ -81,7 +84,7 @@ function App() {
   } else if (auth.status === 'out') {
     content = (
       <Routes>
-        <Route path="/login" element={<LoginPage onLogin={handleLogin} />} />
+        <Route path="/login" element={auth.demo ? <DemoStart onStart={handleLogin} /> : <LoginPage onLogin={handleLogin} />} />
         <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
       </Routes>
     )
@@ -112,6 +115,7 @@ function App() {
   }
 
   return (
+    <DemoContext value={auth.demo}>
     <div className="app">
       <header className="masthead">
         <div className="masthead-top">
@@ -133,16 +137,20 @@ function App() {
           )}
         </div>
       </header>
-      {auth.status === 'in' && <SpotifyBanner />}
+      {auth.status === 'in' && (auth.demo ? <DemoBar /> : <SpotifyBanner />)}
 
       <main>{content}</main>
 
       <footer className="colophon">
         <small>
-          © {new Date().getFullYear()} Jaskaran Singh · Listening data from Last.fm · Context from Wikipedia, MusicBrainz and Discogs · Recommendations by Claude
+          © {new Date().getFullYear()} Jaskaran Singh · {auth.demo
+            ? 'Invented listening data · Covers from the Cover Art Archive · Context from Wikipedia and MusicBrainz · Moods from ReccoBeats · Recommendations by Claude'
+            : 'Listening data from Last.fm · Context from Wikipedia, MusicBrainz and Discogs · Recommendations by Claude'}
         </small>
+        {auth.demo && <CoverNotice />}
       </footer>
     </div>
+    </DemoContext>
   )
 }
 

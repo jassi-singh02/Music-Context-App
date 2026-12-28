@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import SyncStatus from './SyncStatus'
+import { useDemo } from './demoContext'
 import Icon from './icons'
 
 // Last.fm plays on the album page: the total, which Last.fm names it comes
 // from, and a fix for plays filed under another name ("link Last.fm plays").
 // onEntry(entry) when linking changes the entry's plays.
 function PlaysPanel({ entry, onEntry }) {
+  const demo = useDemo()
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState('')
   const [finding, setFinding] = useState(false)
@@ -44,7 +46,7 @@ function PlaysPanel({ entry, onEntry }) {
   return (
     <div className="foot-plays">
       {error && <p className="status status--error" role="alert">{error}</p>}
-      {detail && <SyncStatus onSynced={handleSynced} />}
+      {detail && !demo && <SyncStatus onSynced={handleSynced} />}
       {synced && (
         <details className="fix" open={finding || undefined}>
           <summary>{entry.plays === 0 ? 'No plays? Filed under another name' : 'Plays look wrong?'}</summary>

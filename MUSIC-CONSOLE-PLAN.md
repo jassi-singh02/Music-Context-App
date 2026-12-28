@@ -147,7 +147,7 @@ Main nav (round 6): **Collection** (default) · **Reviews** · **History**, with
 
 - **Collection:** Shelves (Top shelf, Queue, Recently added, Rated, Reviewed, the play-based and style shelves, pinned tags) and Browse all (search, facets, group, sort, grid/list), as in D1 and round 6. A "Listened pile (N)" link opens the pile.
 - **Listened pile:** Last.fm albums you've played but not triaged, most played first, each with Add and Dismiss.
-- **History:** Last.fm top-album charts (7 days … all time), each album with the action row (no default highlighted). The listening report stays, without recs until Phase 2. Named for the original idea: Last.fm listening history vs. your collection.
+- **History:** Last.fm top-album charts (7 days … all time), each album with the action row (no default highlighted). The listening report was removed on Dec 27, 2026. Named for the original idea: Last.fm listening history vs. your collection.
 
 ### 2. Album page
 
@@ -455,7 +455,7 @@ The rec engine waits (the biggest design job). First: a design pass over every s
   - **Zine extras:**
     - **Duotone on hover:** covers reprint in the theme's two inks while you point at them (light: overprint, cobalt, vermilion, paper; dark: black, tangerine, mustard). Applies to tiles, shelf covers, rec cards and the album page cover. The SVG filters are in index.html.
     - **New sticker:** a rotated "New" sticker sits on a batch that arrived since your last visit. It is placed once per batch rather than on every card (one home per fact) and replaces the old "new" pill.
-    - **Halftone bands:** they divide Inbox batches, History's chart from its report, and Add's search from Recently added.
+    - **Halftone bands:** they divide Inbox batches, and Add's search from Recently added.
     - **Ink stamp:** "Added", "Queued" or "Logged" thumps onto the row after Add or Log (shelf rows, rec cards, and the album page's log form). It's drawn in the page so it survives the row re-rendering, and it's hidden from screen readers.
     - **Reduced motion and high contrast:** duotone and the stamp are off, bands become hairlines, and the sticker is flat.
   - **Still open:** rec cards repeat the "Claude" source box on every card. The liner notes' Discogs styles still wear tag tickets, though tickets now mean your own tags.

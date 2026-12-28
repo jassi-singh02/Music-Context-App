@@ -4,10 +4,12 @@ import { apiFetch } from './api'
 import { useRecFeedback } from './recFeedback'
 import { formatAgo } from './shelf'
 import Icon from './icons'
+import { useDemo } from './demoContext'
 
 // The Recommendations tab. Fetched when the tab first opens: shelf albums get
 // recs on that first open (stored for good), other albums wait for the button.
 function RecsPanel({ album }) {
+  const demo = useDemo()
   const [state, setState] = useState({ status: 'loading' })
 
   function show(data) {
@@ -60,6 +62,9 @@ function RecsPanel({ album }) {
     )
   }
 
+  // The demo has saved sets for some albums only (server/demo/examples.js).
+  if (state.noExamples) return <p className="status">The demo has no saved recommendations for this album.</p>
+
   const { recs } = state
   return (
     <div className="recs">
@@ -74,15 +79,17 @@ function RecsPanel({ album }) {
       {state.error && <p className="status status--error" role="alert">{state.error}</p>}
       <div className="recs-refresh">
         {state.status === 'refreshing' ? (
-          <p className="status" aria-live="polite">Asking Claude for a new set…</p>
+          <p className="status" aria-live="polite">{demo ? 'Fetching another saved set…' : 'Asking Claude for a new set…'}</p>
         ) : (
           <button type="button" className="button recs-refresh-button" onClick={refresh}>
-            <RefreshIcon /> Generate new AI recommendations
+            <RefreshIcon /> {demo ? 'Show another saved set' : 'Generate new AI recommendations'}
           </button>
         )}
         <p className="recs-refresh-help">
-          Replaces these with a whole new set from a fresh Claude call. Albums you’ve answered stay answered.
-          {state.generatedAt && <> This set was found {formatAgo(state.generatedAt)}.</>}
+          {demo
+            ? 'Claude wrote these ahead of time. The real app asks it for a new set here.'
+            : 'Replaces these with a whole new set from a fresh Claude call. Albums you’ve answered stay answered.'}
+          {!demo && state.generatedAt && <> This set was found {formatAgo(state.generatedAt)}.</>}
         </p>
       </div>
       <UndoToast toast={feedback.toast} onUndo={feedback.undo} />
