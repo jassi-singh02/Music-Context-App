@@ -1,14 +1,6 @@
 const { fetchJson, UpstreamError } = require('./http');
 
 const VALID_PERIODS = ['7day', '1month', '3month', '6month', '12month', 'overall'];
-const PERIOD_LABELS = {
-  '7day': 'Last 7 days',
-  '1month': 'Last month',
-  '3month': 'Last 3 months',
-  '6month': 'Last 6 months',
-  '12month': 'Last 12 months',
-  overall: 'All time',
-};
 
 function isValidPeriod(period) {
   return VALID_PERIODS.includes(period);
@@ -161,4 +153,4 @@ function createLastfmClient({ apiKey, username }) {
   };
 }
 
-module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS, PERIOD_LABELS };
+module.exports = { createLastfmClient, isValidPeriod, VALID_PERIODS };

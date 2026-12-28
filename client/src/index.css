@@ -468,54 +468,6 @@ input {
 }
 
 /* ------------------------------------------------------------------
-   Listening report
-   ------------------------------------------------------------------ */
-
-.report {
-  margin-top: clamp(2.5rem, 5vw, 3.5rem);
-}
-
-.report-empty {
-  padding: 1.5rem 0 0;
-  max-width: var(--measure);
-}
-
-.report-blurb {
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  color: var(--muted);
-  margin-bottom: 1.25rem;
-}
-
-.report-empty .status {
-  padding: 0 0 0.75rem;
-  text-align: left;
-  font-size: 0.875rem;
-}
-
-.report-body {
-  padding-top: 1.5rem;
-  max-width: var(--measure);
-}
-
-.through-line {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
-  line-height: 1.2;
-  color: var(--accent);
-  margin-bottom: 1.25rem;
-}
-
-.report-summary {
-  font-family: var(--font-serif);
-  font-size: clamp(1rem, 1.3vw, 1.1rem);
-  line-height: 1.6;
-  margin-bottom: 2rem;
-}
-
-/* ------------------------------------------------------------------
    Footer
    ------------------------------------------------------------------ */
 
@@ -2429,14 +2381,14 @@ select.text-input {
   margin-top: 0.75rem;
 }
 
-.report-inbox {
+.chart-inbox {
   margin-top: 1.25rem;
   font-family: var(--font-ui);
   font-size: 0.9rem;
   color: var(--muted);
 }
 
-.report-inbox a {
+.chart-inbox a {
   color: var(--accent);
 }
 
@@ -7271,15 +7223,10 @@ button.sleeve-strip:focus-visible {
 }
 
 /* Halftone bands: a printed fade of dots in the second ink between the big
-   sections of a page (Inbox batches, History's chart and report, Add's
-   search and recently added). */
+   sections of a page (Inbox batches, Add's search and recently added). */
 .inbox-batch + .inbox-batch {
   padding-top: 0;
   border-top: 0;
-}
-
-.chart + .report {
-  margin-top: clamp(1.75rem, 4vw, 2.5rem);
 }
 
 /* The band is the divider: no hairline above it. */
@@ -7288,7 +7235,6 @@ button.sleeve-strip:focus-visible {
 }
 
 .inbox-batch + .inbox-batch::before,
-.chart + .report::before,
 .add + .recent::before {
   --band-ink: color-mix(in srgb, var(--tag) 70%, transparent);
   content: "";
@@ -7306,7 +7252,6 @@ button.sleeve-strip:focus-visible {
 
 @media (prefers-contrast: more), (forced-colors: active) {
   .inbox-batch + .inbox-batch::before,
-  .chart + .report::before,
   .add + .recent::before {
     height: 0;
     border-top: 1px solid var(--line);
