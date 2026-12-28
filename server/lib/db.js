@@ -4,8 +4,8 @@ const { Pool, types } = require('pg');
 // them by the server's time zone.
 types.setTypeParser(1082, value => value);
 
-// One pool per process. Null when DATABASE_URL isn't set yet.
-function createDb(databaseUrl) {
+// One pool per database. Null when DATABASE_URL isn't set yet.
+function createDb(databaseUrl, { max = 5 } = {}) {
   if (!databaseUrl) {
     return {
       configured: false,
@@ -16,7 +16,7 @@ function createDb(databaseUrl) {
 
   const pool = new Pool({
     connectionString: databaseUrl,
-    max: 5,
+    max,
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,
   });

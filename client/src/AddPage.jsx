@@ -7,6 +7,7 @@ import { apiFetch } from './api'
 import { candidateFacts, sourceLabel } from './shelf'
 import Icon from './icons'
 import { Facts, StatusPill } from './badges'
+import { useDemo } from './demoContext'
 
 const DEBOUNCE_MS = 350
 
@@ -158,6 +159,7 @@ function RecentlyAdded({ refreshKey }) {
 }
 
 function AddPage() {
+  const demo = useDemo()
   // ?q= prefills the search (the Search link on an unverified rec).
   const [searchParams] = useSearchParams()
   const [query, setQuery] = useState(() => (searchParams.get('q') ?? '').slice(0, 200))
@@ -191,12 +193,13 @@ function AddPage() {
         <input
           type="search"
           className="text-input search-input"
-          placeholder="Artist and album, e.g. Mdou Moctar Afrique Victime"
+          placeholder={demo ? 'Try Tame Impala, Björk or Kendrick Lamar' : 'Artist and album, e.g. Mdou Moctar Afrique Victime'}
           aria-label="Search albums"
           value={query}
           onChange={e => setQuery(e.target.value)}
           autoFocus
         />
+        {demo && <p className="demo-note">The demo searches the albums it came with. The real app searches Deezer and MusicBrainz.</p>}
         {loading && <p className="status" aria-live="polite">Searching…</p>}
         {error && <p className="status status--error" role="alert">{error}</p>}
 
@@ -205,7 +208,7 @@ function AddPage() {
             {results.candidates.length > 0 ? (
               <>
                 <p className="result-source">
-                  {results.source === 'deezer' ? 'From Deezer' : 'From MusicBrainz (not on Deezer)'} · pick the right one
+                  {demo ? 'From the demo’s albums' : results.source === 'deezer' ? 'From Deezer' : 'From MusicBrainz (not on Deezer)'} · pick the right one
                 </p>
                 <ul className="result-list">
                   {results.candidates.map(c => (
@@ -214,14 +217,16 @@ function AddPage() {
                 </ul>
               </>
             ) : (
-              !loading && <p className="status">Nothing on Deezer or MusicBrainz for “{results.query}”.</p>
+              !loading && <p className="status">{demo ? 'Not in this demo: ' : 'Nothing on Deezer or MusicBrainz for '}“{results.query}”.</p>
             )}
-            <AddAnyway
-              key={results.query}
-              query={results.query}
-              collapsed={results.candidates.length > 0}
-              onSaved={() => setSavedCount(n => n + 1)}
-            />
+            {!demo && (
+              <AddAnyway
+                key={results.query}
+                query={results.query}
+                collapsed={results.candidates.length > 0}
+                onSaved={() => setSavedCount(n => n + 1)}
+              />
+            )}
           </>
         )}
       </section>

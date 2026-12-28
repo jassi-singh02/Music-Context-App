@@ -76,7 +76,7 @@ export function formatDate(isoDate) {
 const regionNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(undefined, { type: 'region' }) : null
 
 export function countryName(code) {
-  if (!code) return null
+  if (!code || code === 'Unknown') return null // 'Unknown' is stored only by the demo
   try {
     return regionNames?.of(code) ?? code
   } catch {

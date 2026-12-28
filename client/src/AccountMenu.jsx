@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import Icon from './icons'
 import { useTheme } from './theme'
+import { useDemo } from './demoContext'
 import { SpotifyMenu } from './SpotifyConnect'
 
 const MENU_WIDTH = 220
@@ -42,6 +43,7 @@ function AccountMenu({ username, onLogout }) {
   // The menu hangs from the chip's right edge, or its left when there's no room (the nav wraps on phones).
   const [alignLeft, setAlignLeft] = useState(false)
   const [pref, nextTheme] = useTheme()
+  const demo = useDemo()
   const box = useRef(null)
   const button = useRef(null)
   const menuId = useId()
@@ -72,7 +74,7 @@ function AccountMenu({ username, onLogout }) {
   return (
     <div className="acct-box" ref={box}>
       <button type="button" ref={button} className="acct" aria-expanded={open} aria-controls={menuId}
-        title={username ? `Listening data for ${username}` : undefined}
+        title={username && !demo ? `Listening data for ${username}` : undefined}
         onClick={() => {
           if (!open) setAlignLeft(button.current.getBoundingClientRect().right < MENU_WIDTH + 16)
           setOpen(o => !o)
@@ -82,7 +84,7 @@ function AccountMenu({ username, onLogout }) {
         <Icon name="chevron" size={12} className={`acct-chev${open ? ' is-open' : ''}`} />
       </button>
       <div className={`acct-menu${alignLeft ? ' acct-menu--left' : ''}`} id={menuId} hidden={!open}>
-        {username && <p className="acct-who">Listening data for <strong>{username}</strong></p>}
+        {username && !demo && <p className="acct-who">Listening data for <strong>{username}</strong></p>}
         {/* Phones only: the main pages, which leave the top bar there. */}
         <div className="acct-main">
           <NavLink to="/" end className="acct-item">Collection</NavLink>
@@ -102,7 +104,7 @@ function AccountMenu({ username, onLogout }) {
         <hr className="acct-sep" />
         <SpotifyMenu />
         <button type="button" className="acct-item" onClick={onLogout}>
-          <span><Icon name="logout" size={14} />Log out</span>
+          <span><Icon name="logout" size={14} />{demo ? 'Leave the demo' : 'Log out'}</span>
         </button>
       </div>
     </div>

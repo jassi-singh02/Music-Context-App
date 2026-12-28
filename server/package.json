@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch index.js",
     "start": "node index.js",
+    "demo": "node demo/index.js",
     "test": "node --test",
     "migrate": "node-pg-migrate up -m migrations -j sql --envPath .env",
     "migrate:down": "node-pg-migrate down -m migrations -j sql --envPath .env",

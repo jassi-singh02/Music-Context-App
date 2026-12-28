@@ -211,4 +211,4 @@ async function searchArtists(name, limit = 5) {
   return (data.artists || []).map(a => ({ id: a.id, name: a.name, score: a.score ?? 0 }));
 }
 
-module.exports = { releaseDateKey, getReleaseGroupDetails, getReleaseGroupLabel, getArtistDetails, getArtistRelations, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };
+module.exports = { mbGet, quote, releaseDateKey, getReleaseGroupDetails, getReleaseGroupLabel, getArtistDetails, getArtistRelations, searchArtists, linksFrom, genresFrom, searchReleaseGroups, findReleaseGroup, pickReleaseGroup, getReleaseGroup, getArtistCountry, MBID };

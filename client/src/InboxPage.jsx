@@ -3,6 +3,7 @@ import { RecCard, UndoToast } from './RecCard'
 import { apiFetch } from './api'
 import { announceInbox as announce, useRecFeedback } from './recFeedback'
 import { formatDate } from './shelf'
+import { useDemo } from './demoContext'
 
 function weekLabel(batch) {
   return `${formatDate(batch.weekStart.slice(0, 10))} – ${formatDate(batch.weekEnd.slice(0, 10))}`
@@ -37,6 +38,7 @@ function Batch({ batch, first, busyId, feedback }) {
 // Weekly recommendations, built from the past 7 days of listening, plus
 // snoozed recs whose 30 days are up.
 function InboxPage() {
+  const demo = useDemo()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [generating, setGenerating] = useState(false)
@@ -76,17 +78,18 @@ function InboxPage() {
           <h2 className="section-title">Weekly recommendations</h2>
         </div>
         <button type="button" className="button" onClick={generate} disabled={generating}>
-          {generating ? 'Building… (about 15 seconds)' : 'Generate now'}
+          {demo ? 'Show another saved batch' : generating ? 'Building… (about 15 seconds)' : 'Generate now'}
         </button>
       </div>
       <p className="inbox-lead">
         A new batch arrives once a week, built from what you played and logged in the past 7 days.
         Add one to your Queue or Collection, rate the pick, and clear it with × when you’re done.
+        {demo && ' In this demo the batches were written ahead of time.'}
       </p>
       {error && <p className="status status--error" role="alert">{error}</p>}
 
       {empty && !error && (
-        <p className="status">No recommendations yet. The first batch arrives within the hour, or use Generate now.</p>
+        <p className="status">{demo ? 'The demo has no saved batch yet.' : 'No recommendations yet. The first batch arrives within the hour, or use Generate now.'}</p>
       )}
 
       {returning.length > 0 && (

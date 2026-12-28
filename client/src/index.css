@@ -468,6 +468,75 @@ input {
 }
 
 /* ------------------------------------------------------------------
+   The public demo (demo.jsx): its bar, welcome card and notes
+   ------------------------------------------------------------------ */
+
+.demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin-bottom: 1.5rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.demo-bar-buttons {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+}
+
+.demo-card {
+  position: relative;
+  margin: 1.25rem 0 1.75rem;
+  padding: 0.8rem 3.25rem 0.85rem 1.1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.demo-card-title {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.demo-card ul {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+  padding: 0;
+  list-style: none;
+}
+
+.demo-card li {
+  padding: 0.12rem 0;
+}
+
+.demo-card a {
+  color: var(--accent);
+}
+
+.demo-card-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+}
+
+.demo-note {
+  margin-top: 0.6rem;
+  font-family: var(--font-ui);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------
    Footer
    ------------------------------------------------------------------ */
 
