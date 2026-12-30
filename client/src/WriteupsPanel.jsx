@@ -5,7 +5,7 @@ import { formatTimestamp } from './shelf'
 import { aggregateScores } from './album/facts'
 
 // The Context and Critics tabs: what's been written about the album, from
-// Wikipedia and MusicBrainz (stored) and Discogs (live). Context has the
+// Wikipedia, Wikidata and MusicBrainz (stored) and Discogs (live). Context has the
 // article, the people and the links; Critics has the critics (Wikipedia's
 // ratings box and reception section) and the Discogs community rating.
 // Nothing here comes from Claude. The album page requests the writeups when
@@ -206,15 +206,10 @@ function WriteupsStatus({ state }) {
   return <p className="status status--error" role="alert">{state.error}</p>
 }
 
-// Why the album has no article, from what each source answered.
+// Why the album has no article.
 function missingNote(w) {
-  const { musicbrainz, wikipedia } = w.sources || {}
-  if (musicbrainz === 'error') return 'MusicBrainz didn’t answer (it’s often overloaded). The app is trying again in the background, so check back in a few minutes.'
-  if (musicbrainz === 'none' || musicbrainz === null) {
-    return `Couldn’t match this album on MusicBrainz, so there’s no Wikipedia or Discogs entry to pull from.${w.verified ? '' : ' Pick the right album on the Album tab to try again.'}`
-  }
-  if (wikipedia === 'error') return 'Wikipedia didn’t answer. The app is trying again in the background, so check back in a few minutes.'
-  return 'MusicBrainz has this album, but no Wikipedia article (in any language) is linked to it.'
+  if (w.sources?.wikipedia === 'error') return 'Wikipedia didn’t answer. The app is trying again in the background, so check back in a few minutes.'
+  return `Couldn’t find a Wikipedia article about this album.${w.verified ? '' : ' Pick the right album on the Album tab to try again.'}`
 }
 
 function WriteupsPanel({ state, discogs }) {

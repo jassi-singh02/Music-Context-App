@@ -1,8 +1,10 @@
 // Discogs, live only. Its API terms forbid showing data more than six hours
 // older than discogs.com and storing it longer than needed, so nothing from
 // this API goes into Postgres: results live in memory for at most 6 hours.
-// The master ID itself comes from MusicBrainz or Wikidata, not from Discogs.
+// The master ID comes from Wikidata or MusicBrainz; when neither has one it's
+// searched for by name, and that answer isn't stored either.
 const { fetchJson, USER_AGENT } = require('../http');
+const { stripEdition, toKey } = require('../normalize');
 
 const API = 'https://api.discogs.com';
 const TTL_MS = 6 * 60 * 60 * 1000;
@@ -92,7 +94,22 @@ function catalogueFor(labels, mbLabel) {
   return match || labels[0];
 }
 
+// The master whose "Artist - Title" is exactly this album, or null. Namesakes
+// and bootlegs share names, so the one most people own wins.
+function pickMaster(results, artist, title) {
+  const wanted = `${toKey(artist)} - ${toKey(stripEdition(title))}`;
+  const keyOf = name => {
+    const at = String(name || '').indexOf(' - ');
+    return at < 0 ? null : `${toKey(plainName(name.slice(0, at)))} - ${toKey(stripEdition(name.slice(at + 3)))}`;
+  };
+  const best = (results || [])
+    .filter(r => keyOf(r.title) === wanted && MASTER_ID.test(String(r.id)))
+    .sort((a, b) => (b.community?.have ?? 0) - (a.community?.have ?? 0))[0];
+  return best ? String(best.id) : null;
+}
+
 function createDiscogs({ token }) {
+  const found = new Map(); // "artist\ttitle" → { at, value: masterId | null }
   const cache = new Map(); // masterId → { at, value }
   const inFlight = new Map();
   let queue = Promise.resolve();
@@ -146,7 +163,19 @@ function createDiscogs({ token }) {
     return inFlight.get(masterId);
   }
 
-  return { master, configured: Boolean(token) };
+  // A master ID by name, or null. Kept in memory as long as the rest.
+  async function find(artist, title) {
+    if (!token) return null;
+    const key = `${artist}\t${title}`;
+    const hit = found.get(key);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+    const query = new URLSearchParams({ type: 'master', artist, release_title: stripEdition(title), per_page: '25' });
+    const value = pickMaster((await get(`/database/search?${query}`)).results, artist, title);
+    found.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  return { master, find, configured: Boolean(token) };
 }
 
-module.exports = { createDiscogs, cleanNotes, releaseExtras, catalogueFor, plainName };
+module.exports = { createDiscogs, cleanNotes, releaseExtras, catalogueFor, plainName, pickMaster };

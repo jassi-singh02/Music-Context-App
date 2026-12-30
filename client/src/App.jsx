@@ -145,7 +145,7 @@ function App() {
         <small>
           © {new Date().getFullYear()} Jaskaran Singh · {auth.demo
             ? 'Invented listening data · Covers from the Cover Art Archive · Context from Wikipedia and MusicBrainz · Moods from ReccoBeats · Recommendations by Claude'
-            : 'Listening data from Last.fm · Context from Wikipedia, MusicBrainz and Discogs · Recommendations by Claude'}
+            : 'Listening data from Last.fm · Context from Wikipedia, Wikidata, MusicBrainz and Discogs · Recommendations by Claude'}
         </small>
         {auth.demo && <CoverNotice />}
       </footer>

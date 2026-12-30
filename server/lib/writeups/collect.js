@@ -1,7 +1,10 @@
-// The writeups pipeline's network half: what MusicBrainz, Wikidata and
-// Wikipedia say about an album and its artists. Never touches the database,
+// The writeups pipeline's network half: what Wikidata, Wikipedia, Deezer and
+// MusicBrainz say about an album and its artists. Wikidata and Wikipedia lead;
+// MusicBrainz is often too busy to answer, so nothing here waits for it unless
+// it's asked by name (collectMusicbrainz, or collectArtist's fallback). Never touches the database,
 // so `npm run check-writeups` can run it as is. Every result carries a
 // status: ok, none (the source answered and has nothing) or error.
+const deezer = require('../deezer');
 const musicbrainz = require('../musicbrainz');
 const wikipedia = require('./wikipedia');
 const wikidata = require('./wikidata');
@@ -51,7 +54,7 @@ function articleMatches(page, titles) {
   return titles.filter(Boolean).some(t => names.includes(matchKey(stripEdition(t))));
 }
 
-// Title search, used only when MusicBrainz has no Wikidata or Wikipedia link.
+// Title search, used when Wikidata has no entry for the album, or one without an English article.
 // A result counts only if it's an album article whose infobox artist and
 // name both match. A missing article beats a wrong one.
 async function searchAlbumArticle(album) {
@@ -81,36 +84,61 @@ async function foreignIntro(sitelinks, country) {
   return intro?.extract ? intro : null;
 }
 
-// The album's article: lead summary, reception section, ratings box, infobox
-// genres. album.country (ISO code) picks the language when there's no English article. `mb` is collectMusicbrainz's result, or { status: 'none' } when the
-// album has no release group, or { status: 'error' } when MusicBrainz didn't answer.
-async function collectWikipedia(album, mb) {
-  if (mb.status === 'error') return { status: 'error', error: 'MusicBrainz didn’t answer, so the article couldn’t be found' };
+// Everything the album page needs without MusicBrainz: the Wikidata entry
+// (ids, label, date, performer) and the article (lead summary, reception
+// section, ratings box, infobox genres). album: { artist, title, country,
+// deezerId, spotifyId, musicbrainzId }. country (ISO code) picks the language
+// when there's no English article. mb is collectMusicbrainz's result, for the
+// second look at an album Wikidata couldn't find by itself.
+// Returns the article's fields plus `entry` (wikidata.albumFacts, or null).
+async function collectAlbum(album, mb = null) {
+  let entity = null;
+  let entry = null;
+  let entityError = null; // Wikipedia's own search may still find the article
   try {
-    const links = mb.links || {};
-    let title = null;
-    let matchedBy = null;
-    let discogsMasterId = null;
-    let page = null;
-    let sitelinks = {};
+    entity = mb?.links?.wikidata ? await wikidata.getEntity(mb.links.wikidata) : await wikidata.findAlbum(album);
+    if (entity) entry = await wikidata.albumFacts(entity);
+  } catch (error) {
+    entityError = error;
+  }
+  const result = await collectArticle({ ...album, country: album.country ?? entry?.country }, entity, mb);
+  if (!entity && result.status === 'ok' && result.lang === 'en') {
+    try {
+      entity = await wikidata.entityForArticle(result.title);
+      if (entity) entry = await wikidata.albumFacts(entity);
+    } catch {
+      // The article is what matters; the extras fill in the label.
+    }
+  }
+  // Nothing found while Wikidata was down isn't an answer: try again later.
+  if (entityError && result.status === 'none') return { ...failed(entityError), entry };
+  return { ...result, entry };
+}
 
-    if (links.wikidata) {
-      const entity = await wikidata.getEntity(links.wikidata);
-      discogsMasterId = entity.discogsMasterId;
-      title = entity.enwikiTitle;
-      sitelinks = entity.sitelinks;
-      matchedBy = 'wikidata';
-    } else if (links.wikipediaTitle) {
-      title = links.wikipediaTitle;
-      matchedBy = 'musicbrainz';
-    } else {
+// Broad genres from Deezer, for an album no better source describes. Never fails.
+async function deezerGenres(deezerId) {
+  if (!deezerId) return [];
+  try {
+    return await deezer.getGenres(deezerId);
+  } catch {
+    return [];
+  }
+}
+
+async function collectArticle(album, entity, mb) {
+  try {
+    const { enwikiTitle, sitelinks } = wikidata.articlesOf(entity);
+    let title = enwikiTitle || mb?.links?.wikipediaTitle || null;
+    let matchedBy = enwikiTitle ? 'wikidata' : 'musicbrainz';
+    let page = null;
+    if (!title) {
       page = await searchAlbumArticle(album);
       title = page?.title ?? null;
       matchedBy = 'search';
     }
     if (!title) {
       const intro = await foreignIntro(sitelinks, album.country);
-      if (!intro) return { status: 'none', discogsMasterId };
+      if (!intro) return { status: 'none' };
       return {
         status: 'ok',
         title: intro.title,
@@ -124,15 +152,14 @@ async function collectWikipedia(album, mb) {
         genres: [],
         record: null, // intros only: no infobox, charts or certifications
         matchedBy: 'wikidata',
-        discogsMasterId,
         licenseNote: LICENSE,
       };
     }
 
     page = page || await wikipedia.getPage(title);
-    if (!page) return { status: 'none', discogsMasterId };
-    if (!articleMatches(page, [album.title, mb.title])) {
-      return { status: 'none', discogsMasterId, rejected: `"${page.title}" doesn’t match the album’s title` };
+    if (!page) return { status: 'none' };
+    if (!articleMatches(page, [album.title, mb?.title])) {
+      return { status: 'none', rejected: `"${page.title}" doesn’t match the album’s title` };
     }
     const intro = await wikipedia.getIntro(page.title);
     const section = receptionSection(page.sections);
@@ -151,11 +178,10 @@ async function collectWikipedia(album, mb) {
       genres: box?.genres || [],
       record: albumRecord(page.wikitext),
       matchedBy,
-      discogsMasterId,
       licenseNote: LICENSE,
     };
     if (!result.summary && !result.reception && result.ratings.length === 0 && result.genres.length === 0) {
-      return { status: 'none', discogsMasterId };
+      return { status: 'none' };
     }
     return result;
   } catch (error) {
@@ -171,24 +197,36 @@ async function collectRecord(title) {
   return page ? albumRecord(page.wikitext) : null;
 }
 
-// "Bristol, England" from MusicBrainz areas, when Wikipedia has no origin.
-function mbOrigin(beginArea, area) {
+// "Bristol, England" from two place names, when Wikipedia has no origin.
+function placeName(beginArea, area) {
   const parts = [beginArea, area].filter(Boolean);
   if (parts.length === 2 && parts[0] === parts[1]) parts.pop();
   return parts.length ? shortPlace(parts.join(', ')) : null;
 }
 
-// An artist: Wikipedia summary and origin (infobox first, MusicBrainz areas second).
-async function collectArtist(mbid) {
+// An artist on Wikidata, else (when allowed) on MusicBrainz, in one shape. Null if neither has them.
+async function findArtist(mbid, { qid = null, askMusicbrainz = false } = {}) {
+  const entity = qid ? await wikidata.getEntity(qid) : await wikidata.artistByMbid(mbid);
+  const { enwikiTitle, sitelinks } = wikidata.articlesOf(entity);
+  if (entity && (enwikiTitle || Object.keys(sitelinks).length)) {
+    return {
+      id: mbid, name: wikidata.nameOf(entity), type: wikidata.isPerson(entity) ? 'Person' : 'Group',
+      title: enwikiTitle, sitelinks, country: await wikidata.countryOf(entity), entity,
+    };
+  }
+  if (!askMusicbrainz) return null;
+  const artist = await musicbrainz.getArtistDetails(mbid);
+  const linked = wikidata.articlesOf(artist.links.wikidata ? await wikidata.getEntity(artist.links.wikidata) : null);
+  return { ...artist, title: linked.enwikiTitle || artist.links.wikipediaTitle || null, sitelinks: linked.sitelinks };
+}
+
+// An artist: Wikipedia summary and origin (infobox first, then Wikidata's or
+// MusicBrainz's places). Null when Wikidata has no article for them and MusicBrainz wasn't to be asked.
+async function collectArtist(mbid, options) {
   try {
-    const artist = await musicbrainz.getArtistDetails(mbid);
-    let title = artist.links.wikipediaTitle || null;
-    let sitelinks = {};
-    if (artist.links.wikidata) {
-      const entity = await wikidata.getEntity(artist.links.wikidata);
-      title = entity.enwikiTitle || title;
-      sitelinks = entity.sitelinks;
-    }
+    const artist = await findArtist(mbid, options);
+    if (!artist) return null;
+    const { title, sitelinks } = artist;
     let summary = null;
     let summaryLang = null;
     let sourceUrl = null;
@@ -214,8 +252,12 @@ async function collectArtist(mbid) {
         revision = intro.revision;
       }
     }
-    if (!origin) {
-      origin = mbOrigin(artist.beginArea, artist.area);
+    if (!origin && artist.entity) {
+      const home = await wikidata.homeOf(artist.entity);
+      origin = placeName(home?.place, home?.country);
+      if (origin) originSource = 'wikipedia'; // its sister site
+    } else if (!origin) {
+      origin = placeName(artist.beginArea, artist.area);
       if (origin) originSource = 'musicbrainz';
     }
     return {
@@ -249,4 +291,4 @@ async function findPerformer(performers) {
   }
 }
 
-module.exports = { collectRecord, foreignIntro, articleMatches, collectMusicbrainz, collectWikipedia, collectArtist, findPerformer, searchAlbumArticle, mbOrigin };
+module.exports = { collectRecord, foreignIntro, articleMatches, collectMusicbrainz, collectAlbum, collectArtist, deezerGenres, findPerformer, searchAlbumArticle };

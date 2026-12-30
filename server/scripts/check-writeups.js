@@ -3,18 +3,18 @@
 //   npm run check-writeups                      your top 30 Last.fm albums + known-hard cases
 //   npm run check-writeups -- my-albums.txt     just your list, one "Artist - Title" per line
 //
-// For each album it resolves the album as the app does (Deezer, then the
-// MusicBrainz release group), then runs every source: MusicBrainz links and
-// genres, the Wikipedia article (summary, reception, ratings box, infobox
-// genres), the artist (and performer, for classical), and the derived genre
-// chips and scene. Wikipedia matches found by title search are flagged: those
+// For each album it resolves the album as the app does (Deezer), then runs
+// every source in the app's order: Wikidata (ids, label, date), the Wikipedia
+// article (summary, reception, ratings box, infobox genres), the artist, then
+// MusicBrainz's extras (links, genres, the performer, for classical), and the
+// derived genre chips and scene. Wikipedia matches found by title search are flagged: those
 // are the ones to eyeball. Full details go to writeups-check.json.
 const path = require('node:path');
 const fs = require('node:fs');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 const { prepareAlbum, findAlbumReleaseGroup } = require('../lib/resolver');
 const { createLastfmClient } = require('../lib/lastfm');
-const { collectMusicbrainz, collectWikipedia, collectArtist, findPerformer } = require('../lib/writeups/collect');
+const { collectAlbum, collectMusicbrainz, collectArtist, deezerGenres, findPerformer } = require('../lib/writeups/collect');
 const { deriveFacts } = require('../lib/writeups/derive');
 
 const extraFile = process.argv[2];
@@ -56,19 +56,22 @@ async function checkOne([artist, title, tag]) {
     row.album = `${data.artist} / ${data.title}`;
     row.verified = data.verified;
     row.performers = data.performers || null;
-    const lookup = await releaseGroupFor(data);
+    row.wikipedia = await collectAlbum({ artist: data.artist, title: data.title, deezerId: data.deezerId });
+    const entry = row.wikipedia.entry;
+    const lookup = entry?.musicbrainzId ? { status: 'ok', id: entry.musicbrainzId } : await releaseGroupFor(data);
     const mb = lookup.status === 'ok' ? await collectMusicbrainz(lookup.id) : lookup;
     row.musicbrainz = mb;
-    row.wikipedia = await collectWikipedia({ artist: data.artist, title: data.title, country: data.country }, mb);
-    row.artistInfo = mb.artistMbid ? await collectArtist(mb.artistMbid) : null;
+    const artistMbid = entry?.artistMbid ?? mb.artistMbid;
+    row.artistInfo = artistMbid ? await collectArtist(artistMbid, { qid: entry?.artistQid, askMusicbrainz: true }) : null;
     if (data.performers) {
       const performer = await findPerformer(data.performers);
-      row.performer = performer.status === 'ok' ? { ...(await collectArtist(performer.mbid)), lookup: performer } : performer;
+      row.performer = performer.status === 'ok' ? { ...(await collectArtist(performer.mbid, { askMusicbrainz: true })), lookup: performer } : performer;
     }
     row.facts = deriveFacts({
       wikipediaGenres: row.wikipedia.genres,
       musicbrainzGenres: mb.genres,
-      firstReleaseDate: mb.firstReleaseDate,
+      otherGenres: entry?.genres.length ? entry.genres : await deezerGenres(data.deezerId),
+      firstReleaseDate: mb.firstReleaseDate ?? entry?.released,
       artistOrigin: row.artistInfo?.origin,
       performers: data.performers,
     });
@@ -120,7 +123,9 @@ function short(text, n = 70) {
       if (w.genres.length) console.log(`      infobox genres: ${w.genres.join(', ')}`);
     }
     if (mb.genres?.length) console.log(`      MusicBrainz genres: ${mb.genres.slice(0, 6).join(', ')}`);
-    if (w.discogsMasterId || mb.links?.discogsMasterId) console.log(`      Discogs master: ${mb.links?.discogsMasterId || w.discogsMasterId}`);
+    const e = w.entry;
+    console.log(`   Wikidata:    ${e ? `${e.qid}  label ${e.label || '?'}; date ${e.released || '?'}; country ${e.country || '?'}` : 'no entry'}`);
+    if (e?.discogsMasterId || mb.links?.discogsMasterId) console.log(`      Discogs master: ${mb.links?.discogsMasterId || e.discogsMasterId}`);
     const ai = r.artistInfo;
     if (ai) console.log(`   Artist:      ${ai.status}${ai.error ? ` (${ai.error})` : ''} ${ai.name || ''}  origin: ${ai.origin || '—'}${ai.originSource ? ` (${ai.originSource})` : ''}  summary: ${short(ai.summary, 50) || '—'}`);
     if (r.performers) console.log(`   Performer:   ${r.performer?.status} ${r.performer?.name || r.performers}  summary: ${short(r.performer?.summary, 50) || '—'}`);

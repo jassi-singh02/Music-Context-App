@@ -58,4 +58,10 @@ async function getAlbum(id) {
   };
 }
 
-module.exports = { searchAlbums, getAlbum };
+// The album's genres as Deezer names them ("Rap/Hip Hop" → "Hip Hop"): broad, but nearly always there.
+async function getGenres(id) {
+  const album = await deezerGet(`/album/${id}`);
+  return (album.genres?.data || []).map(g => String(g.name || '').split('/').pop().trim()).filter(Boolean);
+}
+
+module.exports = { searchAlbums, getAlbum, getGenres };

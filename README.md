@@ -92,7 +92,7 @@ Without a connection it shows an offline page. Nothing else is stored on the pho
 ### Data sources
 
 - **Listening history:** Last.fm.
-- **Album facts:** Deezer, MusicBrainz, Wikidata and Wikipedia.
+- **Album facts:** Wikidata, Wikipedia, Deezer and MusicBrainz.
 - **Mood scores:** ReccoBeats.
 - **Album links:** Spotify.
 - **Recommendations:** Claude and Last.fm's similar artists.
