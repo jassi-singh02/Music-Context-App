@@ -1,10 +1,16 @@
 // MusicBrainz web service. Rules: a descriptive User-Agent and at most one
-// request per second, so every call goes through a serial queue.
+// request per second, so every call goes through a serial queue. It refuses
+// requests from everyone when it's overloaded, whatever our pace, so the fewer
+// we make the better: name searches waiting in the queue go out together, and
+// an artist is asked for once.
 const { fetchJson, USER_AGENT } = require('./http');
+const { toKey } = require('./normalize');
 
 const BASE = 'https://musicbrainz.org/ws/2';
 const MIN_INTERVAL_MS = 1100;
 const RETRIES_ON_503 = 4; // MusicBrainz sheds load with 503s; enrichment runs in the background so it can wait
+const SEARCH_BATCH = 5; // albums per search request
+const ARTIST_KEPT_MS = 10 * 60 * 1000;
 const MBID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 503 is MusicBrainz shedding load; 500/502/504 and timeouts come and go too.
@@ -15,12 +21,13 @@ function isTransient(error) {
 let queue = Promise.resolve();
 let lastRequestAt = 0;
 
+// params can be a function, called when the request's turn comes.
 function mbGet(path, params = {}) {
   const run = async () => {
     const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
     if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
     lastRequestAt = Date.now();
-    const query = new URLSearchParams({ ...params, fmt: 'json' });
+    const query = new URLSearchParams({ ...(typeof params === 'function' ? params() : params), fmt: 'json' });
     // MusicBrainz answers 503 when its rate pool is drained; back off and retry (other transient failures too).
     for (let attempt = 0; ; attempt++) {
       try {
@@ -78,19 +85,56 @@ async function searchReleaseGroups(query, limit = 10) {
 // allowEp: false when the album is clearly full-length (Deezer has 7+ tracks):
 // MusicBrainz's search index sometimes misses the album and returns only a
 // same-titled EP (Brian Eno's Another Green World came back as a 1989 EP).
-function pickReleaseGroup(groups, wanted, { titleKey = t => t, allowEp = true } = {}) {
+function pickReleaseGroup(groups, wanted, { titleKey = t => t, allowEp = true, minScore = 90 } = {}) {
   const typeRank = rg => (rg['primary-type'] === 'Album' ? 0 : rg['primary-type'] === 'EP' ? 1 : 2);
   const confident = groups
-    .filter(rg => (rg.score ?? 0) >= 90 && titleKey(rg.title) === wanted)
+    .filter(rg => (rg.score ?? 0) >= minScore && titleKey(rg.title) === wanted)
     .sort((a, b) => typeRank(a) - typeRank(b));
   const best = confident[0];
   return best && typeRank(best) < (allowEp ? 2 : 1) ? best : null;
 }
 
+const albumQuery = ({ artist, title }) => `releasegroup:${quote(title)} AND artist:${quote(artist)}`;
+
+// The search waiting for its turn, open to more albums until it's sent or full.
+let openSearch = null;
+
+function joinSearch(album) {
+  if (!openSearch || openSearch.albums.length >= SEARCH_BATCH) {
+    const search = { albums: [] };
+    openSearch = search;
+    search.groups = mbGet('/release-group/', () => {
+      if (openSearch === search) openSearch = null;
+      return search.albums.length === 1
+        ? { query: albumQuery(search.albums[0]), limit: '10' }
+        : { query: search.albums.map(a => `(${albumQuery(a)})`).join(' OR '), limit: '100' };
+    }).then(data => data['release-groups'] || []);
+  }
+  openSearch.albums.push(album);
+  return openSearch;
+}
+
 async function findReleaseGroup(artist, title, { titleKey = t => t, allowEp = true } = {}) {
-  const query = `releasegroup:${quote(title)} AND artist:${quote(artist)}`;
-  const data = await mbGet('/release-group/', { query, limit: '10' });
-  const best = pickReleaseGroup(data['release-groups'] || [], titleKey(title), { titleKey, allowEp });
+  const wanted = titleKey(title);
+  const search = joinSearch({ artist, title });
+  let groups;
+  try {
+    groups = await search.groups;
+  } catch (error) {
+    // Busy: every album in it is tried again later. Anything else could be one album's fault: ask alone.
+    if (search.albums.length === 1 || isTransient(error)) throw error;
+    groups = [];
+  }
+  if (search.albums.length > 1) {
+    // Scores in a shared search compare the albums with each other, so they
+    // mean nothing here: the artist's name must match exactly instead.
+    const theirs = groups.filter(rg => toKey(artistName(rg)) === toKey(artist));
+    const found = pickReleaseGroup(theirs, wanted, { titleKey, allowEp, minScore: 0 });
+    if (found) return toCandidate(found);
+    const data = await mbGet('/release-group/', { query: albumQuery({ artist, title }), limit: '10' });
+    groups = data['release-groups'] || [];
+  }
+  const best = pickReleaseGroup(groups, wanted, { titleKey, allowEp });
   return best ? toCandidate(best) : null;
 }
 
@@ -100,9 +144,23 @@ async function getReleaseGroup(mbid) {
   return { ...toCandidate(rg), coverUrl: `https://coverartarchive.org/release-group/${rg.id}/front-500` };
 }
 
+// An artist with everything the app reads about one (country, links, other
+// artists), kept a few minutes: an album needs it three times over.
+const artists = new Map(); // mbid → { at, artist: promise }
+
+function getArtist(mbid) {
+  for (const [id, { at }] of artists) if (Date.now() - at > ARTIST_KEPT_MS) artists.delete(id);
+  if (!artists.has(mbid)) {
+    const artist = mbGet(`/artist/${mbid}`, { inc: 'url-rels+artist-rels' });
+    artists.set(mbid, { at: Date.now(), artist });
+    artist.catch(() => artists.delete(mbid)); // a failure is asked again
+  }
+  return artists.get(mbid).artist;
+}
+
 async function getArtistCountry(artistMbid) {
   if (!artistMbid || !MBID.test(artistMbid)) return null;
-  const artist = await mbGet(`/artist/${artistMbid}`);
+  const artist = await getArtist(artistMbid);
   return artist.country || artist.area?.['iso-3166-1-codes']?.[0] || null;
 }
 
@@ -157,7 +215,7 @@ async function getReleaseGroupDetails(mbid) {
 // An artist with its areas and links, for "About the artist" and origin.
 async function getArtistDetails(mbid) {
   if (!MBID.test(mbid)) throw new Error('Invalid MBID');
-  const artist = await mbGet(`/artist/${mbid}`, { inc: 'url-rels' });
+  const artist = await getArtist(mbid);
   return {
     id: artist.id,
     name: artist.name,
@@ -174,7 +232,7 @@ async function getArtistDetails(mbid) {
 // and the performance names that share one legal person.
 async function getArtistRelations(mbid) {
   if (!MBID.test(mbid)) throw new Error('Invalid MBID');
-  const artist = await mbGet(`/artist/${mbid}`, { inc: 'artist-rels' });
+  const artist = await getArtist(mbid);
   return {
     id: artist.id,
     name: artist.name,

@@ -5,7 +5,8 @@
 //   facts existed gets its wikitext read once more for them: RECORD_VERSION);
 // - none rows are checked again only when the matcher has improved since
 //   (rows record WRITEUPS_VERSION);
-// - error rows get a quiet retry on the next album page load or daily sweep;
+// - error rows are retried by the sweep until they're done (sweep.js), and on
+//   the next album page load;
 // - every album on the shelf is fetched by the sweep, visited or not;
 // - one fetch per album at a time (concurrent callers share it).
 // Discogs is live only (its terms cap caching at six hours): see discogs.js.
@@ -16,6 +17,7 @@ const { collectMusicbrainz, collectWikipedia, collectRecord, collectArtist, find
 const { deriveFacts } = require('./derive');
 const { catalogueFor } = require('./discogs');
 const { collectCircle } = require('./circle');
+const { createSweep } = require('./sweep');
 const { toKey } = require('../normalize');
 
 const RECS_WAIT_MS = 10_000;
@@ -29,8 +31,6 @@ const RECORD_VERSION = 2;
 // Bump when the artist's circle of names (members, bands, aliases) changes shape.
 const CIRCLE_VERSION = 1;
 const CIRCLE_SHOWN = 8;
-const SWEEP_FIRST_MS = 2 * 60 * 1000;
-const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 
 function lastfmUrl(artist, title) {
   const part = s => encodeURIComponent(s).replace(/%20/g, '+');
@@ -402,7 +402,7 @@ function createWriteups({ db, discogs = null }) {
   }
 
   // Shelf albums (not archived) that need a fetch: nothing stored yet, a
-  // source or artist in error, or a "none" from an older matcher.
+  // source or artist in error, or a "none" from an older matcher. Newest first.
   async function albumsToSweep() {
     const { rows } = await db.query(
       `SELECT s.album_id FROM shelf_entries s
@@ -420,36 +420,14 @@ function createWriteups({ db, discogs = null }) {
                        AND (ar.status = 'error' OR (ar.summary IS NULL AND ar.checked_version < $1)
                             OR (ar.status = 'ok' AND ar.circle_version < $3)))
         )
-        ORDER BY s.album_id`,
+        ORDER BY s.added_at DESC, s.album_id DESC`,
       [WRITEUPS_VERSION, RECORD_VERSION, CIRCLE_VERSION],
     );
     return rows.map(r => Number(r.album_id));
   }
 
-  // Fetches every shelf album that needs it, one at a time.
-  async function sweep() {
-    const ids = await albumsToSweep();
-    if (!ids.length) return;
-    let failed = 0;
-    for (const id of ids) {
-      try {
-        await ensure(id);
-      } catch (error) {
-        failed += 1;
-        console.error(`Writeups sweep, album ${id}:`, error.message);
-      }
-    }
-    console.log(`Writeups sweep: ${ids.length} shelf albums checked${failed ? `, ${failed} failed` : ''}.`);
-  }
-
-  // Sweeps shortly after start, then daily.
-  function start() {
-    const run = () => sweep().catch(error => console.error('Writeups sweep:', error.message));
-    setTimeout(() => {
-      run();
-      setInterval(run, SWEEP_EVERY_MS).unref();
-    }, SWEEP_FIRST_MS).unref();
-  }
+  // Fetches every shelf album that needs it, a few at a time, retrying failures.
+  const { sweep, start } = createSweep({ pending: albumsToSweep, ensure });
 
   return { ensure, ensureInBackground, onPageLoad, facts, factsForRecs, view, discogsFor, sweep, start };
 }
