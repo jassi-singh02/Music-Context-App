@@ -157,7 +157,7 @@ function createConsole({ config, db, lastfm, makeClaude }) {
   function start() {
     startSpotify();
     if (moods && process.env.MOODS_SWEEP !== 'off') moods.start();
-    // Daily sweep: every shelf album gets its writeups stored. Off when WRITEUPS_SWEEP=off (test servers).
+    // Every shelf album gets its writeups stored, failures retried (writeups/sweep.js). Off when WRITEUPS_SWEEP=off (test servers).
     if (writeups && process.env.WRITEUPS_SWEEP !== 'off') writeups.start();
     if (albumPrep && process.env.ALBUM_PREP !== 'off') albumPrep.start();
     if (albumYears && process.env.YEARS_CHECK !== 'off') albumYears.start();

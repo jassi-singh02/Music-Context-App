@@ -209,11 +209,11 @@ function WriteupsStatus({ state }) {
 // Why the album has no article, from what each source answered.
 function missingNote(w) {
   const { musicbrainz, wikipedia } = w.sources || {}
-  if (musicbrainz === 'error') return 'MusicBrainz didn’t answer. It’ll try again next time you open this album.'
+  if (musicbrainz === 'error') return 'MusicBrainz didn’t answer (it’s often overloaded). The app is trying again in the background, so check back in a few minutes.'
   if (musicbrainz === 'none' || musicbrainz === null) {
     return `Couldn’t match this album on MusicBrainz, so there’s no Wikipedia or Discogs entry to pull from.${w.verified ? '' : ' Pick the right album on the Album tab to try again.'}`
   }
-  if (wikipedia === 'error') return 'Wikipedia didn’t answer. It’ll try again next time you open this album.'
+  if (wikipedia === 'error') return 'Wikipedia didn’t answer. The app is trying again in the background, so check back in a few minutes.'
   return 'MusicBrainz has this album, but no Wikipedia article (in any language) is linked to it.'
 }
 
