@@ -1,6 +1,6 @@
 // Finishes shelf albums whose writeups are missing or failed, without anyone
-// opening their pages. MusicBrainz often refuses requests for minutes at a
-// time, so an album that fails is tried again after 10 minutes, then 20, 40
+// opening their pages. Sources can refuse requests for minutes at a time
+// (MusicBrainz often does), so an album that fails is tried again after 10 minutes, then 20, 40
 // and hourly, until it's done. Albums go a few at a time, so their MusicBrainz
 // searches share a request. When a whole group fails the pass stops: the
 // source is down, and the next pass picks up the rest. The waits are kept in
@@ -11,7 +11,7 @@ const RETRY_MAX_MS = 60 * 60 * 1000;
 const GROUP = 5; // as many as one MusicBrainz search holds
 
 // pending() → ids of the albums that still need something; ensure(id) fetches it.
-function createSweep({ pending, ensure, now = Date.now, log = console }) {
+function createSweep({ name = 'Writeups sweep', pending, ensure, firstMs = FIRST_MS, now = Date.now, log = console }) {
   const waits = new Map(); // album id → { failures, until }
   let running = false;
 
@@ -32,7 +32,7 @@ function createSweep({ pending, ensure, now = Date.now, log = console }) {
           try {
             await ensure(id);
           } catch (error) {
-            log.error(`Writeups sweep, album ${id}:`, error.message);
+            log.error(`${name}, album ${id}:`, error.message);
           }
         }));
         // A source that didn't answer is stored, not thrown, so look again.
@@ -52,7 +52,7 @@ function createSweep({ pending, ensure, now = Date.now, log = console }) {
       }
       if (counts.checked) {
         const left = counts.checked - counts.finished;
-        log.log(`Writeups sweep: ${counts.checked} shelf albums checked, ${counts.finished} finished${left ? `, ${left} to try again` : ''}${counts.stopped ? ' (stopped early: sources aren’t answering)' : ''}.`);
+        log.log(`${name}: ${counts.checked} shelf albums checked, ${counts.finished} finished${left ? `, ${left} to try again` : ''}${counts.stopped ? ' (stopped early: sources aren’t answering)' : ''}.`);
       }
       return counts;
     } finally {
@@ -61,11 +61,11 @@ function createSweep({ pending, ensure, now = Date.now, log = console }) {
   }
 
   function start() {
-    const run = () => sweep().catch(error => log.error('Writeups sweep:', error.message));
+    const run = () => sweep().catch(error => log.error(`${name}:`, error.message));
     setTimeout(() => {
       run();
       setInterval(run, EVERY_MS).unref();
-    }, FIRST_MS).unref();
+    }, firstMs).unref();
   }
 
   return { sweep, start };

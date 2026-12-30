@@ -1,5 +1,4 @@
 const express = require('express');
-const { enrichInBackground, needsEnrichment } = require('../lib/resolver');
 const { ModelOutputError } = require('../lib/parse-json');
 const { trackPlays } = require('../lib/track-plays');
 const { listening } = require('../lib/listening');
@@ -59,7 +58,6 @@ function albumPageRouter({ db, shelf, tags, recs, writeups, everyone, albumLooku
     const album = await shelf.getAlbum(id);
     if (!album) return res.status(404).json({ error: 'No such album' });
     const entry = await shelf.getEntryByAlbum(id);
-    if (needsEnrichment(album)) enrichInBackground(db, id);
     writeups.onPageLoad(id).catch(error => console.error(`Writeups for album ${id}:`, error.message));
     spotifyAlbums?.onPageLoad(album);
     res.json({

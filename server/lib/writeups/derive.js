@@ -39,9 +39,10 @@ function dropContained(genres) {
 }
 
 // The first source with any genres wins, in that source's own order:
-// Wikipedia's infobox, then MusicBrainz (by votes). No mixing.
-function genreChain({ wikipedia = [], musicbrainz = [] } = {}) {
-  for (const list of [wikipedia, musicbrainz]) {
+// Wikipedia's infobox, then MusicBrainz (by votes), then the stand-ins stored
+// when there's no infobox (Wikidata, else Deezer's broad ones). No mixing.
+function genreChain({ wikipedia = [], musicbrainz = [], other = [] } = {}) {
+  for (const list of [wikipedia, musicbrainz, other]) {
     const normalized = normalizeAll(list);
     if (normalized.length) return { all: normalized, genres: dropContained(normalized).slice(0, MAX_GENRES) };
   }
@@ -64,8 +65,8 @@ function isClassical({ chainAll = [], performers = null }) {
 }
 
 // Everything the header, the Context tab and the rec prompt need.
-function deriveFacts({ wikipediaGenres, musicbrainzGenres, firstReleaseDate, artistOrigin, performers }) {
-  const chain = genreChain({ wikipedia: wikipediaGenres, musicbrainz: musicbrainzGenres });
+function deriveFacts({ wikipediaGenres, musicbrainzGenres, otherGenres, firstReleaseDate, artistOrigin, performers }) {
+  const chain = genreChain({ wikipedia: wikipediaGenres, musicbrainz: musicbrainzGenres, other: otherGenres });
   const classical = isClassical({ chainAll: chain.all, performers });
   return {
     genres: chain.genres,

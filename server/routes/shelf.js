@@ -72,7 +72,7 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spot
       return { albumId, ...added };
     });
 
-    // Country, release-group link and writeups fill in afterwards (MusicBrainz is slow).
+    // Country, release-group link and writeups fill in afterwards (the lookups are slow).
     if (writeups) writeups.ensureInBackground(result.albumId);
     else enrichInBackground(db, result.albumId);
     // Its Spotify album, for exact links (no-op without a Spotify key).
@@ -118,7 +118,7 @@ function shelfRouter({ db, shelf, tags, lastfmSync = null, writeups = null, spot
     const entry = await shelf.getEntry(id);
     if (!entry) return res.status(404).json({ error: 'Not on the shelf' });
     // Retry enrichment that failed earlier (throttled per album).
-    if (needsEnrichment(entry.album)) enrichInBackground(db, entry.album.id);
+    if (!writeups && needsEnrichment(entry.album)) enrichInBackground(db, entry.album.id);
     res.json({ entry, log: await shelf.listLog(id) });
   }));
 

@@ -3,6 +3,7 @@
 // date too, so the two always agree); MusicBrainz's first release date fills
 // in when there's no article date. MusicBrainz's date counts promos and early
 // regional pressings, so it runs early (Unity: 1965 there, 1966 in fact).
+// Wikidata's date is the last resort, counted as Wikipedia's (its sister site).
 // Deezer's date is often a reissue's, so it's kept in albums.deezer_year and
 // never shown.
 //
@@ -28,11 +29,13 @@ function yearOf(date) {
 }
 
 // { year, source } from the two stored dates; nulls when neither has a year.
-function confirmedYear({ musicbrainzDate = null, wikipediaDate = null } = {}) {
+function confirmedYear({ musicbrainzDate = null, wikipediaDate = null, wikidataDate = null } = {}) {
   const fromWikipedia = yearOf(wikipediaDate);
   if (fromWikipedia) return { year: fromWikipedia, source: 'wikipedia' };
   const fromMusicbrainz = yearOf(musicbrainzDate);
   if (fromMusicbrainz) return { year: fromMusicbrainz, source: 'musicbrainz' };
+  const fromWikidata = yearOf(wikidataDate);
+  if (fromWikidata) return { year: fromWikidata, source: 'wikipedia' };
   return { year: null, source: null };
 }
 
@@ -51,13 +54,14 @@ async function setYear(db, albumId, year, source) {
 async function applyStoredYear(db, albumId) {
   const { rows } = await db.query(
     `SELECT source, facts FROM album_writeups
-      WHERE album_id = $1 AND status = 'ok' AND source IN ('musicbrainz', 'wikipedia')`,
+      WHERE album_id = $1 AND status <> 'error' AND source IN ('musicbrainz', 'wikipedia')`,
     [albumId],
   );
   const facts = Object.fromEntries(rows.map(r => [r.source, r.facts || {}]));
   const { year, source } = confirmedYear({
     musicbrainzDate: facts.musicbrainz?.firstReleaseDate,
     wikipediaDate: facts.wikipedia?.record?.released,
+    wikidataDate: facts.wikipedia?.released,
   });
   if (year) await setYear(db, albumId, year, source);
   return year;

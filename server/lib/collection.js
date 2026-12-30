@@ -1,6 +1,6 @@
 // The whole Collection (every shelf entry that isn't archived) in one response (a few hundred albums), for the
 // client to search, filter, group and build shelves from. Styles are the
-// genre chain from stored sources (Wikipedia, else MusicBrainz): never
+// genre chain from stored sources (Wikipedia, MusicBrainz, Wikidata, Deezer): never
 // Discogs (its terms forbid storing its data) and never Claude.
 const { PLAYS_JOIN } = require('./shelf-store');
 const { genreChain } = require('./writeups/derive');
@@ -16,7 +16,7 @@ const COLLECTION_SELECT = `
          r.rating, st.log_count, st.last_logged_on, st.reviewed, st.last_reviewed_on,
          sc.last_played_at, sc.distinct_tracks,
          md.energy, md.valence,
-         w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres,
+         w.genres AS wikipedia_genres, m.genres AS musicbrainz_genres, w.facts->'otherGenres' AS other_genres,
          COALESCE((SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'taggedAt', x.created_at) ORDER BY lower(t.name), t.id)
                    FROM album_tags x JOIN tags t ON t.id = x.tag_id WHERE x.album_id = a.id), '[]') AS tags
   FROM shelf_entries s
@@ -42,7 +42,7 @@ const COLLECTION_SELECT = `
       SELECT a.artist_key, a.title_key
       UNION SELECT al.artist_key, al.title_key FROM lastfm_aliases al WHERE al.album_id = a.id)
   ) sc ON true
-  LEFT JOIN album_writeups w ON w.album_id = a.id AND w.source = 'wikipedia' AND w.status = 'ok'
+  LEFT JOIN album_writeups w ON w.album_id = a.id AND w.source = 'wikipedia' AND w.status <> 'error'
   LEFT JOIN album_writeups m ON m.album_id = a.id AND m.source = 'musicbrainz' AND m.status = 'ok'
   -- Scores made for a Spotify album this one no longer points at don't count.
   LEFT JOIN album_moods md ON md.album_id = a.id AND md.status = 'ok' AND md.spotify_id IS NOT DISTINCT FROM a.spotify_id
@@ -59,7 +59,7 @@ function toCollectionAlbum(row) {
     year: row.year,
     country: row.country,
     label: row.label,
-    styles: genreChain({ wikipedia: row.wikipedia_genres || [], musicbrainz: row.musicbrainz_genres || [] }).genres,
+    styles: genreChain({ wikipedia: row.wikipedia_genres || [], musicbrainz: row.musicbrainz_genres || [], other: row.other_genres || [] }).genres,
     // Mood scores, 0–100 (slice M1), or null when it has none.
     mood: row.energy === null || row.energy === undefined ? null : { energy: row.energy, valence: row.valence },
     plays: row.plays ?? null,

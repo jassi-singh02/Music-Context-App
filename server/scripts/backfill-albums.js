@@ -1,8 +1,8 @@
 // One-time: album pages for the Listened pile, ready before you open them.
 // Walks the pile (Last.fm albums with --min-plays plays or more that aren't in
 // your Collection), most played first. Each album is matched on Deezer and its
-// writeups fetched (MusicBrainz, Wikipedia), about 5–12 s an album, since
-// MusicBrainz allows one request a second. Nothing goes on the shelf, and no
+// writeups fetched (Wikidata, Wikipedia, then MusicBrainz's extras), about
+// 5–12 s an album. Nothing goes on the shelf, and no
 // model is called. A name with no confident match is skipped (it can still be
 // picked on its page).
 //
@@ -13,7 +13,7 @@
 //
 // Safe to stop and start again: known albums are found by name, and their
 // writeups are fetched only if missing or in error. It stops by itself when
-// MusicBrainz is too busy to answer (run it again later).
+// Wikidata or Wikipedia is too busy to answer (run it again later).
 require('dotenv').config({ path: require('node:path').join(__dirname, '..', '.env'), quiet: true });
 const { createDb } = require('../lib/db');
 const { createAlbumLookup, findKnown } = require('../lib/album-lookup');
@@ -21,13 +21,13 @@ const { createWriteups } = require('../lib/writeups');
 const { PILE_CTE } = require('../lib/pile');
 
 const PROGRESS_EVERY = 25;
-// MusicBrainz sheds load with 503s for minutes or hours at a time; past this
-// many albums in a row with a MusicBrainz error, stop rather than wait it out.
+// Past this many albums in a row without an answer, stop rather than wait it
+// out. A busy MusicBrainz doesn't count: its extras come when a page is opened.
 const MAX_BUSY_IN_A_ROW = 5;
 
-async function musicbrainzFailed(db, albumId) {
+async function articleFailed(db, albumId) {
   const { rows } = await db.query(
-    `SELECT 1 FROM album_writeups WHERE album_id = $1 AND source = 'musicbrainz' AND status = 'error'`, [albumId],
+    `SELECT 1 FROM album_writeups WHERE album_id = $1 AND source = 'wikipedia' AND status = 'error'`, [albumId],
   );
   return rows.length > 0;
 }
@@ -70,7 +70,7 @@ async function main() {
         const { albumId } = await lookup.resolveName(row.artist, row.title);
         if (albumId) {
           await writeups.ensure(albumId);
-          if (await musicbrainzFailed(db, albumId)) {
+          if (await articleFailed(db, albumId)) {
             counts.failed++;
             busyInARow++;
           } else {
@@ -89,7 +89,7 @@ async function main() {
         console.log(`${i + 1}/${pile.length} (${minutes} min): ${counts.ready} ready, ${counts.unmatched} without a confident match, ${counts.failed} failed`);
       }
       if (busyInARow >= MAX_BUSY_IN_A_ROW) {
-        console.log(`Stopped after ${i + 1}: MusicBrainz failed for ${busyInARow} albums in a row (usually it's too busy). Run it again later; it picks up where it left off.`);
+        console.log(`Stopped after ${i + 1}: Wikipedia and Wikidata failed for ${busyInARow} albums in a row (usually they're too busy). Run it again later; it picks up where it left off.`);
         process.exitCode = 1;
         break;
       }

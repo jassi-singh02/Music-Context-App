@@ -1,47 +1,15 @@
 // Wikipedia through the MediaWiki Action API (the REST summary endpoint is
 // being retired): English for everything, other languages for intros only.
-// Wikimedia asks for one request at a time and a
-// descriptive User-Agent; 429/503 get one wait-and-retry.
-const { fetchJson, USER_AGENT } = require('../http');
 const { LANG } = require('./languages');
+const { wikimediaGet } = require('./wikimedia');
 
 // Language codes are checked against a strict pattern before they go into a host name.
 function apiFor(lang) {
   if (!LANG.test(lang)) throw new Error('Invalid Wikipedia language');
   return `https://${lang}.wikipedia.org/w/api.php`;
 }
-const MIN_INTERVAL_MS = 300;
-const MAX_RETRY_WAIT_MS = 10_000;
-
-let queue = Promise.resolve();
-let lastRequestAt = 0;
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 function wikiGet(params, lang = 'en') {
-  const api = apiFor(lang);
-  const run = async () => {
-    const wait = lastRequestAt + MIN_INTERVAL_MS - Date.now();
-    if (wait > 0) await sleep(wait);
-    const query = new URLSearchParams({ ...params, format: 'json', formatversion: '2', redirects: '1' });
-    for (let attempt = 0; ; attempt++) {
-      lastRequestAt = Date.now();
-      try {
-        const data = await fetchJson(`${api}?${query}`, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' } });
-        if (data.error) {
-          const error = new Error(`Wikipedia: ${data.error.code}`);
-          error.code = data.error.code;
-          throw error;
-        }
-        return data;
-      } catch (error) {
-        if (attempt > 0 || (error.status !== 429 && error.status !== 503)) throw error;
-        await sleep(Math.min(MAX_RETRY_WAIT_MS, 5000));
-      }
-    }
-  };
-  const result = queue.then(run, run);
-  queue = result.catch(() => {});
-  return result;
+  return wikimediaGet('Wikipedia', apiFor(lang), { ...params, formatversion: '2', redirects: '1' });
 }
 
 // Plain-text extracts keep the brackets of removed pronunciations: "Tyler (; born …".
